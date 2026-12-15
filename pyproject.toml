@@ -1,0 +1,52 @@
+[project]
+name = "idva-veterans-homes-demo"
+version = "1.0.0"
+description = "Illinois Veterans' Homes Art-of-the-Possible Live Demo — Gemini Enterprise (A2A + A2UI v0.9), Gemini Decisions API, Gemini 4 Live, Gemini 4 Live Translate & Google Cloud"
+requires-python = ">=3.13"
+dependencies = [
+    "a2a-sdk>=0.2.0",
+    "altair>=5.5.0",
+    "fastapi>=0.115.0",
+    "google-auth>=2.36.0",
+    "google-cloud-bigquery>=3.27.0",
+    "google-cloud-dlp>=3.26.0",
+    "google-cloud-documentai>=3.0.0",
+    "google-cloud-firestore>=2.19.0",
+    "google-cloud-logging>=3.11.0",
+    "google-cloud-modelarmor>=0.2.0",
+    "google-cloud-speech>=2.29.0",
+    "google-cloud-storage>=2.19.0",
+    "google-cloud-texttospeech>=2.21.0",
+    "google-genai>=3.2.0",
+    "httpx>=0.28.0",
+    "jsonschema>=4.23.0",
+    "pillow>=11.0.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "pypdfium2>=4.30.0",
+    "python-multipart>=0.0.20",
+    "reportlab>=4.2.5",
+    "uvicorn[standard]>=0.34.0",
+    "vl-convert-python>=1.7.0",
+    "websockets>=14.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.4",
+    "pytest-asyncio>=0.25.0",
+    "ruff>=0.9.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+markers = [
+    "live: Opt-in integration tests calling real Google Cloud & Gemini API endpoints",
+]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"

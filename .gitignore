@@ -1,0 +1,13 @@
+.env
+.venv/
+uv.lock
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+captures/demo_replay_state.db
+captures/latest/
+*.db
+*.sqlite*
+fixtures/generated/

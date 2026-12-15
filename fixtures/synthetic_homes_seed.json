@@ -1,0 +1,232 @@
+{
+  "story_clock_default": "2027-01-13T20:30:00-06:00",
+  "data_label": "Illustrative sample · 100% synthetic",
+  "resident": {
+    "resident_id": "res-ray-delgado-001",
+    "full_name": "Raymond \"Ray\" Delgado",
+    "preferred_name": "Ray",
+    "age": 83,
+    "home_id": "lasalle",
+    "home_name": "LaSalle",
+    "unit": "Memory Care — Wing A",
+    "room": "214",
+    "hometown": "Streator, IL (LaSalle County)",
+    "service_branch": "U.S. Army, Vietnam (in-country)",
+    "synthetic_ssn": "900-00-1234",
+    "initial_va_rating_pct": 30,
+    "updated_va_rating_pct": 70,
+    "family": {
+      "spouse": {
+        "name": "Carmen Delgado",
+        "age": 80,
+        "relationship": "Wife of 56 years · Primary Legal Representative",
+        "preferred_language": "es-US",
+        "interpreter_note": "Use qualified medical interpreter for clinical decisions and formal consent"
+      },
+      "daughter": {
+        "name": "Elena Delgado",
+        "relationship": "Daughter (School Nurse, 2 hrs away) · Authorized Healthcare Contact",
+        "preferred_language": "en-US"
+      }
+    },
+    "know_me_defaults": {
+      "goes_by": "Ray",
+      "service_honor": "U.S. Army, Vietnam",
+      "hearing_cue": "Right-ear hearing aid — approach from front/right, speak clearly",
+      "comfort_cue": "Startles at sudden touch — say 'Ray' before touching",
+      "favorites": "Black coffee · 1960s/70s Motown & classic country",
+      "language_cue": "Comfortable in English; reverts to Español when fatigued",
+      "bilingual_reviewer_approved": false,
+      "family_approved": false
+    },
+    "pending_admission_orders": [
+      {"drug": "Carvedilol", "dose_mg": 12.5, "route": "PO", "frequency": "BID", "indication": "Cardiac / hypertension"},
+      {"drug": "Lisinopril", "dose_mg": 10.0, "route": "PO", "frequency": "Daily", "indication": "Hypertension"},
+      {"drug": "Donepezil", "dose_mg": 5.0, "route": "PO", "frequency": "QHS", "indication": "Memory care"}
+    ],
+    "emar_24h": [
+      {
+        "order_id": "emar-tamsulosin-001",
+        "drug": "Tamsulosin",
+        "dose": "0.4 mg PO",
+        "status": "NEW_ORDER",
+        "started_offset_hours": -2.75,
+        "display_time": "17:45 (After Dinner)",
+        "fall_risk_class": "alpha_blocker_orthostatic"
+      },
+      {
+        "order_id": "emar-carvedilol-002",
+        "drug": "Carvedilol",
+        "dose": "12.5 mg PO BID",
+        "status": "ACTIVE",
+        "started_offset_hours": -504.0,
+        "display_time": "Active since admission",
+        "fall_risk_class": "beta_blocker"
+      }
+    ],
+    "vitals_24h": [
+      {
+        "vital_id": "vit-ortho-001",
+        "recorded_offset_hours": -1.0,
+        "display_time": "19:30 (Early Evening)",
+        "seated_bp_sys": 136,
+        "seated_bp_dia": 82,
+        "standing_bp_sys": 102,
+        "standing_bp_dia": 64,
+        "systolic_drop_mmhg": 34,
+        "heart_rate_bpm": 88,
+        "note": "Mild lightheadedness noted on standing after dinner"
+      }
+    ],
+    "weight_history_offsets_days": [
+      {"days_ago": 28, "weight_lb": 170.0, "recorded_by": "CNA / Aide", "reweigh_confirmed": true},
+      {"days_ago": 21, "weight_lb": 168.4, "recorded_by": "CNA / Aide", "reweigh_confirmed": true},
+      {"days_ago": 14, "weight_lb": 165.8, "recorded_by": "CNA / Aide", "reweigh_confirmed": true},
+      {"days_ago": 7,  "weight_lb": 163.2, "recorded_by": "CNA / Aide", "reweigh_confirmed": true},
+      {"days_ago": 0,  "weight_lb": 161.0, "recorded_by": "CNA / Aide (Re-weighed)", "reweigh_confirmed": true}
+    ],
+    "baseline_survey_evidence": [
+      {"id": "ev_01_dd214", "cfr": "38 CFR § 51.42", "title": "Signed VA Form 10-10EZ / 10-10SH (Day 3 of 10-day clock)", "present": true, "source": "Admissions Packet · Day 3"},
+      {"id": "ev_02_tb", "cfr": "38 CFR § 51.190", "title": "Admission TB screening & immunization record", "present": true, "source": "PointClickCare · Admission"},
+      {"id": "ev_03_polst", "cfr": "38 CFR § 51.70", "title": "Unaltered scanned IDPH POLST verified by clinician", "present": true, "source": "Original Scan · Page 3 (Scan-Only)"},
+      {"id": "ev_04_fall_assess", "cfr": "38 CFR § 51.110", "title": "Initial fall-risk & mobility baseline assessment", "present": true, "source": "PointClickCare · RN Signed"},
+      {"id": "ev_05_diet", "cfr": "38 CFR § 51.140", "title": "Admission diet texture & hydration preferences", "present": true, "source": "Dietary · Registered Dietitian"},
+      {"id": "ev_06_rights", "cfr": "38 CFR § 51.70", "title": "Resident & representative rights signed in Spanish (Carmen)", "present": true, "source": "Admissions · Bilingual Packet"},
+      {"id": "ev_07_med_rec", "cfr": "38 CFR § 51.180", "title": "Hospital discharge medication reconciliation (Carvedilol 12.5 mg verified)", "present": false, "dynamic_key": "intake_med_confirmed", "source": "Moment 02 · Intake Workbench"},
+      {"id": "ev_08_sbar_fall", "cfr": "38 CFR § 51.120", "title": "Evening RN SBAR & provider notification for orthostatic BP / Tamsulosin", "present": false, "dynamic_key": "sbar_signed", "source": "Moment 03 · Bedside Charting"},
+      {"id": "ev_09_weight_call", "cfr": "38 CFR § 51.70", "title": "Confirmed -5.3% weight re-weigh & documented family call to Carmen", "present": false, "dynamic_key": "family_call_logged", "source": "Moment 04 · Family Outreach"},
+      {"id": "ev_10_mds_sec_k", "cfr": "38 CFR § 51.110", "title": "MDS 3.0 Section K dietary consistency sign-off", "present": false, "source": "Pending RN/Dietitian Review"},
+      {"id": "ev_11_comp_care_plan", "cfr": "38 CFR § 51.110(e)", "title": "Comprehensive care plan pending signature", "present": false, "source": "Pending IDT Care Conference"}
+    ]
+  },
+  "home_units": [
+    {
+      "home_id": "lasalle",
+      "home_name": "LaSalle (Host)",
+      "region_label": "North-Central IL",
+      "care_track": "LTC",
+      "recognized_capacity": 184,
+      "current_occupied": 170,
+      "hospital_absence_days_mtd": 6,
+      "other_absence_days_ytd": 4,
+      "veteran_mix_pct": 88.2,
+      "state_funded_only": false,
+      "scheduled_shifts_14d": 406,
+      "required_shifts_14d": 412,
+      "assigned_staff_small_cell": 14,
+      "call_off_rate_raw": 4.2,
+      "va_forms_pending_day10": 3,
+      "pending_5141_count": 1,
+      "data_label": "Illustrative sample · 100% synthetic"
+    },
+    {
+      "home_id": "quincy_ltc",
+      "home_name": "Quincy (LTC)",
+      "region_label": "West-Central IL",
+      "care_track": "LTC",
+      "recognized_capacity": 210,
+      "current_occupied": 195,
+      "hospital_absence_days_mtd": 8,
+      "other_absence_days_ytd": 5,
+      "veteran_mix_pct": 86.5,
+      "state_funded_only": false,
+      "scheduled_shifts_14d": 462,
+      "required_shifts_14d": 465,
+      "assigned_staff_small_cell": 18,
+      "call_off_rate_raw": 3.8,
+      "va_forms_pending_day10": 0,
+      "pending_5141_count": 0,
+      "data_label": "Illustrative sample · 100% synthetic"
+    },
+    {
+      "home_id": "quincy_dom",
+      "home_name": "Quincy (Domiciliary)",
+      "region_label": "West-Central IL",
+      "care_track": "DOMICILIARY",
+      "recognized_capacity": 88,
+      "current_occupied": 76,
+      "hospital_absence_days_mtd": 2,
+      "other_absence_days_ytd": 3,
+      "veteran_mix_pct": 94.7,
+      "state_funded_only": false,
+      "scheduled_shifts_14d": 84,
+      "required_shifts_14d": 84,
+      "assigned_staff_small_cell": 9,
+      "call_off_rate_raw": 2.4,
+      "va_forms_pending_day10": 0,
+      "pending_5141_count": 0,
+      "data_label": "Illustrative sample · 100% synthetic"
+    },
+    {
+      "home_id": "manteno",
+      "home_name": "Manteno",
+      "region_label": "Northeastern IL",
+      "care_track": "LTC",
+      "recognized_capacity": 294,
+      "current_occupied": 271,
+      "hospital_absence_days_mtd": 9,
+      "other_absence_days_ytd": 6,
+      "veteran_mix_pct": 85.4,
+      "state_funded_only": false,
+      "scheduled_shifts_14d": 627,
+      "required_shifts_14d": 630,
+      "assigned_staff_small_cell": 22,
+      "call_off_rate_raw": 4.9,
+      "va_forms_pending_day10": 0,
+      "pending_5141_count": 0,
+      "data_label": "Illustrative sample · 100% synthetic"
+    },
+    {
+      "home_id": "anna",
+      "home_name": "Anna",
+      "region_label": "Southern IL",
+      "care_track": "LTC",
+      "recognized_capacity": 62,
+      "current_occupied": 56,
+      "hospital_absence_days_mtd": 3,
+      "other_absence_days_ytd": 2,
+      "veteran_mix_pct": 91.1,
+      "state_funded_only": false,
+      "scheduled_shifts_14d": 159,
+      "required_shifts_14d": 165,
+      "assigned_staff_small_cell": 4,
+      "call_off_rate_raw": 7.1,
+      "va_forms_pending_day10": 0,
+      "pending_5141_count": 0,
+      "data_label": "Illustrative sample · 100% synthetic"
+    },
+    {
+      "home_id": "chicago",
+      "home_name": "Chicago",
+      "region_label": "Cook County",
+      "care_track": "LTC",
+      "recognized_capacity": 200,
+      "current_occupied": 181,
+      "hospital_absence_days_mtd": 10,
+      "other_absence_days_ytd": 5,
+      "veteran_mix_pct": 89.0,
+      "state_funded_only": false,
+      "scheduled_shifts_14d": 439,
+      "required_shifts_14d": 440,
+      "assigned_staff_small_cell": 16,
+      "call_off_rate_raw": 4.5,
+      "va_forms_pending_day10": 0,
+      "pending_5141_count": 0,
+      "data_label": "Illustrative sample · 100% synthetic"
+    }
+  ],
+  "benefit_alert": {
+    "alert_id": "alert-5141-ray-001",
+    "home_id": "lasalle",
+    "resident_display_name": "Raymond \"Ray\" Delgado",
+    "spouse_display_name": "Carmen Delgado",
+    "preferred_language": "es-US",
+    "prior_va_rating_pct": 30,
+    "new_va_rating_pct": 70,
+    "cfr_authority": "38 CFR § 51.41",
+    "award_effective_date": "2027-01-01",
+    "monthly_family_charge_usd": 1480.00,
+    "vso_claim_summary": "IDVA Veteran Service Officer presumptive Vietnam claim approved — combined service-connected rating increased from 30% to 70%+. Under 38 CFR § 51.41(c)(2), home pauses resident maintenance charge and stages retroactive federal per-diem reconciliation.",
+    "billing_status": "ACTIVE_NEEDS_PAUSE"
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "metadata": {
+    "classification": "PUBLIC_TRACK_A_ZERO_PHI",
+    "disclaimer_en": "Informational public guide only — zero personal or medical records are collected or stored. For personal eligibility or maintenance-charge determinations, contact IDVA Admissions directly.",
+    "disclaimer_es": "Guía pública informativa únicamente — no se recopilan ni guardan datos personales ni médicos. Para evaluaciones personales de elegibilidad o cuotas, comuníquese directamente con Admisiones de IDVA.",
+    "crisis_line": {
+      "name": "Veterans Crisis Line",
+      "phone": "988 (Press 1)",
+      "spanish_note": "Línea de Crisis para Veteranos: marque 988 y presione 1 (disponible 24/7 en español)."
+    },
+    "lasalle_admissions_phone": "(815) 223-0303"
+  },
+  "entries": [
+    {
+      "id": "eligibility_general",
+      "topic": "Eligibility for Illinois Veterans' Homes",
+      "topic_es": "Elegibilidad para los Hogares de Veteranos de Illinois",
+      "source_url": "https://veterans.illinois.gov/services-benefits/homes.html",
+      "summary_en": "Honorably discharged veterans who served at least one day of active duty during a qualifying period (or qualifying Illinois residency criteria) and need skilled nursing, memory care, or domiciliary care may apply to Illinois Veterans' Homes in LaSalle, Quincy, Manteno, Anna, and Chicago. Spouses, surviving spouses, and Gold Star parents may also qualify under Illinois rules.",
+      "summary_es": "Los veteranos con baja honorable que cumplan los requisitos de servicio y residencia de Illinois y necesiten cuidados de enfermería especializada, cuidado de la memoria o alojamiento domiciliario pueden solicitar ingreso en los Hogares de Veteranos de Illinois en LaSalle, Quincy, Manteno, Anna y Chicago."
+    },
+    {
+      "id": "lasalle_checklist",
+      "topic": "Documents to Gather for LaSalle Admissions",
+      "topic_es": "Documentos necesarios para Admisiones en LaSalle",
+      "source_url": "https://veterans.illinois.gov/services-benefits/homes/lasalle-veterans-home.html",
+      "checklist_en": [
+        "DD-214 (Certificate of Release or Discharge from Active Duty)",
+        "Recent hospital discharge summary & physician physical exam (including TB screening)",
+        "Power of Attorney for Healthcare / Financial (if applicable) and marriage certificate (if married)",
+        "Medicare, Medicaid, and private insurance cards",
+        "VA disability award letter (if receiving VA compensation) and basic household income summary for IDVA Business Office review"
+      ],
+      "checklist_es": [
+        "Formulario DD-214 (certificado de baja militar honorable)",
+        "Resumen reciente de alta hospitalaria y examen médico (incluyendo prueba de TB)",
+        "Poder notarial médico/financiero (si aplica) y acta de matrimonio",
+        "Tarjetas de Medicare, Medicaid o seguro médico privado",
+        "Carta de compensación de VA (si aplica) y resumen básico de ingresos para revisión de la Oficina de Negocios de IDVA"
+      ]
+    },
+    {
+      "id": "ability_to_pay_95_iac_108",
+      "topic": "Maintenance Charges & Ability to Pay (95 Ill. Admin. Code Part 108)",
+      "topic_es": "Cuotas de mantenimiento y capacidad de pago (95 IAC Parte 108)",
+      "source_url": "https://www.ilga.gov/commission/jcar/admincode/095/09500108sections.html",
+      "summary_en": "Under 95 Ill. Admin. Code §§ 108.10–108.40, admission is not conditioned on immediate ability to pay (an ongoing payment obligation still applies based on ability to pay, capped at the annually computed average per capita cost). Aid & Attendance or Housebound benefits are applied first, and dependent spouse living expenses are considered. When VA pays full nursing home cost under 38 CFR § 51.41 (such as a VA-adjudicated 70%+ service-connected rating), the home may not charge the veteran for nursing home care.",
+      "summary_es": "Bajo el Código Administrativo de Illinois 95 IAC Parte 108, el ingreso no se condiciona a la capacidad de pago inmediata, aunque existe una cuota mensual basada en la capacidad de pago y considerando los gastos de manutención del cónyuge dependiente. Cuando VA cubre el costo total bajo 38 CFR § 51.41 (por ejemplo, una calificación de discapacidad conectada al servicio del 70% o más adjudicada por VA), el hogar no cobra cuota al veterano."
+    },
+    {
+      "id": "five_homes_directory",
+      "topic": "All Five Illinois Veterans' Homes",
+      "topic_es": "Los Cinco Hogares de Veteranos de Illinois",
+      "source_url": "https://veterans.illinois.gov/services-benefits/homes.html",
+      "homes": [
+        {"name": "Illinois Veterans' Home at LaSalle", "name_es": "Hogar de Veteranos de Illinois en LaSalle", "focus": "Skilled nursing & secure memory care (North-Central IL)", "focus_es": "Enfermería especializada y cuidado seguro de la memoria (Norte-Centro de IL)"},
+        {"name": "Illinois Veterans' Home at Quincy", "name_es": "Hogar de Veteranos de Illinois en Quincy", "focus": "Modern replacement skilled nursing campus (210 LTC rooms) & 88-unit domiciliary", "focus_es": "Campus moderno de enfermería especializada (210 habitaciones) y 88 unidades domiciliarias"},
+        {"name": "Illinois Veterans' Home at Manteno", "name_es": "Hogar de Veteranos de Illinois en Manteno", "focus": "Large skilled nursing & specialized Alzheimer's/dementia care", "focus_es": "Enfermería especializada y cuidado especializado para Alzheimer y demencia"},
+        {"name": "Illinois Veterans' Home at Anna", "name_es": "Hogar de Veteranos de Illinois en Anna", "focus": "Skilled nursing & independent living serving Southern Illinois", "focus_es": "Enfermería especializada y vida independiente para el sur de Illinois"},
+        {"name": "Illinois Veterans' Home at Chicago", "name_es": "Hogar de Veteranos de Illinois en Chicago", "focus": "Urban skilled nursing serving Cook County and metro Chicago", "focus_es": "Enfermería especializada urbana para el condado de Cook y el área de Chicago"}
+      ]
+    }
+  ]
+}

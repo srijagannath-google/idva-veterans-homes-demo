@@ -1,0 +1,19 @@
+{
+  "classification": "TRACK_A_ZERO_PHI_POLICY_EXCERPTS",
+  "comparison_topic": "Memory-Care Sundowning & Non-Pharmacological De-Escalation SOP",
+  "lasalle_sop": {
+    "document_id": "SOP-MC-412-LASALLE (Illustrative)",
+    "effective_date": "2026-09-01",
+    "excerpt": "Before requesting any PRN behavioral medication, nursing and aide staff shall consult the resident's 'Know Me' dignity card (preferred name, hearing/sensory approach, comfort music, and primary language), rule out acute pain, hydration deficit, or orthostatic hypotension, and document two non-pharmacological interventions plus family representative outreach within 24 hours."
+  },
+  "manteno_sop": {
+    "document_id": "SOP-MC-412-MANTENO (Illustrative)",
+    "effective_date": "2025-11-15",
+    "excerpt": "Before requesting any PRN behavioral medication, nursing staff shall attempt verbal redirection, check vital signs for acute discomfort, and document non-pharmacological interventions in the nursing note. Family outreach is documented at the next scheduled care conference."
+  },
+  "regulatory_anchors": [
+    "38 CFR § 51.70 (Resident rights & immediate notification of significant changes)",
+    "38 CFR § 51.120(m) (Freedom from unnecessary drugs & gradual dose reduction)",
+    "77 Ill. Admin. Code § 340.1335 (Person-centered clinical safety & infection/delirium rule-out)"
+  ]
+}
