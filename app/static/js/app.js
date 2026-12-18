@@ -63,6 +63,11 @@
     scheduleShiftPeriod: "all",
     scheduleOpenOnly: false,
     scheduleActivityCat: "all",
+    profileSwitcherOpen: false,
+    handoffShowAllHomes: false,
+    emarShowAllHomes: false,
+    recEditId: null,
+    recEditNote: "",
     scheduleVisitType: "all",
     scheduleBackfillShiftId: null,
     scheduleAddFormOpen: false,
@@ -758,10 +763,132 @@
     state.roundingMicActive = false;
   }
 
+  function getAuthSession() {
+    return (state.data && state.data.auth_session) || null;
+  }
+
+  function getActiveProfile() {
+    const auth = getAuthSession();
+    return (
+      (auth && auth.active_profile) || {
+        id: "nurse_alvarez",
+        name: "Maria Alvarez, RN",
+        short_name: "M. Alvarez, RN",
+        initials: "MA",
+        avatar_tone: "navy",
+        role_group: "nurse",
+        role_label: "Charge Nurse (RN)",
+        rbac_role: "NURSE",
+        home_id: "quincy",
+        home_name: "Quincy Veterans' Home",
+        home_short: "Quincy",
+        unit_label: "Oak Ridge Wing & Skilled Rehab",
+        shift_label: "Day Shift • 07:00–15:00",
+        allowed_screens: ["home", "census", "handoff", "emar", "schedule", "intake"],
+      }
+    );
+  }
+
+  function applyProfileScope(prof) {
+    if (!prof || !state.data) return;
+    state.execRole = prof.rbac_role || "DIRECTOR";
+    const assignedHome = prof.home_id && prof.home_id !== "all" ? prof.home_id : "quincy";
+    state.activeHomeId = assignedHome;
+    state.censusHomeFilter = prof.role_group === "nurse" && prof.home_id !== "all" ? prof.home_id : "all";
+    state.scheduleSelectedHomeId = assignedHome;
+    state.scheduleHomeFilter = prof.role_group === "nurse" && prof.home_id !== "all" ? prof.home_id : "all";
+    state.handoffShowAllHomes = false;
+    state.emarShowAllHomes = false;
+    state.recEditId = null;
+    state.recEditNote = "";
+    state.censusDetailModalResidentId = null;
+
+    const scopedRes =
+      prof.role_group === "nurse" && prof.home_id !== "all"
+        ? state.data.residents.filter((r) => r.home_id === prof.home_id)
+        : state.data.residents;
+    if (scopedRes.length > 0) {
+      state.selectedResidentId = scopedRes[0].id;
+      const medRes = scopedRes.find((r) => (r.medications || []).length > 0) || scopedRes[0];
+      state.emarResidentId = medRes.id;
+    }
+    if (prof.role_group === "family") {
+      state.scheduleTab = "visits";
+      state.intakeView = "waitlist";
+    } else if (prof.role_group === "admin") {
+      state.intakeView = "queue";
+      state.scheduleTab = "visits";
+    }
+  }
+
+  async function switchLoginProfile(profileId) {
+    stopLiveMic();
+    stopSpeaking();
+    const resp = await apiPost("/api/valorcare/auth/switch", { profile_id: profileId });
+    if (!resp.ok || !resp.data.state) {
+      showToast("Unable to switch profile.");
+      return;
+    }
+    state.data = resp.data.state;
+    state.profileSwitcherOpen = false;
+    const prof = getActiveProfile();
+    applyProfileScope(prof);
+    state.screen = "home";
+    showToast(resp.data.message || "Signed in as " + prof.name);
+    updateRailAndTopbar();
+    renderScreen();
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  async function checkInForShift() {
+    const prof = getActiveProfile();
+    const resp = await apiPost("/api/valorcare/shift/checkin", { profile_id: prof.id });
+    if (!resp.ok || !resp.data.state) {
+      showToast("Unable to complete shift check-in.");
+      return;
+    }
+    state.data = resp.data.state;
+    showToast(resp.data.message || "Checked in for shift — priorities ready.");
+    updateRailAndTopbar();
+    renderScreen();
+  }
+
+  async function decideRecommendation(recId, decision, humanNote, actionTarget) {
+    const prof = getActiveProfile();
+    const resp = await apiPost("/api/valorcare/shift/recommendation", {
+      profile_id: prof.id,
+      recommendation_id: recId,
+      decision: decision,
+      human_note: humanNote || "",
+    });
+    if (!resp.ok || !resp.data.state) {
+      showToast((resp.data && resp.data.detail) || "Please enter a brief clinical/admin note before saving an override.");
+      return;
+    }
+    state.data = resp.data.state;
+    state.recEditId = null;
+    state.recEditNote = "";
+    showToast(resp.data.message || "Human decision recorded.");
+    updateRailAndTopbar();
+    if (actionTarget && actionTarget.screen) {
+      navigateTo(actionTarget.screen, {
+        residentId: actionTarget.resident_id,
+        residentModalTab: actionTarget.resident_modal_tab,
+        intakeView: actionTarget.intake_view,
+        scheduleTab: actionTarget.schedule_tab,
+        scheduleHomeFilter: actionTarget.schedule_home_filter,
+        execTab: actionTarget.exec_tab,
+      });
+      return;
+    }
+    renderScreen();
+  }
+
   async function refreshState(roleOverride) {
     const activeRole = roleOverride || state.execRole;
     state.data = await apiGet("/api/valorcare/state?role=" + encodeURIComponent(activeRole));
     state.intakeLanguage = state.data.intake_staging.language || state.intakeLanguage;
+    applyProfileScope(getActiveProfile());
     if (!state.roundingVitalsDraft) {
       const firstQ = roundingQueueResidents()[0] || state.data.residents[0];
       resetRoundingDraftFor(firstQ);
@@ -814,6 +941,10 @@
     }
     if (opts && opts.scheduleHomeFilter) {
       state.scheduleHomeFilter = opts.scheduleHomeFilter;
+      if (opts.scheduleHomeFilter !== "all") state.scheduleSelectedHomeId = opts.scheduleHomeFilter;
+    }
+    if (opts && opts.execTab) {
+      state.execTab = opts.execTab;
     }
     if (opts && opts.selectedApplicationPacketId) {
       state.selectedApplicationPacketId = opts.selectedApplicationPacketId;
@@ -850,16 +981,36 @@
   function updateRailAndTopbar() {
     if (!state.data) return;
     const badges = state.data.badges;
+    const auth = getAuthSession();
+    const prof = getActiveProfile();
+    const scoped = (auth && auth.scoped_badges) || {};
     const home = getHomeById(state.activeHomeId);
 
     const railSub = document.getElementById("rail-home-subtitle");
-    if (railSub && home) {
-      railSub.textContent = home.short_name.replace(" Home", "") + " • " + home.default_wing;
+    if (railSub) {
+      railSub.textContent = prof.home_short + " • " + prof.unit_label;
+    }
+    const railRole = document.getElementById("rail-user-role");
+    if (railRole) railRole.textContent = prof.role_label.toUpperCase();
+    const railAvatar = document.getElementById("rail-user-avatar");
+    if (railAvatar) {
+      railAvatar.textContent = prof.initials || "ID";
+      railAvatar.className = "vc-user-avatar " + (prof.avatar_tone || "navy");
     }
     const railNurse = document.getElementById("rail-charge-nurse");
-    if (railNurse && home) railNurse.textContent = home.charge_nurse;
+    if (railNurse) railNurse.textContent = prof.name;
     const railShift = document.getElementById("rail-shift-hours");
-    if (railShift) railShift.textContent = state.data.shift_info.shift_label;
+    if (railShift) railShift.textContent = prof.shift_label;
+
+    const topAvatar = document.getElementById("topbar-user-avatar");
+    if (topAvatar) {
+      topAvatar.textContent = prof.initials || "ID";
+      topAvatar.className = "vc-user-avatar sm " + (prof.avatar_tone || "navy");
+    }
+    const topName = document.getElementById("topbar-user-name");
+    if (topName) topName.textContent = prof.short_name || prof.name;
+    const topScope = document.getElementById("topbar-user-scope");
+    if (topScope) topScope.textContent = prof.home_short + " • " + prof.role_label.split(" ")[0];
 
     const bIntake = document.getElementById("nav-badge-intake");
     if (bIntake) {
@@ -868,22 +1019,35 @@
       bIntake.hidden = pendingAdm === 0;
     }
     const bCensus = document.getElementById("nav-badge-census");
-    if (bCensus) bCensus.textContent = String(badges.census_count);
+    if (bCensus) {
+      const resCnt = prof.role_group === "nurse" && scoped.residents_count != null ? scoped.residents_count : badges.census_count;
+      bCensus.textContent = String(resCnt);
+    }
     const bHandoff = document.getElementById("nav-badge-handoff");
-    if (bHandoff) bHandoff.textContent = String(badges.unread_sbar_count);
+    if (bHandoff) {
+      const sbarCnt = prof.role_group === "nurse" && scoped.unread_sbar_count != null ? scoped.unread_sbar_count : badges.unread_sbar_count;
+      bHandoff.textContent = String(sbarCnt);
+      bHandoff.hidden = sbarCnt === 0;
+    }
     const bEmar = document.getElementById("nav-badge-emar");
-    if (bEmar) bEmar.textContent = String(badges.meds_due_count);
+    if (bEmar) {
+      const medCnt = prof.role_group === "nurse" && scoped.meds_due_count != null ? scoped.meds_due_count : badges.meds_due_count;
+      bEmar.textContent = String(medCnt);
+      bEmar.hidden = medCnt === 0;
+    }
     const bRound = document.getElementById("nav-badge-rounding");
     if (bRound) bRound.hidden = badges.overdue_turn_count === 0;
     const bSched = document.getElementById("nav-badge-schedule");
     if (bSched) {
-      const openSh = Number(badges.open_shifts_count || 0);
+      const openSh = prof.role_group === "nurse" && scoped.open_shifts_count != null ? scoped.open_shifts_count : Number(badges.open_shifts_count || 0);
       bSched.textContent = String(openSh);
-      bSched.hidden = openSh === 0;
+      bSched.hidden = openSh === 0 || prof.role_group === "family";
     }
 
+    const allowed = prof.allowed_screens || ["home", "intake", "census", "handoff", "emar", "schedule", "executive"];
     document.querySelectorAll(".vc-nav-item").forEach(function (btn) {
       const target = btn.getAttribute("data-screen");
+      btn.hidden = !allowed.includes(target);
       if (target === state.screen) btn.setAttribute("aria-current", "page");
       else btn.removeAttribute("aria-current");
     });
@@ -893,50 +1057,83 @@
     const actionsEl = document.getElementById("vc-topbar-actions");
     const clock = state.data.shift_info.clock_display;
 
-    const headerMap = {
-      home: {
-        title: "Illinois Veterans' Homes Portal",
-        sub: "Illinois Department of Veterans' Affairs • Unified Care, Family & Operations Hub",
-        pillText: "5 State Homes Active",
+    const homeTitleMap = {
+      nurse: {
+        title: "Nurse Shift Desk — " + prof.home_name,
+        sub: prof.unit_label + " • " + prof.shift_label + " • Pre-Rounds Priorities & Care Workflows",
+        pillText: auth && auth.checked_in ? "Checked In • " + auth.checked_in_at : "Shift Check-In Ready",
+        pillTone: auth && auth.checked_in ? "success" : "warning",
+      },
+      admin: {
+        title: "Home Administration & Admissions Desk",
+        sub: prof.name + " • Multi-Home Packets, Waitlists, Tours & Billing Safeguards",
+        pillText: (badges.pending_admissions_count || 0) + " Active Packets",
         pillTone: "tertiary",
       },
+      executive: {
+        title: "Illinois Veterans' Homes — Executive Portal",
+        sub: "Illinois Department of Veterans' Affairs • Statewide 5-Home Leadership Hub",
+        pillText: "All 5 Homes Reporting",
+        pillTone: "success",
+      },
+      family: {
+        title: "Veteran & Family Care Portal",
+        sub: prof.home_name + " • " + prof.unit_label,
+        pillText: "Privacy-Scoped View",
+        pillTone: "success",
+      },
+    };
+
+    const headerMap = {
+      home: homeTitleMap[prof.role_group] || homeTitleMap.executive,
       intake: {
-        title: "Admissions, Multi-Home Intake & Waitlists",
-        sub: "Apply once to multiple Illinois Veterans' Homes • Auto-packaged for each Adjutant • Live waitlist status",
+        title: prof.role_group === "family" ? "Veteran Application & Waitlist Status" : "Admissions, Multi-Home Intake & Waitlists",
+        sub:
+          prof.role_group === "family"
+            ? "Track your multi-home application progress, waitlist position & next steps"
+            : "Apply once to multiple Illinois Veterans' Homes • Auto-packaged for each Adjutant • Live waitlist status",
         pillText: (badges.pending_admissions_count || 0) + " In Queue",
         pillTone: "tertiary",
       },
       census: {
-        title: "Veteran Residents",
-        sub: "Resident directory, care profiles, bedside vitals & family outreach across all 5 Illinois Veterans' Homes",
-        cta: "intake",
+        title: prof.role_group === "nurse" ? prof.home_short + " Home Residents" : "Veteran Residents",
+        sub:
+          prof.role_group === "nurse"
+            ? "Assigned unit directory, care profiles, bedside vitals & family outreach (" + prof.home_name + ")"
+            : "Resident directory, care profiles, bedside vitals & family outreach across all 5 Illinois Veterans' Homes",
+        cta: prof.role_group === "family" ? null : "intake",
       },
       handoff: {
         title: "Shift Handoff & Voice SBAR",
-        sub: (home ? home.default_wing : "Oak Ridge Wing") + " • Hands-free bedside dictation & safety checks",
-        pillText: badges.census_count + " Residents",
+        sub: (prof.role_group === "nurse" ? prof.home_name + " • " + prof.unit_label : (home ? home.default_wing : "Oak Ridge Wing")) + " • Hands-free bedside dictation & safety checks",
+        pillText: (prof.role_group === "nurse" && scoped.residents_count != null ? scoped.residents_count : badges.census_count) + " Residents",
         pillTone: "secondary",
       },
       emar: {
         title: "Medication Pass (eMAR)",
-        sub: "08:00 Morning Pass • 5-Rights Verification & Pre-Med Vitals",
-        pillText: badges.census_count + " Residents",
+        sub: (prof.role_group === "nurse" ? prof.home_name + " • " : "") + "08:00 Morning Pass • 5-Rights Verification & Pre-Med Vitals",
+        pillText: (prof.role_group === "nurse" && scoped.meds_due_count != null ? scoped.meds_due_count : badges.meds_due_count) + " Meds Due",
         pillTone: "secondary",
       },
       rounding: {
-        title: "Care Rounding & Vitals",
+        title: "Resident Vitals & Bedside Check-In",
         sub: "Hands-free bedside voice charting, Q2H turns & family updates",
-        pillText: badges.census_count + "/" + badges.census_count + " Census",
+        pillText: badges.census_count + " Residents",
         pillTone: "secondary",
       },
       schedule: {
-        title: "Unified Facility Schedule",
-        sub: "Staff shift roster & float backfill • Resident therapy & activities • Family visits & admission tours",
+        title: prof.role_group === "family" ? "Family Visits & Daily Activities" : "Unified Facility Schedule",
+        sub:
+          prof.role_group === "family"
+            ? "Visiting hours, resident activities, and upcoming family visits at " + prof.home_name
+            : "Staff shift roster & float backfill • Resident therapy & activities • Family visits & admission tours",
         pillText:
-          Number(badges.open_shifts_count || 0) > 0
+          prof.role_group === "family"
+            ? "Visiting 08:00–20:00"
+            : Number(badges.open_shifts_count || 0) > 0
             ? badges.open_shifts_count + " Open Shifts"
             : "100% Shift Coverage",
-        pillTone: Number(badges.open_shifts_count || 0) > 0 ? "warning" : "success",
+        pillTone: prof.role_group === "family" ? "success" : Number(badges.open_shifts_count || 0) > 0 ? "warning" : "success",
       },
       executive: {
         title: "IDVA Statewide Executive Dashboard",
@@ -1010,18 +1207,690 @@
       default:
         renderHomeScreen(main);
     }
+
+    if (state.profileSwitcherOpen) {
+      renderProfileSwitcherModal(main);
+    }
+  }
+
+  function renderProfileSwitcherModal(container) {
+    const auth = getAuthSession();
+    if (!auth) return;
+    const active = getActiveProfile();
+    const profiles = auth.profiles || [];
+    const groups = [
+      { key: "nurse", title: "Clinical Nursing Staff", sub: "Unit-scoped residents, SBARs, eMAR & Shift Check-In Priorities" },
+      { key: "admin", title: "Nursing Home Administration", sub: "Admissions packets, waitlists, tours & billing safeguards" },
+      { key: "executive", title: "Executive Leadership", sub: "All 5 Illinois Veterans' Homes occupancy, staffing & governance" },
+      { key: "family", title: "Veteran & Family Portal", sub: "Privacy-scoped view — loved one's care updates & visits only" },
+    ];
+
+    const bodySections = groups.map(function (grp) {
+      const items = profiles.filter((p) => p.role_group === grp.key);
+      if (items.length === 0) return null;
+      return el("div", { class: "vc-stack-xs" }, [
+        el("div", { class: "vc-row-between" }, [
+          el("span", { class: "font-label text-label-md text-primary", text: grp.title.toUpperCase() }),
+          el("span", { class: "font-body text-body-sm text-muted", text: grp.sub }),
+        ]),
+        el(
+          "div",
+          { class: "vc-profile-grid" },
+          items.map(function (p) {
+            const isCurrent = p.id === active.id;
+            const isCheckedIn = !!(auth.shift_checkins && auth.shift_checkins[p.id]);
+            return el(
+              "button",
+              {
+                type: "button",
+                class: "vc-profile-option" + (isCurrent ? " active" : ""),
+                onClick: function () { switchLoginProfile(p.id); },
+              },
+              [
+                el("div", { class: "vc-row-between", style: "width:100%; flex-wrap:nowrap; align-items:flex-start;" }, [
+                  el("div", { class: "vc-row", style: "gap:10px; align-items:center; min-width:0; flex:1;" }, [
+                    el("span", { class: "vc-user-avatar " + (p.avatar_tone || "navy"), text: p.initials }),
+                    el("div", { class: "vc-stack-xs", style: "gap:1px; min-width:0;" }, [
+                      el("strong", { class: "font-title text-title-md text-on-surface", text: p.name }),
+                      el("span", { class: "font-body text-body-sm text-muted", text: p.role_label + " • " + p.home_name }),
+                    ]),
+                  ]),
+                  el("div", { style: "flex-shrink:0;" }, [
+                    isCurrent
+                      ? pill("Signed In ✓", "success")
+                      : isCheckedIn
+                      ? pill("On Shift", "secondary")
+                      : pill("Switch →", "neutral"),
+                  ]),
+                ]),
+                el("span", { class: "font-body text-body-sm text-muted", text: p.scope_summary }),
+              ]
+            );
+          })
+        ),
+      ]);
+    });
+
+    container.appendChild(
+      el(
+        "div",
+        {
+          class: "vc-modal-backdrop",
+          role: "dialog",
+          "aria-modal": "true",
+          "aria-label": "Switch portal login profile",
+          onClick: function (e) {
+            if (e.target === e.currentTarget) {
+              state.profileSwitcherOpen = false;
+              renderScreen();
+            }
+          },
+        },
+        [
+          el("div", { class: "vc-modal-sheet", style: "max-width:880px;" }, [
+            el("div", { class: "vc-modal-head" }, [
+              el("div", { class: "vc-stack-xs", style: "gap:3px;" }, [
+                el("span", { class: "font-mono text-mono-sm", style: "color:#bfdbfe;", text: "ROLE-BASED LOGIN SIMULATION" }),
+                el("h2", { class: "font-headline text-headline-md", style: "margin:0; color:#ffffff;", text: "Switch Signed-In User" }),
+                el("span", { class: "font-body text-body-sm", style: "color:#e2e8f0;", text: "Choose a nurse, home administrator, executive leader, or family member to see how data, navigation & AI recommendations adapt." }),
+              ]),
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: "vc-btn vc-btn-sm",
+                  style: "background:rgba(255,255,255,0.16); color:#ffffff; border:1px solid rgba(255,255,255,0.3);",
+                  onClick: function () {
+                    state.profileSwitcherOpen = false;
+                    renderScreen();
+                  },
+                },
+                [icon("close"), el("span", { text: "Close" })]
+              ),
+            ]),
+            el("div", { class: "vc-modal-body" }, bodySections),
+          ]),
+        ]
+      )
+    );
   }
 
   // =========================================================================
-  // SCREEN 1: Clean Executive Home Page (Zero clutter, crystal-clear journeys)
+  // Shared Human-in-the-Loop AI Recommendations & Pre-Rounds Priority Board
+  // =========================================================================
+  function renderHumanInTheLoopRecommendations(main, auth, prof, headingTitle, headingSub) {
+    const recs = (auth && auth.recommendations) || [];
+    const summary = (auth && auth.recommendation_summary) || { total: recs.length, pending: recs.length, approved: 0, declined: 0, autonomous_actions_taken: 0 };
+    const audit = (auth && auth.human_decision_audit) || [];
+
+    const cards = recs.map(function (rec) {
+      const sevClass = rec.priority === "URGENT" ? "urgent" : rec.priority === "HIGH" ? "high" : "";
+      const decClass =
+        rec.decision_status === "approved" || rec.decision_status === "modified"
+          ? " decided-approved"
+          : rec.decision_status === "declined"
+          ? " decided-declined"
+          : "";
+      const priTone = rec.priority === "URGENT" ? "error" : rec.priority === "HIGH" ? "warning" : "secondary";
+      const isEditing = state.recEditId === rec.id;
+
+      let decisionBlock;
+      if (rec.decision_status === "pending") {
+        decisionBlock = el("div", { class: "vc-stack-sm", style: "gap:10px;" }, [
+          el("div", { class: "vc-row", style: "gap:8px;" }, [
+            el(
+              "button",
+              {
+                type: "button",
+                class: "vc-btn vc-btn-primary vc-btn-sm",
+                onClick: function () { decideRecommendation(rec.id, "approved", "", rec.action_target); },
+              },
+              [icon("check_circle"), el("span", { text: "Approve & " + ((rec.action_target && rec.action_target.cta) || "Open") })]
+            ),
+            el(
+              "button",
+              {
+                type: "button",
+                class: "vc-btn vc-btn-outline vc-btn-sm",
+                onClick: function () { decideRecommendation(rec.id, "approved", ""); },
+              },
+              [icon("thumb_up"), el("span", { text: "Approve Only" })]
+            ),
+            el(
+              "button",
+              {
+                type: "button",
+                class: "vc-btn vc-btn-outline vc-btn-sm",
+                onClick: function () {
+                  state.recEditId = isEditing ? null : rec.id;
+                  state.recEditNote = "";
+                  renderScreen();
+                },
+              },
+              [icon("edit_note"), el("span", { text: isEditing ? "Cancel Note" : "Modify / Override" })]
+            ),
+            el(
+              "button",
+              {
+                type: "button",
+                class: "vc-btn vc-btn-outline vc-btn-sm",
+                style: "color:var(--vc-on-surface-variant);",
+                onClick: function () { decideRecommendation(rec.id, "declined", "Declined by clinician — no action taken."); },
+              },
+              [icon("close"), el("span", { text: "Decline" })]
+            ),
+          ]),
+          isEditing
+            ? el("div", { class: "vc-card-low vc-stack-xs", style: "gap:8px;" }, [
+                el("label", { class: "vc-field" }, [
+                  el("span", { class: "vc-field-label", text: "Your Clinical / Operational Decision Note (Overrides AI Suggestion)" }),
+                  el("textarea", {
+                    id: "rec-override-" + rec.id,
+                    name: "rec_override_" + rec.id,
+                    class: "vc-textarea",
+                    rows: "2",
+                    placeholder: "Enter your decision or adjusted plan...",
+                    value: state.recEditNote,
+                    onInput: function (e) { state.recEditNote = e.target.value; },
+                  }),
+                ]),
+                el("div", { class: "vc-row", style: "justify-content:flex-end;" }, [
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      class: "vc-btn vc-btn-primary vc-btn-sm",
+                      onClick: function () {
+                        const ta = document.getElementById("rec-override-" + rec.id);
+                        const txt = ((ta && ta.value) || state.recEditNote || "").trim();
+                        decideRecommendation(rec.id, "modified", txt);
+                      },
+                    },
+                    [icon("verified_user"), el("span", { text: "Save Human Override" })]
+                  ),
+                ]),
+              ])
+            : null,
+        ]);
+      } else {
+        const decTone = rec.decision_status === "declined" ? "neutral" : "success";
+        const decVerb =
+          rec.decision_status === "approved"
+            ? "Approved by "
+            : rec.decision_status === "modified"
+            ? "Human Override by "
+            : "Declined by ";
+        decisionBlock = el("div", { class: "vc-row-between", style: "padding-top:6px; border-top:1px solid var(--vc-outline-variant);" }, [
+          el("div", { class: "vc-stack-xs", style: "gap:3px;" }, [
+            el("div", { class: "vc-row", style: "gap:6px;" }, [
+              pill(decVerb + (rec.decided_by || prof.name) + (rec.decided_at ? " • " + rec.decided_at : ""), decTone, rec.decision_status === "declined" ? "block" : "verified_user"),
+            ]),
+            rec.human_note
+              ? el("span", { class: "font-body text-body-sm text-on-surface", text: "Staff Note: " + rec.human_note })
+              : null,
+          ]),
+          el("div", { class: "vc-row", style: "gap:6px;" }, [
+            rec.decision_status !== "declined" && rec.action_target && rec.action_target.screen
+              ? el("button", {
+                  type: "button",
+                  class: "vc-btn vc-btn-primary vc-btn-sm",
+                  text: rec.action_target.cta || "Open Workspace",
+                  onClick: function () {
+                    navigateTo(rec.action_target.screen, {
+                      residentId: rec.action_target.resident_id,
+                      residentModalTab: rec.action_target.resident_modal_tab,
+                      intakeView: rec.action_target.intake_view,
+                      scheduleTab: rec.action_target.schedule_tab,
+                      scheduleHomeFilter: rec.action_target.schedule_home_filter,
+                      execTab: rec.action_target.exec_tab,
+                    });
+                  },
+                })
+              : null,
+            el("button", {
+              type: "button",
+              class: "vc-btn vc-btn-outline vc-btn-sm",
+              text: "Reopen",
+              onClick: function () { decideRecommendation(rec.id, "pending", ""); },
+            }),
+          ]),
+        ]);
+      }
+
+      return el("article", { class: "vc-priority-card " + sevClass + decClass }, [
+        el("div", { class: "vc-row-between" }, [
+          el("div", { class: "vc-row", style: "gap:10px; align-items:center;" }, [
+            el("span", { class: "vc-priority-rank " + sevClass, text: "#" + rec.rank }),
+            el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+              el("strong", { class: "font-title text-title-md text-on-surface", text: rec.title }),
+              el("span", { class: "font-body text-body-sm text-muted", text: rec.subject + " • " + rec.category }),
+            ]),
+          ]),
+          el("div", { class: "vc-row", style: "gap:6px;" }, [
+            rec.already_resolved ? pill("Floor Action Completed ✓", "success") : null,
+            pill(rec.priority, priTone),
+          ]),
+        ]),
+
+        el("p", { class: "font-body text-body-md text-on-surface", style: "margin:0;", text: rec.clinical_facts }),
+
+        el("div", { class: "vc-ai-rec-box" }, [
+          el("div", { class: "vc-ai-rec-head" }, [
+            el("span", { class: "vc-row", style: "gap:6px; align-items:center;" }, [
+              icon("auto_awesome", "text-primary"),
+              el("strong", { class: "font-label text-label-md text-primary", text: "AI-GENERATED RECOMMENDATION" }),
+            ]),
+            pill(
+              rec.decision_status === "pending" ? "Advisory Only • Human Decision Required" : "Human Reviewed ✓",
+              rec.decision_status === "pending" ? "warning" : "success"
+            ),
+          ]),
+          el("p", { class: "font-body text-body-md text-on-surface", style: "margin:0; font-weight:600;", text: rec.ai_recommendation }),
+          el("span", { class: "font-body text-body-sm text-muted", text: "Why flagged: " + rec.rationale }),
+        ]),
+
+        decisionBlock,
+      ]);
+    });
+
+    main.appendChild(
+      el("section", { class: "vc-stack-sm", "aria-label": headingTitle }, [
+        el("div", { class: "vc-row-between" }, [
+          el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+            el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: headingTitle }),
+            el("span", { class: "font-body text-body-sm text-muted", text: headingSub }),
+          ]),
+          el("div", { class: "vc-row", style: "gap:6px;" }, [
+            pill(summary.pending + " Pending Human Review", summary.pending > 0 ? "warning" : "success"),
+            pill(summary.approved + " Approved", "success"),
+            pill("0 Autonomous AI Actions", "secondary", "verified_user"),
+          ]),
+        ]),
+
+        el("div", { class: "vc-hitl-guard" }, [
+          icon("verified_user"),
+          el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+            el("strong", { class: "font-title text-title-sm", text: "Human-in-the-Loop Safeguard Active — No Autonomous Decisions Taken" }),
+            el("span", {
+              class: "font-body text-body-sm",
+              text: "AI surfaces priorities and drafts recommendations from overnight charts, orders, and unit schedules. Every clinical hold, care action, notice, or staffing decision requires explicit staff sign-off.",
+            }),
+          ]),
+        ]),
+
+        el("div", { class: "vc-stack-sm" }, cards),
+
+        audit.length > 0
+          ? el("div", { class: "vc-card-low vc-stack-xs" }, [
+              el("div", { class: "vc-row-between" }, [
+                el("span", { class: "font-label text-label-md text-primary", text: "HUMAN DECISION AUDIT TRAIL (THIS SHIFT)" }),
+                pill(audit.length + " Logged", "neutral"),
+              ]),
+              el(
+                "div",
+                { class: "vc-stack-xs", style: "gap:6px;" },
+                audit.slice(0, 4).map(function (entry) {
+                  return el("div", { class: "vc-row-between", style: "padding:4px 0; border-bottom:1px solid var(--vc-outline-variant);" }, [
+                    el("span", { class: "font-body text-body-sm text-on-surface", text: entry.actor + " (" + entry.role + ") — " + entry.title }),
+                    el("span", { class: "font-mono text-mono-sm text-muted", text: entry.timestamp }),
+                  ]);
+                })
+              ),
+            ])
+          : null,
+      ])
+    );
+  }
+
+  // =========================================================================
+  // SCREEN 1: Role-Personalized Executive & Clinical Home Page
   // =========================================================================
   function renderHomeScreen(main) {
     const homes = state.data.homes;
     const activeHome = getHomeById(state.activeHomeId);
     const badges = state.data.badges;
     const sw = state.data.statewide_summary;
+    const auth = getAuthSession();
+    const prof = getActiveProfile();
+    const scoped = (auth && auth.scoped_badges) || {};
+    const recs = (auth && auth.recommendations) || [];
 
-    // 1. Clean 5-Home Facility Selector + Official Home Snapshot Strip
+    // -----------------------------------------------------------------------
+    // PROFILE VIEW A: NURSE SHIFT DESK (Maria Alvarez, Sarah Mitchell, Marcus Vance)
+    // -----------------------------------------------------------------------
+    if (prof.role_group === "nurse") {
+      const checkedIn = !!(auth && auth.checked_in);
+      const urgentRec = recs[0];
+      const urgentCnt = recs.filter((r) => r.priority === "URGENT" || r.priority === "HIGH").length;
+
+      if (!checkedIn) {
+        main.appendChild(
+          el("section", { class: "vc-checkin-hero", "aria-label": "Nurse shift check-in" }, [
+            el("div", { class: "vc-row-between", style: "align-items:flex-start;" }, [
+              el("div", { class: "vc-stack-xs", style: "gap:4px;" }, [
+                el("span", { class: "font-mono text-mono-sm", style: "color:#bfdbfe;", text: prof.home_name.toUpperCase() + " • " + prof.shift_label.toUpperCase() }),
+                el("h2", { class: "font-headline text-headline-lg", style: "margin:0; color:#ffffff;", text: "Good morning, " + prof.name }),
+                el("p", {
+                  class: "font-body text-body-md",
+                  style: "margin:0; color:#e2e8f0; max-width:680px;",
+                  text: "Check in for your shift on " + prof.unit_label + " to review your top pre-rounds priorities and AI-drafted clinical recommendations before starting floor rounds.",
+                }),
+              ]),
+              el(
+                "button",
+                {
+                  type: "button",
+                  id: "vc-shift-checkin-btn",
+                  class: "vc-btn",
+                  style: "background:#ffffff; color:#002855; font-weight:700; min-height:46px; padding:10px 20px; flex-shrink:0;",
+                  onClick: checkInForShift,
+                },
+                [icon("how_to_reg"), el("span", { text: "Check In for Shift & View Priorities" })]
+              ),
+            ]),
+
+            el("div", { class: "vc-row", style: "gap:10px; padding-top:6px; border-top:1px solid rgba(255,255,255,0.18);" }, [
+              el("span", { class: "vc-pill", style: "background:rgba(255,255,255,0.16); color:#ffffff;", text: (scoped.residents_count || 0) + " Assigned Residents" }),
+              el("span", { class: "vc-pill", style: "background:rgba(254,226,226,0.22); color:#fecaca;", text: urgentCnt + " Urgent / High Priorities Ready" }),
+              el("span", { class: "vc-pill", style: "background:rgba(255,255,255,0.16); color:#ffffff;", text: (scoped.meds_due_count || 0) + " Morning Meds Due" }),
+              el("span", { class: "vc-pill", style: "background:rgba(220,252,231,0.2); color:#bbf7d0;", text: "Human Decision Required on All AI Recommendations" }),
+            ]),
+
+            urgentRec
+              ? el("div", { style: "padding:10px 14px; border-radius:10px; background:rgba(255,255,255,0.10); border:1px solid rgba(255,255,255,0.18); display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;" }, [
+                  el("span", {
+                    class: "font-body text-body-sm",
+                    style: "color:#f8fafc;",
+                    text: "Top Flagged Item (#1 " + urgentRec.priority + "): " + urgentRec.title + " — " + urgentRec.subject,
+                  }),
+                  el("span", { class: "font-mono text-mono-sm", style: "color:#fde68a;", text: "Check in above to review AI recommendation & sign off" }),
+                ])
+              : null,
+          ])
+        );
+      } else {
+        main.appendChild(
+          el("section", { class: "vc-checkin-hero checked-in", "aria-label": "Shift checked in status" }, [
+            el("div", { class: "vc-row-between" }, [
+              el("div", { class: "vc-row", style: "gap:12px; align-items:center;" }, [
+                el("span", { class: "vc-user-avatar " + (prof.avatar_tone || "navy"), text: prof.initials }),
+                el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+                  el("div", { class: "vc-row", style: "gap:8px;" }, [
+                    el("strong", { class: "font-headline text-headline-md text-on-surface", text: prof.name + " — On Duty" }),
+                    pill("Checked In • " + (auth.checked_in_at || "07:42 CST"), "success", "check_circle"),
+                  ]),
+                  el("span", { class: "font-body text-body-sm text-muted", text: prof.home_name + " • " + prof.unit_label + " • " + prof.shift_label }),
+                ]),
+              ]),
+              el("div", { class: "vc-row", style: "gap:8px;" }, [
+                el("button", { type: "button", class: "vc-btn vc-btn-primary vc-btn-sm", text: "My Residents (" + (scoped.residents_count || 0) + ")", onClick: function () { navigateTo("census"); } }),
+                el("button", { type: "button", class: "vc-btn vc-btn-outline vc-btn-sm", text: "Shift Handoff", onClick: function () { navigateTo("handoff"); } }),
+                el("button", { type: "button", class: "vc-btn vc-btn-outline vc-btn-sm", text: "Med Pass (eMAR)", onClick: function () { navigateTo("emar"); } }),
+                el("button", { type: "button", class: "vc-btn vc-btn-outline vc-btn-sm", text: "Unit Schedule", onClick: function () { navigateTo("schedule"); } }),
+              ]),
+            ]),
+          ])
+        );
+
+        renderHumanInTheLoopRecommendations(
+          main,
+          auth,
+          prof,
+          "Top Pre-Rounds Priorities — " + prof.home_short + " Unit",
+          "Review AI-generated recommendations before walking the floor. Approve, modify, or decline each item."
+        );
+      }
+
+      // Nurse Assigned Unit Pulse Cards (scoped to THIS nurse's home!)
+      const unitHome = getHomeById(prof.home_id);
+      main.appendChild(
+        el("section", { class: "vc-grid-4", "aria-label": "Assigned unit snapshot" }, [
+          el("div", { class: "vc-card", style: "gap:6px;" }, [
+            el("span", { class: "font-label text-label-md text-muted", text: "My Assigned Residents" }),
+            el("div", { class: "vc-row-between" }, [
+              el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: String(scoped.residents_count || 0) }),
+              pill(prof.home_short + " Unit", "secondary"),
+            ]),
+          ]),
+          el("div", { class: "vc-card", style: "gap:6px;" }, [
+            el("span", { class: "font-label text-label-md text-muted", text: "Unread Unit SBARs" }),
+            el("div", { class: "vc-row-between" }, [
+              el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: String(scoped.unread_sbar_count || 0) }),
+              pill((scoped.unread_sbar_count || 0) > 0 ? "Review Due" : "All Signed", (scoped.unread_sbar_count || 0) > 0 ? "warning" : "success"),
+            ]),
+          ]),
+          el("div", { class: "vc-card", style: "gap:6px;" }, [
+            el("span", { class: "font-label text-label-md text-muted", text: "08:00 Meds Due" }),
+            el("div", { class: "vc-row-between" }, [
+              el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: String(scoped.meds_due_count || 0) }),
+              pill("eMAR Open", "warning"),
+            ]),
+          ]),
+          el("div", { class: "vc-card", style: "gap:6px;" }, [
+            el("span", { class: "font-label text-label-md text-muted", text: prof.home_short + " Occupancy" }),
+            el("div", { class: "vc-row-between" }, [
+              el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: unitHome ? unitHome.occupied + " / " + unitHome.capacity : "—" }),
+              pill(unitHome ? unitHome.staffing_pct + "% Staffed" : "Active", "success"),
+            ]),
+          ]),
+        ])
+      );
+
+      // Quick Floor Workflows for this Nurse
+      main.appendChild(
+        el("section", { class: "vc-journey-grid", "aria-label": "Nursing floor workflows" }, [
+          el("article", { class: "vc-journey-card" }, [
+            el("div", { class: "vc-stack-sm" }, [
+              el("div", { class: "vc-row-between" }, [
+                el("span", { class: "vc-journey-icon primary" }, [icon("groups")]),
+                pill((scoped.residents_count || 0) + " in " + prof.home_short, "secondary"),
+              ]),
+              el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "My Unit Residents & Bedside Vitals" }),
+              el("p", {
+                class: "font-body text-body-md text-muted",
+                style: "margin:0;",
+                text: "Open any resident card in " + prof.home_name + " to chart hands-free bedside vitals, check safety precautions, or place bilingual family updates.",
+              }),
+            ]),
+            el("div", { class: "vc-row" }, [
+              el("button", { type: "button", class: "vc-btn vc-btn-primary", text: "Open Unit Residents", onClick: function () { navigateTo("census"); } }),
+              el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "Shift Schedule", onClick: function () { navigateTo("schedule"); } }),
+            ]),
+          ]),
+          el("article", { class: "vc-journey-card" }, [
+            el("div", { class: "vc-stack-sm" }, [
+              el("div", { class: "vc-row-between" }, [
+                el("span", { class: "vc-journey-icon primary" }, [icon("mic")]),
+                pill((scoped.unread_sbar_count || 0) + " SBARs • " + (scoped.meds_due_count || 0) + " Meds", "warning"),
+              ]),
+              el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Voice Shift Handoff & Morning eMAR" }),
+              el("p", {
+                class: "font-body text-body-md text-muted",
+                style: "margin:0;",
+                text: "Dictate SBAR updates hands-free with automatic 24-hour medication conflict checks, then complete 5-Rights barcode verification on morning Med Pass.",
+              }),
+            ]),
+            el("div", { class: "vc-row" }, [
+              el("button", { type: "button", class: "vc-btn vc-btn-primary", text: "Open Shift Handoff", onClick: function () { navigateTo("handoff"); } }),
+              el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "Open Med Pass (eMAR)", onClick: function () { navigateTo("emar"); } }),
+            ]),
+          ]),
+        ])
+      );
+      return;
+    }
+
+    // -----------------------------------------------------------------------
+    // PROFILE VIEW B: NURSING HOME ADMIN STAFF (Patricia Hayes)
+    // -----------------------------------------------------------------------
+    if (prof.role_group === "admin") {
+      const apps = state.data.admissions_applications || [];
+      const pendingApps = apps.filter((a) => ["SUBMITTED", "ADJUTANT_REVIEW", "ARC_REVIEW"].includes(a.stage)).length;
+      const bedOffers = apps.filter((a) => a.stage === "BED_OFFERED").length;
+      const ss = state.data.schedule_summary || {};
+
+      main.appendChild(
+        el("section", { class: "vc-grid-4", "aria-label": "Admissions and administration metrics" }, [
+          el("div", { class: "vc-card", style: "gap:6px;" }, [
+            el("span", { class: "font-label text-label-md text-muted", text: "Packets Awaiting Review" }),
+            el("div", { class: "vc-row-between" }, [
+              el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: String(pendingApps) }),
+              pill("IL 497-0290", "tertiary"),
+            ]),
+          ]),
+          el("div", { class: "vc-card", style: "gap:6px;" }, [
+            el("span", { class: "font-label text-label-md text-muted", text: "Active Bed Offers" }),
+            el("div", { class: "vc-row-between" }, [
+              el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: String(bedOffers) }),
+              pill("48h Window", "warning"),
+            ]),
+          ]),
+          el("div", { class: "vc-card", style: "gap:6px;" }, [
+            el("span", { class: "font-label text-label-md text-muted", text: "Visits & Tours Today" }),
+            el("div", { class: "vc-row-between" }, [
+              el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: String(ss.total_visits || 0) }),
+              pill((ss.checked_in_visits || 0) + " Checked In", "success"),
+            ]),
+          ]),
+          el("div", { class: "vc-card", style: "gap:6px;" }, [
+            el("span", { class: "font-label text-label-md text-muted", text: "Statewide Occupancy" }),
+            el("div", { class: "vc-row-between" }, [
+              el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.occupied + " / " + sw.capacity }),
+              pill(sw.occupancy_pct + "%", "secondary"),
+            ]),
+          ]),
+        ])
+      );
+
+      renderHumanInTheLoopRecommendations(
+        main,
+        auth,
+        prof,
+        "Admissions & Home Administration Priorities",
+        "AI-drafted packet checks, billing protections & tour coordination — human coordinator approval required before any action."
+      );
+
+      main.appendChild(
+        el("section", { class: "vc-journey-grid", "aria-label": "Administration workflows" }, [
+          el("article", { class: "vc-journey-card" }, [
+            el("div", { class: "vc-stack-sm" }, [
+              el("div", { class: "vc-row-between" }, [
+                el("span", { class: "vc-journey-icon primary" }, [icon("record_voice_over")]),
+                pill("Bilingual Multi-Home", "tertiary"),
+              ]),
+              el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Multi-Home Admissions & Facility Queue" }),
+              el("p", {
+                class: "font-body text-body-md text-muted",
+                style: "margin:0;",
+                text: "Run one live voice intake, auto-package applications for each chosen Illinois Veterans' Home, verify documents, and advance waitlist offers.",
+              }),
+            ]),
+            el("div", { class: "vc-row" }, [
+              el("button", { type: "button", class: "vc-btn vc-btn-primary", text: "Open Admissions Queue", onClick: function () { navigateTo("intake", { intakeView: "queue" }); } }),
+              el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "Start Live Intake", onClick: function () { navigateTo("intake", { intakeView: "interview" }); } }),
+              el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "Waitlist Tracker", onClick: function () { navigateTo("intake", { intakeView: "waitlist" }); } }),
+            ]),
+          ]),
+          el("article", { class: "vc-journey-card" }, [
+            el("div", { class: "vc-stack-sm" }, [
+              el("div", { class: "vc-row-between" }, [
+                el("span", { class: "vc-journey-icon success" }, [icon("calendar_month")]),
+                pill("All 5 Homes", "success"),
+              ]),
+              el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Resident Directory & Family Tours" }),
+              el("p", {
+                class: "font-body text-body-md text-muted",
+                style: "margin:0;",
+                text: "Look up veteran family contacts across all 5 homes and coordinate Adjutant tours, move-ins, and daily resident activities.",
+              }),
+            ]),
+            el("div", { class: "vc-row" }, [
+              el("button", { type: "button", class: "vc-btn vc-btn-primary", text: "Visits & Tours Calendar", onClick: function () { navigateTo("schedule", { scheduleTab: "visits" }); } }),
+              el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "Resident Directory (13)", onClick: function () { navigateTo("census"); } }),
+            ]),
+          ]),
+        ])
+      );
+      return;
+    }
+
+    // -----------------------------------------------------------------------
+    // PROFILE VIEW C: VETERAN & FAMILY PORTAL (Sarah Miller — Privacy-Scoped)
+    // -----------------------------------------------------------------------
+    if (prof.role_group === "family") {
+      const lovedOne = getResidentById(prof.family_resident_id || "miller");
+      main.appendChild(
+        el("section", { class: "vc-checkin-hero", "aria-label": "Family portal welcome" }, [
+          el("div", { class: "vc-row-between", style: "align-items:flex-start;" }, [
+            el("div", { class: "vc-stack-xs", style: "gap:4px;" }, [
+              el("span", { class: "font-mono text-mono-sm", style: "color:#bfdbfe;", text: "QUINCY VETERANS' HOME • PRIVACY-SCOPED FAMILY VIEW" }),
+              el("h2", { class: "font-headline text-headline-lg", style: "margin:0; color:#ffffff;", text: "Welcome, " + prof.name }),
+              el("p", {
+                class: "font-body text-body-md",
+                style: "margin:0; color:#e2e8f0; max-width:680px;",
+                text: "Showing updates strictly for your father, " + (lovedOne ? residentDisplayName(lovedOne.name) + " (USMC • Rm " + lovedOne.room + ")" : "Arthur Miller") + ". Other residents' medical charts and staff records are never visible here.",
+              }),
+            ]),
+            el(
+              "button",
+              {
+                type: "button",
+                class: "vc-btn",
+                style: "background:#ffffff; color:#002855; font-weight:700;",
+                onClick: function () { openValorCareDrawer("family"); },
+              },
+              [icon("record_voice_over"), el("span", { text: "Ask About Dad (Live Voice)" })]
+            ),
+          ]),
+        ])
+      );
+
+      if (lovedOne) {
+        main.appendChild(
+          el("section", { class: "vc-card vc-stack-sm", "aria-label": "Morning wellness update" }, [
+            el("div", { class: "vc-row-between" }, [
+              el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+                el("span", { class: "font-label text-label-md text-primary", text: "MORNING WELLNESS SUMMARY" }),
+                el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: residentDisplayName(lovedOne.name) + " • Oak Ridge Wing — Rm " + lovedOne.room }),
+              ]),
+              pill("Resting Comfortably", "success"),
+            ]),
+            el("div", { class: "vc-grid-4", style: "gap:10px;" }, [
+              el("div", { class: "vc-card-low" }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: "BLOOD PRESSURE" }),
+                el("strong", { class: "font-mono text-title-md text-on-surface", text: lovedOne.vitals.bp }),
+              ]),
+              el("div", { class: "vc-card-low" }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: "HEART RATE" }),
+                el("strong", { class: "font-mono text-title-md text-on-surface", text: lovedOne.vitals.hr }),
+              ]),
+              el("div", { class: "vc-card-low" }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: "OXYGEN (SpO2)" }),
+                el("strong", { class: "font-mono text-title-md text-on-surface", text: lovedOne.vitals.spo2 }),
+              ]),
+              el("div", { class: "vc-card-low" }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: "ON-DUTY NURSE" }),
+                el("strong", { class: "font-title text-title-sm text-on-surface", text: "Maria Alvarez, RN" }),
+              ]),
+            ]),
+            el("p", {
+              class: "font-body text-body-md text-muted",
+              style: "margin:0;",
+              text: "Today's Schedule: Physical Therapy at 10:00 (Rehab Gym) • Lunch at 12:00 (Oak Ridge Dining Room) • Daily Visiting Hours: 08:00–20:00.",
+            }),
+            el("div", { class: "vc-row" }, [
+              el("button", { type: "button", class: "vc-btn vc-btn-primary", text: "View Visits & Daily Activities", onClick: function () { navigateTo("schedule", { scheduleTab: "visits" }); } }),
+              el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "Application & Waitlist Tracker", onClick: function () { navigateTo("intake", { intakeView: "waitlist" }); } }),
+            ]),
+          ])
+        );
+      }
+      return;
+    }
+
+    // -----------------------------------------------------------------------
+    // PROFILE VIEW D: EXECUTIVE LEADER (Director Terry Prince — All 5 Homes)
+    // -----------------------------------------------------------------------
     const homeCareBadges = (activeHome && activeHome.care_level_labels ? activeHome.care_level_labels : ["Skilled Nursing"]).map(
       function (lbl) { return pill(lbl, "secondary"); }
     );
@@ -1119,124 +1988,18 @@
       ])
     );
 
-    // 3. Clean 2x2 Care & Operations Quick Launch (Plain English, Executive-Ready)
+    // 3. Executive AI Recommendations (Director Approval Required)
+    renderHumanInTheLoopRecommendations(
+      main,
+      auth,
+      prof,
+      "Statewide Executive Briefing & AI Recommendations",
+      "Cross-facility occupancy, float staffing & VA survey priorities — Director authorization required for every decision."
+    );
+
+    // 4. Clean 2x2 Care & Operations Quick Launch
     main.appendChild(
       el("section", { class: "vc-journey-grid", "aria-label": "Start a care or operations workflow" }, [
-        // Card 1: Conversational Veteran Admission
-        el("article", { class: "vc-journey-card" }, [
-          el("div", { class: "vc-stack-sm" }, [
-            el("div", { class: "vc-row-between" }, [
-              el("span", { class: "vc-journey-icon primary" }, [icon("record_voice_over")]),
-              pill("Bilingual Live Voice", "tertiary"),
-            ]),
-            el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Admit a Veteran" }),
-            el("p", {
-              class: "font-body text-body-md text-muted text-pretty",
-              style: "margin:0;",
-              text: "Conduct one bilingual conversation, choose one or multiple Illinois Veterans' Homes, and automatically generate & submit tailored IL 497-0290 / 497-0462 packets to each home.",
-            }),
-          ]),
-          el("div", { class: "vc-row" }, [
-            el("button", {
-              type: "button",
-              class: "vc-btn vc-btn-primary",
-              text: "Start Live Intake",
-              onClick: function () { navigateTo("intake", { intakeView: "interview" }); },
-            }),
-            el("button", {
-              type: "button",
-              class: "vc-btn vc-btn-outline",
-              text: "Admissions Queue",
-              onClick: function () { navigateTo("intake", { intakeView: "queue" }); },
-            }),
-          ]),
-        ]),
-
-        // Card 2: Nursing Floor & Voice Dictation
-        el("article", { class: "vc-journey-card" }, [
-          el("div", { class: "vc-stack-sm" }, [
-            el("div", { class: "vc-row-between" }, [
-              el("span", { class: "vc-journey-icon primary" }, [icon("mic")]),
-              pill(badges.unread_sbar_count + " SBARs • " + badges.meds_due_count + " Meds Due", "warning"),
-            ]),
-            el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Nursing Floor & Shift Handoff" }),
-            el("p", {
-              class: "font-body text-body-md text-muted text-pretty",
-              style: "margin:0;",
-              text: "Dictate bedside SBAR updates hands-free with automatic 24-hour medication conflict checks, complete morning eMAR passes, and manage nurse shifts.",
-            }),
-          ]),
-          el("div", { class: "vc-row" }, [
-            el("button", {
-              type: "button",
-              class: "vc-btn vc-btn-primary",
-              text: "Open Shift Handoff",
-              onClick: function () { navigateTo("handoff"); },
-            }),
-            el("button", {
-              type: "button",
-              class: "vc-btn vc-btn-outline",
-              text: "Residents",
-              onClick: function () { navigateTo("census"); },
-            }),
-            el("button", {
-              type: "button",
-              class: "vc-btn vc-btn-outline",
-              text: "Med Pass",
-              onClick: function () { navigateTo("emar"); },
-            }),
-            el("button", {
-              type: "button",
-              class: "vc-btn vc-btn-outline",
-              text: "Shift Schedule",
-              onClick: function () { navigateTo("schedule", { scheduleTab: "shifts" }); },
-            }),
-          ]),
-        ]),
-
-        // Card 3: Veteran & Family Voice Companion
-        el("article", { class: "vc-journey-card" }, [
-          el("div", { class: "vc-stack-sm" }, [
-            el("div", { class: "vc-row-between" }, [
-              el("span", { class: "vc-journey-icon success" }, [icon("family_restroom")]),
-              pill("EN • ES • PL • TL", "success"),
-            ]),
-            el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Veteran & Family Companion" }),
-            el("p", {
-              class: "font-body text-body-md text-muted text-pretty",
-              style: "margin:0;",
-              text: "Give veterans and loved ones instant spoken answers about daily schedules, care updates, visiting hours, and benefits in their preferred language.",
-            }),
-          ]),
-          el("div", { class: "vc-row" }, [
-            el("button", {
-              type: "button",
-              class: "vc-btn vc-btn-primary",
-              text: "Family Updates & Voice",
-              onClick: function () { openValorCareDrawer("family"); },
-            }),
-            el("button", {
-              type: "button",
-              class: "vc-btn vc-btn-outline",
-              text: "Waitlist & Status",
-              onClick: function () { navigateTo("intake", { intakeView: "waitlist" }); },
-            }),
-            el("button", {
-              type: "button",
-              class: "vc-btn vc-btn-outline",
-              text: "Visits & Schedule",
-              onClick: function () { navigateTo("schedule", { scheduleTab: "visits" }); },
-            }),
-            el("button", {
-              type: "button",
-              class: "vc-btn vc-btn-outline",
-              text: "Veteran View",
-              onClick: function () { openValorCareDrawer("veteran"); },
-            }),
-          ]),
-        ]),
-
-        // Card 4: Statewide Executive Oversight
         el("article", { class: "vc-journey-card" }, [
           el("div", { class: "vc-stack-sm" }, [
             el("div", { class: "vc-row-between" }, [
@@ -1251,12 +2014,26 @@
             }),
           ]),
           el("div", { class: "vc-row" }, [
-            el("button", {
-              type: "button",
-              class: "vc-btn vc-btn-primary",
-              text: "Open Executive Dashboard",
-              onClick: function () { navigateTo("executive"); },
+            el("button", { type: "button", class: "vc-btn vc-btn-primary", text: "Open Executive Dashboard", onClick: function () { navigateTo("executive"); } }),
+            el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "5-Home Schedule", onClick: function () { navigateTo("schedule", { scheduleHomeFilter: "all" }); } }),
+          ]),
+        ]),
+        el("article", { class: "vc-journey-card" }, [
+          el("div", { class: "vc-stack-sm" }, [
+            el("div", { class: "vc-row-between" }, [
+              el("span", { class: "vc-journey-icon primary" }, [icon("record_voice_over")]),
+              pill((badges.pending_admissions_count || 0) + " In Queue", "tertiary"),
+            ]),
+            el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Multi-Home Admissions & Residents" }),
+            el("p", {
+              class: "font-body text-body-md text-muted text-pretty",
+              style: "margin:0;",
+              text: "Review statewide veteran intake packets, waitlist volumes, resident directory profiles, and family satisfaction across all 5 homes.",
             }),
+          ]),
+          el("div", { class: "vc-row" }, [
+            el("button", { type: "button", class: "vc-btn vc-btn-primary", text: "Admissions & Queue", onClick: function () { navigateTo("intake", { intakeView: "queue" }); } }),
+            el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "All Residents (13)", onClick: function () { navigateTo("census"); } }),
           ]),
         ]),
       ])
@@ -4072,9 +4849,39 @@
   // SCREEN 4: Shift Handoff — Prominent Live Voice Dictation + Concise SBAR
   // =========================================================================
   function renderHandoffScreen(main) {
-    const residents = state.data.residents;
+    const prof = getActiveProfile();
+    const isScopedNurse = prof.role_group === "nurse" && prof.home_id && prof.home_id !== "all";
+    const allResidents = state.data.residents;
+    const residents =
+      isScopedNurse && !state.handoffShowAllHomes
+        ? allResidents.filter((r) => r.home_id === prof.home_id)
+        : allResidents;
     const badges = state.data.badges;
     const highAcuityCount = residents.filter((r) => (r.tags || []).includes("acuity")).length;
+    const reviewedCount = residents.filter((r) => r.sbar && r.sbar.reviewed).length;
+    const medsDueScoped = residents.reduce(
+      (sum, r) => sum + (r.medications || []).filter((m) => m.status === "due" || m.status === "prn_check").length,
+      0
+    );
+
+    if (isScopedNurse) {
+      main.appendChild(
+        el("div", { class: "vc-scope-banner" }, [
+          el("span", {
+            class: "font-body text-body-sm text-on-surface",
+            text: state.handoffShowAllHomes
+              ? "Viewing all 5 Illinois Veterans' Homes (" + allResidents.length + " residents) for cross-facility coverage."
+              : "Assigned Unit Scope: " + prof.home_name + " — " + prof.unit_label + " (" + residents.length + " residents).",
+          }),
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-outline vc-btn-sm",
+            text: state.handoffShowAllHomes ? "Back to " + prof.home_short + " Only" : "Show All 5 Homes (" + allResidents.length + ")",
+            onClick: function () { state.handoffShowAllHomes = !state.handoffShowAllHomes; renderScreen(); },
+          }),
+        ])
+      );
+    }
 
     // Clean 3-Card Pulse Strip
     main.appendChild(
@@ -4095,7 +4902,7 @@
             icon("medication", "text-warning"),
           ]),
           el("div", { class: "vc-row-between" }, [
-            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: badges.meds_due_count + " Due" }),
+            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: medsDueScoped + " Due" }),
             pill("Window Open", "warning"),
           ]),
         ]),
@@ -4105,7 +4912,7 @@
             icon("assignment_turned_in", "text-success"),
           ]),
           el("div", { class: "vc-row-between" }, [
-            el("span", { class: "font-headline text-headline-md text-on-surface tabular-nums", text: badges.handoff_reviewed_count + " / " + badges.census_count }),
+            el("span", { class: "font-headline text-headline-md text-on-surface tabular-nums", text: reviewedCount + " / " + residents.length }),
             el("button", {
               type: "button",
               class: "vc-btn vc-btn-primary vc-btn-sm",
@@ -4149,6 +4956,8 @@
         el("div", { class: "vc-search-wrap" }, [
           icon("search"),
           el("input", {
+            id: "handoff-search-input",
+            name: "handoff_search",
             type: "search",
             class: "vc-input",
             value: state.handoffSearch,
@@ -4560,9 +5369,32 @@
   // SCREEN 5: Medication Pass (eMAR)
   // =========================================================================
   function renderEmarScreen(main) {
-    const queue = residentsWithMeds();
+    const prof = getActiveProfile();
+    const isScopedNurse = prof.role_group === "nurse" && prof.home_id && prof.home_id !== "all";
+    const fullQueue = residentsWithMeds();
+    const scopedQueue = isScopedNurse ? fullQueue.filter((r) => r.home_id === prof.home_id) : fullQueue;
+    const queue = isScopedNurse && !state.emarShowAllHomes && scopedQueue.length > 0 ? scopedQueue : fullQueue;
     let activeRes = queue.find((r) => r.id === state.emarResidentId) || queue[0];
     if (activeRes) state.emarResidentId = activeRes.id;
+
+    if (isScopedNurse && scopedQueue.length > 0) {
+      main.appendChild(
+        el("div", { class: "vc-scope-banner" }, [
+          el("span", {
+            class: "font-body text-body-sm text-on-surface",
+            text: state.emarShowAllHomes
+              ? "Viewing Med Pass queue across all 5 homes (" + fullQueue.length + " residents with active orders)."
+              : "Assigned Unit Med Pass: " + prof.home_name + " (" + scopedQueue.length + " residents with scheduled 08:00 orders).",
+          }),
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-outline vc-btn-sm",
+            text: state.emarShowAllHomes ? "Back to " + prof.home_short + " Only" : "Show All 5 Homes (" + fullQueue.length + ")",
+            onClick: function () { state.emarShowAllHomes = !state.emarShowAllHomes; renderScreen(); },
+          }),
+        ])
+      );
+    }
 
     main.appendChild(
       el("section", { class: "vc-card vc-row-between", "aria-label": "Medication pass queue" }, [
@@ -6914,6 +7746,15 @@
       });
     });
 
+    const openProfileSwitcher = function () {
+      state.profileSwitcherOpen = true;
+      renderScreen();
+    };
+    const topProfileBtn = document.getElementById("vc-topbar-profile-btn");
+    if (topProfileBtn) topProfileBtn.addEventListener("click", openProfileSwitcher);
+    const railSwitchBtn = document.getElementById("vc-rail-switch-user");
+    if (railSwitchBtn) railSwitchBtn.addEventListener("click", openProfileSwitcher);
+
     const resetBtn = document.getElementById("vc-reset-session");
     if (resetBtn) {
       resetBtn.addEventListener("click", async function () {
@@ -6952,6 +7793,9 @@
         state.scheduleVisitType = "all";
         state.scheduleBackfillShiftId = null;
         state.scheduleAddFormOpen = false;
+        state.profileSwitcherOpen = false;
+        state.recEditId = null;
+        state.recEditNote = "";
         showToast("Shift session reset.");
         await refreshState("DIRECTOR");
       });

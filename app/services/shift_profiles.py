@@ -1,0 +1,825 @@
+"""Simulated multi-role login profiles, Nurse Shift Check-In, and Human-in-the-Loop AI recommendations.
+
+Every recommendation generated here is strictly advisory ("Recommendation Only — Human Decision Required").
+No clinical order, medication hold, billing notice, staffing change, or family call is ever executed
+automatically without explicit staff approval logged with clinician name, role, and timestamp.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+DEFAULT_PROFILE_ID = "nurse_alvarez"
+
+DEMO_LOGIN_PROFILES: list[dict[str, Any]] = [
+    {
+        "id": "nurse_alvarez",
+        "name": "Maria Alvarez, RN",
+        "short_name": "M. Alvarez, RN",
+        "initials": "MA",
+        "avatar_tone": "navy",
+        "role_group": "nurse",
+        "role_label": "Charge Nurse (RN)",
+        "rbac_role": "NURSE",
+        "home_id": "quincy",
+        "home_name": "Quincy Veterans' Home",
+        "home_short": "Quincy",
+        "unit_label": "Oak Ridge Wing & Skilled Rehab",
+        "shift_label": "Day Shift • 07:00–15:00",
+        "allowed_screens": ["home", "census", "handoff", "emar", "schedule", "intake"],
+        "default_screen": "home",
+        "scope_summary": "Quincy Oak Ridge Wing & Skilled Rehab (5 assigned residents)",
+    },
+    {
+        "id": "nurse_mitchell",
+        "name": "Sarah Mitchell, RN",
+        "short_name": "S. Mitchell, RN",
+        "initials": "SM",
+        "avatar_tone": "usmc",
+        "role_group": "nurse",
+        "role_label": "Memory Care Nurse (RN)",
+        "rbac_role": "NURSE",
+        "home_id": "lasalle",
+        "home_name": "LaSalle Veterans' Home",
+        "home_short": "LaSalle",
+        "unit_label": "Memory Care — Wing A",
+        "shift_label": "Day Shift • 07:00–15:00",
+        "allowed_screens": ["home", "census", "handoff", "emar", "schedule", "intake"],
+        "default_screen": "home",
+        "scope_summary": "LaSalle Memory Care Wing A & Illinois Valley Wing (2 assigned residents)",
+    },
+    {
+        "id": "nurse_vance",
+        "name": "Marcus Vance, LPN",
+        "short_name": "M. Vance, LPN",
+        "initials": "MV",
+        "avatar_tone": "army",
+        "role_group": "nurse",
+        "role_label": "Floor Nurse (LPN)",
+        "rbac_role": "NURSE",
+        "home_id": "manteno",
+        "home_name": "Manteno Veterans' Home",
+        "home_short": "Manteno",
+        "unit_label": "Prairie Wing A & B",
+        "shift_label": "Day Shift • 07:00–15:00",
+        "allowed_screens": ["home", "census", "handoff", "emar", "schedule"],
+        "default_screen": "home",
+        "scope_summary": "Manteno Prairie Wing A & B (2 assigned residents • Droplet Precaution unit)",
+    },
+    {
+        "id": "admin_hayes",
+        "name": "Patricia Hayes",
+        "short_name": "P. Hayes, Admin",
+        "initials": "PH",
+        "avatar_tone": "usaf",
+        "role_group": "admin",
+        "role_label": "Admissions & Home Admin",
+        "rbac_role": "SOCIAL_WORKER",
+        "home_id": "quincy",
+        "home_name": "Quincy & Statewide Admissions",
+        "home_short": "Admissions",
+        "unit_label": "Admissions, Records & Family Office",
+        "shift_label": "Admin Hours • 08:00–16:30",
+        "allowed_screens": ["home", "intake", "census", "schedule"],
+        "default_screen": "home",
+        "scope_summary": "Multi-home admission packets, waitlists, tours & 38 CFR § 51.41 notices",
+    },
+    {
+        "id": "exec_prince",
+        "name": "Director Terry Prince",
+        "short_name": "Dir. T. Prince",
+        "initials": "TP",
+        "avatar_tone": "gold",
+        "role_group": "executive",
+        "role_label": "Statewide Executive Leader",
+        "rbac_role": "DIRECTOR",
+        "home_id": "all",
+        "home_name": "All 5 Illinois Veterans' Homes",
+        "home_short": "Statewide",
+        "unit_label": "IDVA Executive Leadership",
+        "shift_label": "5-Home Statewide Oversight",
+        "allowed_screens": ["home", "executive", "intake", "census", "schedule", "handoff", "emar"],
+        "default_screen": "home",
+        "scope_summary": "All 5 homes (742/810 occupancy), staffing coverage, VA survey & billing governance",
+    },
+    {
+        "id": "family_miller",
+        "name": "Sarah Miller",
+        "short_name": "Sarah Miller",
+        "initials": "SF",
+        "avatar_tone": "teal",
+        "role_group": "family",
+        "role_label": "Veteran Family Member",
+        "rbac_role": "FAMILY_POA",
+        "home_id": "quincy",
+        "home_name": "Quincy Veterans' Home",
+        "home_short": "Quincy",
+        "unit_label": "Family of Arthur Miller • Rm 204-A",
+        "shift_label": "Family Portal • Visiting 08:00–20:00",
+        "allowed_screens": ["home", "schedule", "intake"],
+        "default_screen": "home",
+        "family_resident_id": "miller",
+        "scope_summary": "Privacy-scoped view for Arthur Miller's care updates, visits & activities only",
+    },
+]
+
+PROFILE_BY_ID: dict[str, dict[str, Any]] = {p["id"]: p for p in DEMO_LOGIN_PROFILES}
+
+
+def get_profile(profile_id: str) -> dict[str, Any]:
+    if profile_id not in PROFILE_BY_ID:
+        raise KeyError(f"Unknown login profile '{profile_id}'")
+    return dict(PROFILE_BY_ID[profile_id])
+
+
+def ensure_auth_state(state: dict[str, Any]) -> dict[str, Any]:
+    """Ensure the persistent auth_session container exists inside valorcare state."""
+    auth = state.setdefault(
+        "auth_session",
+        {
+            "active_profile_id": DEFAULT_PROFILE_ID,
+            "shift_checkins": {},
+            "recommendation_decisions": {},
+            "human_decision_audit": [],
+        },
+    )
+    if auth.get("active_profile_id") not in PROFILE_BY_ID:
+        auth["active_profile_id"] = DEFAULT_PROFILE_ID
+    auth.setdefault("shift_checkins", {})
+    auth.setdefault("recommendation_decisions", {})
+    auth.setdefault("human_decision_audit", [])
+    return auth
+
+
+def _resident_map(state: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {r["id"]: r for r in state.get("residents", [])}
+
+
+def _build_recommendations_for_profile(
+    profile: dict[str, Any],
+    state: dict[str, Any],
+    schedule_summary: dict[str, Any],
+    benefit_alert: dict[str, Any],
+    binder_dict: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Build live, state-grounded AI recommendations that strictly require human review & sign-off."""
+    pid = profile["id"]
+    rmap = _resident_map(state)
+    decisions = ensure_auth_state(state)["recommendation_decisions"]
+    recs: list[dict[str, Any]] = []
+
+    def _add(
+        rec_id: str,
+        rank: int,
+        priority: str,
+        category: str,
+        title: str,
+        subject: str,
+        clinical_facts: str,
+        ai_recommendation: str,
+        rationale: str,
+        action_target: dict[str, Any],
+        already_resolved: bool = False,
+        resolved_note: str = "",
+    ) -> None:
+        dec = decisions.get(rec_id)
+        recs.append(
+            {
+                "id": rec_id,
+                "rank": rank,
+                "priority": priority,
+                "category": category,
+                "title": title,
+                "subject": subject,
+                "clinical_facts": clinical_facts,
+                "ai_recommendation": ai_recommendation,
+                "rationale": rationale,
+                "human_decision_required": True,
+                "autonomous_action_taken": False,
+                "action_target": action_target,
+                "already_resolved": already_resolved,
+                "resolved_note": resolved_note,
+                "decision_status": dec["status"] if dec else "pending",
+                "decided_by": dec["decided_by"] if dec else "",
+                "decided_role": dec["decided_role"] if dec else "",
+                "decided_at": dec["decided_at"] if dec else "",
+                "human_note": dec["human_note"] if dec else "",
+            }
+        )
+
+    if pid == "nurse_alvarez":
+        oconnor = rmap.get("oconnor", {})
+        washington = rmap.get("washington", {})
+        miller = rmap.get("miller", {})
+        kowalski = rmap.get("kowalski", {})
+
+        oc_done = bool(oconnor.get("rounding", {}).get("badge_tone") == "success")
+        _add(
+            rec_id="rec-alvarez-1",
+            rank=1,
+            priority="URGENT",
+            category="Bedside Safety & Skin Integrity",
+            title="Overdue 2-Hour Repositioning & Post-Hip Check",
+            subject="Thomas O'Connor • Rm 212-B (Skilled Rehab)",
+            clinical_facts=(
+                "Q2H pressure-relief turn overdue since 07:15 following right hip arthroplasty. "
+                f"Latest vitals: BP {oconnor.get('vitals', {}).get('bp', '122/74')}, "
+                f"SpO2 {oconnor.get('vitals', {}).get('spo2', '98%')}, pain {oconnor.get('vitals', {}).get('pain', '3/10')}."
+            ),
+            ai_recommendation=(
+                "Visit Room 212-B first before routine morning rounds: reposition to left side, inspect "
+                "sacral & incision skin integrity, log morning vitals, and confirm PT clearance before 08:30."
+            ),
+            rationale="Prevents pressure injury and keeps post-op hip rehab session on schedule.",
+            action_target={
+                "screen": "rounding",
+                "resident_id": "oconnor",
+                "resident_modal_tab": "checkin",
+                "cta": "Open Bedside Check-In",
+            },
+            already_resolved=oc_done,
+            resolved_note="Bedside check-in logged this shift." if oc_done else "",
+        )
+
+        wa_sbar = washington.get("sbar", {})
+        _add(
+            rec_id="rec-alvarez-2",
+            rank=2,
+            priority="HIGH",
+            category="Respiratory Watch",
+            title="Recheck Low Resting SpO2 (92%) & Elevated BP",
+            subject="Eleanor Washington • Rm 209-A (Oak Ridge Wing)",
+            clinical_facts=(
+                f"Morning SpO2 recorded at {washington.get('vitals', {}).get('spo2', '92%')} on 2L nasal cannula "
+                f"with BP {washington.get('vitals', {}).get('bp', '148/90')} (COPD, CKD Stage 2)."
+            ),
+            ai_recommendation=(
+                "Verify oxygen tubing flow at 2L/min, auscultate bilateral lung fields, and prepare a brief "
+                "SBAR call to Dr. Patel if repeat SpO2 remains ≤ 92%."
+            ),
+            rationale="Early respiratory escalation reduces avoidable ER transfers in COPD residents.",
+            action_target={
+                "screen": "handoff",
+                "resident_id": "washington",
+                "cta": "Open Shift Handoff",
+            },
+            already_resolved=bool(wa_sbar.get("reviewed")),
+            resolved_note="SBAR reviewed and signed." if wa_sbar.get("reviewed") else "",
+        )
+
+        miller_due = sum(
+            1 for m in miller.get("medications", []) if str(m.get("status") or "").lower() in ("due", "prn_check")
+        )
+        _add(
+            rec_id="rec-alvarez-3",
+            rank=3,
+            priority="HIGH",
+            category="Pre-Med Safety Parameters",
+            title="Verify Weight & Hold Parameters Before 08:00 Med Pass",
+            subject="Arthur Miller • Rm 204-A (Oak Ridge Wing)",
+            clinical_facts=(
+                "Mild bilateral ankle edema noted at 05:30; weight +1.4 lb since Tuesday (CHF, HTN). "
+                f"{miller_due} morning medication(s) scheduled for 08:00 (Metoprolol 25 mg, Furosemide 20 mg)."
+            ),
+            ai_recommendation=(
+                "Confirm morning standing weight and verify apical HR ≥ 60 bpm & SBP ≥ 100 mmHg before "
+                "administering 08:00 Metoprolol 25 mg and Furosemide 20 mg PO."
+            ),
+            rationale="Order holds Metoprolol for HR < 60 or SBP < 100; tracks fluid retention trend.",
+            action_target={
+                "screen": "emar",
+                "resident_id": "miller",
+                "cta": "Open Med Pass (eMAR)",
+            },
+            already_resolved=miller_due == 0,
+            resolved_note="Morning eMAR medications completed." if miller_due == 0 else "",
+        )
+
+        open_quincy = sum(
+            1
+            for s in state.get("facility_schedule", {}).get("staff_shifts", [])
+            if s.get("home_id") == "quincy" and str(s.get("status") or "").lower().startswith("open")
+        )
+        _add(
+            rec_id="rec-alvarez-4",
+            rank=4,
+            priority="PRIORITY",
+            category="Unit Readiness & Aspiration Safety",
+            title="Dysphagia Tray Check & Evening Shift Float Review",
+            subject=f"Robert Kowalski (Rm 206-B) & Quincy Schedule ({open_quincy} open shift)",
+            clinical_facts=(
+                f"Robert Kowalski ({kowalski.get('primary_dx', 'CVA Dysphagia')}) requires nectar-thick liquids "
+                f"at breakfast. Quincy currently has {open_quincy} open shift(s) on today's schedule."
+            ),
+            ai_recommendation=(
+                "Verify nectar-thick liquid bedside signage at Room 206-B prior to 08:00 breakfast service and "
+                "review Regional Float Pool candidates for any open Quincy evening slot."
+            ),
+            rationale="Prevents aspiration events and keeps evening RN/CNA ratios above state minimum.",
+            action_target={
+                "screen": "schedule",
+                "schedule_home_filter": "quincy",
+                "cta": "Open Quincy Schedule",
+            },
+        )
+
+    elif pid == "nurse_mitchell":
+        delgado = rmap.get("delgado", {})
+        keller = rmap.get("keller", {})
+        delgado_sbar = delgado.get("sbar", {})
+        _add(
+            rec_id="rec-mitchell-1",
+            rank=1,
+            priority="URGENT",
+            category="24-Hour Medication Safety Conflict",
+            title="Orthostatic BP Drop (-34 mmHg) After New Tamsulosin Order",
+            subject='Raymond "Ray" Delgado • Rm 214-A (Memory Care Wing A)',
+            clinical_facts=(
+                "New Tamsulosin 0.4 mg PO started at 17:45 alongside active Carvedilol 12.5 mg BID. "
+                "Standing BP dropped from 136/82 seated to 102/64 standing (-34 mmHg, HR 88); appeared unsteady."
+            ),
+            ai_recommendation=(
+                "Draft RN SBAR alerting Dr. Patel to review Tamsulosin/Carvedilol interaction, consider "
+                "holding morning Carvedilol pending MD order, and enforce 2-person assisted ambulation."
+            ),
+            rationale="Combined alpha-blocker + beta-blocker hypotension poses immediate fall & syncope risk.",
+            action_target={
+                "screen": "handoff",
+                "resident_id": "delgado",
+                "cta": "Review SBAR Conflict",
+            },
+            already_resolved=bool(delgado_sbar.get("reviewed")),
+            resolved_note="RN SBAR conflict signed and provider notified." if delgado_sbar.get("reviewed") else "",
+        )
+
+        _add(
+            rec_id="rec-mitchell-2",
+            rank=2,
+            priority="HIGH",
+            category="38 CFR § 51.160 Weight Watch & Family Outreach",
+            title="Confirmed -5.3% 28-Day Weight Loss & Spanish Family Update",
+            subject='Raymond "Ray" Delgado • Family: Carmen Delgado (Español)',
+            clinical_facts=(
+                "Confirmed re-weigh at 161.0 lb (-9.0 lb / -5.3% over 28 days), crossing the 5.0% "
+                "federal clinical trigger under 38 CFR § 51.160 / MDS 3.0 Section K."
+            ),
+            ai_recommendation=(
+                "Review the dietitian's fortified nutrition plan and place a bilingual (EN ⇄ ES) clinical "
+                "update call to Carmen Delgado once you approve the care summary."
+            ),
+            rationale="Keeps family informed in their preferred language and satisfies federal documentation.",
+            action_target={
+                "screen": "rounding",
+                "resident_id": "delgado",
+                "resident_modal_tab": "family",
+                "cta": "Open Weight & Family Call",
+            },
+        )
+
+        _add(
+            rec_id="rec-mitchell-3",
+            rank=3,
+            priority="PRIORITY",
+            category="Anticoagulant & Fall Prevention",
+            title="Morning Bleeding / Bruising Check & Rate Control",
+            subject=f"Dorothy Keller • Rm {keller.get('room', '205-A')} (Illinois Valley Wing)",
+            clinical_facts=(
+                f"Age 91 • {keller.get('primary_dx', 'Atrial Fibrillation, Mild CHF')}. "
+                f"Latest vitals: BP {keller.get('vitals', {}).get('bp', '126/74')}, HR {keller.get('vitals', {}).get('hr', '72 bpm')}."
+            ),
+            ai_recommendation=(
+                "Perform brief skin/bruising inspection during morning rounds, confirm absence of dizziness "
+                "on rising, and verify sulfa allergy banner prior to medication administration."
+            ),
+            rationale="Routine high-reliability check for older adults on chronic anticoagulation.",
+            action_target={
+                "screen": "rounding",
+                "resident_id": "keller",
+                "resident_modal_tab": "overview",
+                "cta": "Open Resident Profile",
+            },
+        )
+
+    elif pid == "nurse_vance":
+        patterson = rmap.get("patterson", {})
+        henderson = rmap.get("henderson", {})
+        open_manteno = sum(
+            1
+            for s in state.get("facility_schedule", {}).get("staff_shifts", [])
+            if s.get("home_id") == "manteno" and str(s.get("status") or "").lower().startswith("open")
+        )
+        _add(
+            rec_id="rec-vance-1",
+            rank=1,
+            priority="URGENT",
+            category="Infection Control & P.A. 100-0632 Watch",
+            title="Droplet Precaution Check & Wing B Respiratory Assessment",
+            subject=f"Walter Patterson • Rm {patterson.get('room', '314-B')} (Prairie Wing)",
+            clinical_facts=(
+                f"Active droplet precaution (COPD • SpO2 {patterson.get('vitals', {}).get('spo2', '94%')}, "
+                f"BP {patterson.get('vitals', {}).get('bp', '130/76')}). Wing B has 2 respiratory watch cases "
+                "under Illinois P.A. 100-0632 24-hour reporting surveillance."
+            ),
+            ai_recommendation=(
+                "Verify full PPE caddy outside Room 314-B, obtain morning SpO2 & breath sounds, and confirm "
+                "infection-control log entry before 09:00 nursing huddle."
+            ),
+            rationale="Protects vulnerable residents on Prairie Wing and keeps state notification audit-ready.",
+            action_target={
+                "screen": "rounding",
+                "resident_id": "patterson",
+                "resident_modal_tab": "checkin",
+                "cta": "Open Bedside Check-In",
+            },
+        )
+
+        _add(
+            rec_id="rec-vance-2",
+            rank=2,
+            priority="HIGH",
+            category="Off-Site VA Clinic Transport Prep",
+            title="13:30 Hines VA Cardiology Shuttle & Diabetic Meal Plan",
+            subject=f"Robert Henderson • Rm {henderson.get('room', '308-A')} (Prairie Wing A)",
+            clinical_facts=(
+                "Scheduled for 13:30 VA transport to Hines VA Cardiology Clinic (CAD, Type 2 DM). "
+                f"Morning vitals stable: BP {henderson.get('vitals', {}).get('bp', '132/78')}, SpO2 {henderson.get('vitals', {}).get('spo2', '96%')}."
+            ),
+            ai_recommendation=(
+                "Check pre-lunch blood glucose at 11:30, prepare printed medication reconciliation & clinic "
+                "transfer sheet by 12:30, and confirm transport escort handoff."
+            ),
+            rationale="Prevents hypoglycemia during transport and gives VA cardiologist current med list.",
+            action_target={
+                "screen": "rounding",
+                "resident_id": "henderson",
+                "resident_modal_tab": "overview",
+                "cta": "Open Resident Profile",
+            },
+        )
+
+        _add(
+            rec_id="rec-vance-3",
+            rank=3,
+            priority="PRIORITY",
+            category="Unit Shift Coverage",
+            title=f"Review Manteno Schedule Coverage ({open_manteno} Open Shift)",
+            subject="Manteno Veterans' Home • Prairie Wing",
+            clinical_facts=(
+                f"Manteno currently shows {open_manteno} open shift(s) requiring coverage on the current weekly roster."
+            ),
+            ai_recommendation=(
+                "Review available Regional Float Pool staff on the Manteno calendar and propose a coverage "
+                "assignment for Charge Nurse / Scheduler confirmation."
+            ),
+            rationale="Avoids overtime fatigue and maintains safe Prairie Wing nurse-to-resident ratios.",
+            action_target={
+                "screen": "schedule",
+                "schedule_home_filter": "manteno",
+                "cta": "Open Manteno Schedule",
+            },
+        )
+
+    elif pid == "admin_hayes":
+        apps = state.get("admissions_applications", [])
+        pending_apps = [a for a in apps if a.get("stage") in ("SUBMITTED", "ADJUTANT_REVIEW", "ARC_REVIEW")]
+        offered_apps = [a for a in apps if a.get("stage") == "BED_OFFERED"]
+        bill_paused = benefit_alert.get("billing_status") == "PAUSED_NOTICE_QUEUED"
+
+        _add(
+            rec_id="rec-admin-1",
+            rank=1,
+            priority="URGENT",
+            category="Multi-Home Admissions Pipeline",
+            title=f"Advance {len(pending_apps)} Pending Packets & {len(offered_apps)} Active Bed Offer(s)",
+            subject="Statewide Admissions Queue • IL 497-0290 / 497-0462",
+            clinical_facts=(
+                f"Currently tracking {len(apps)} multi-home application packets across all 5 homes: "
+                f"{len(pending_apps)} awaiting Adjutant/ARC verification and {len(offered_apps)} with active bed offers."
+            ),
+            ai_recommendation=(
+                "Verify DD-214 & VA Form 10-10EZ attachments on pending submissions, confirm family receipt of "
+                "open bed offers, and let human Admissions Coordinator advance each stage manually."
+            ),
+            rationale="Speeds veteran move-ins while ensuring statutory eligibility verification before admission.",
+            action_target={
+                "screen": "intake",
+                "intake_view": "queue",
+                "cta": "Open Admissions Queue",
+            },
+        )
+
+        _add(
+            rec_id="rec-admin-2",
+            rank=2,
+            priority="HIGH",
+            category="38 CFR § 51.41 Billing Protection",
+            title="Verify $0 Maintenance Fee Protection for 70%+ Service-Connected Veteran",
+            subject="Raymond Delgado • VA Rating 70%+ Exemption Review",
+            clinical_facts=(
+                "Status: "
+                + ("Billing hold active & written confirmation queued." if bill_paused else "Automated eligibility alert flagged 70%+ VA disability award; awaiting human administrative hold.")
+            ),
+            ai_recommendation=(
+                "Verify VA award letter on file and route the 38 CFR § 51.41 $0/month maintenance fee hold "
+                "notice to Executive Leadership for final authorization — no billing change is auto-posted."
+            ),
+            rationale="Protects qualifying veteran families from erroneous monthly maintenance charges.",
+            action_target={
+                "screen": "intake",
+                "intake_view": "waitlist",
+                "cta": "Open Waitlist & Tracker",
+            },
+            already_resolved=bill_paused,
+            resolved_note="Billing pause authorized and family notice queued." if bill_paused else "",
+        )
+
+        _add(
+            rec_id="rec-admin-3",
+            rank=3,
+            priority="PRIORITY",
+            category="Family Visits & Adjutant Tours",
+            title=f"Coordinate {schedule_summary.get('total_visits', 0)} Scheduled Visits, Tours & Move-Ins",
+            subject="All 5 Illinois Veterans' Homes • Guest & Family Desk",
+            clinical_facts=(
+                f"{schedule_summary.get('checked_in_visits', 0)} of {schedule_summary.get('total_visits', 0)} "
+                "scheduled visits/tours checked in today across the 5 homes."
+            ),
+            ai_recommendation=(
+                "Confirm interpreter availability for bilingual family tours and prepare welcome admission "
+                "folders ahead of afternoon arrivals."
+            ),
+            rationale="Ensures warm, accessible onboarding for veteran families.",
+            action_target={
+                "screen": "schedule",
+                "schedule_tab": "visits",
+                "cta": "Open Visits & Tours",
+            },
+        )
+
+    elif pid == "exec_prince":
+        homes = state.get("homes", [])
+        total_occ = sum(h["occupied"] for h in homes)
+        total_cap = sum(h["capacity"] for h in homes)
+        occ_pct = round((total_occ / total_cap) * 100, 1) if total_cap else 0.0
+        open_shifts = schedule_summary.get("open_shifts", 0)
+        bill_paused = benefit_alert.get("billing_status") == "PAUSED_NOTICE_QUEUED"
+        located = binder_dict.get("located_count", 6)
+        total_items = binder_dict.get("total_items", 9)
+
+        _add(
+            rec_id="rec-exec-1",
+            rank=1,
+            priority="URGENT",
+            category="Federal Per-Diem 90% Floor & Occupancy",
+            title=f"Statewide Occupancy at {occ_pct}% ({total_occ}/{total_cap}) — Protect 90% Floor",
+            subject="All 5 Illinois Veterans' Homes • Occupancy & Waitlist Conversion",
+            clinical_facts=(
+                "Quincy (91.9%), Manteno (92.0%), LaSalle (91.7%), Chicago (90.8%), and Anna (90.9%) "
+                "remain above the 90% federal per-diem target, with Chicago & Anna closest to threshold."
+            ),
+            ai_recommendation=(
+                "Direct Admissions teams at Chicago and Anna to prioritize ARC-cleared waitlist offers this "
+                "week so every facility maintains a ≥ 2% buffer above the 90% per-diem floor."
+            ),
+            rationale="Preserves maximum federal VA per-diem reimbursement across all 5 state homes.",
+            action_target={
+                "screen": "executive",
+                "exec_tab": "overview",
+                "cta": "Open 5-Home Overview",
+            },
+        )
+
+        _add(
+            rec_id="rec-exec-2",
+            rank=2,
+            priority="HIGH",
+            category="Statewide Nurse Staffing",
+            title=f"Authorize Regional Float Pool for {open_shifts} Open Shift(s)",
+            subject="Quincy, Manteno & Chicago • Wednesday Shift Coverage",
+            clinical_facts=(
+                f"{schedule_summary.get('filled_shifts', 0)}/{schedule_summary.get('total_shifts', 0)} "
+                f"shifts filled ({open_shifts} open across Wednesday evening/night slots)."
+            ),
+            ai_recommendation=(
+                "Review drag-and-drop float recommendations on the 5-Home Schedule and approve cross-home "
+                "float deployment before 14:00 to avoid agency staffing costs."
+            ),
+            rationale="Maintains 96%+ RN/CNA coverage using internal state float clinicians first.",
+            action_target={
+                "screen": "schedule",
+                "schedule_home_filter": "all",
+                "cta": "Open 5-Home Schedule",
+            },
+            already_resolved=open_shifts == 0,
+            resolved_note="All shifts covered across all 5 homes." if open_shifts == 0 else "",
+        )
+
+        _add(
+            rec_id="rec-exec-3",
+            rank=3,
+            priority="HIGH",
+            category="Governance, Billing & VA Survey Readiness",
+            title=f"VA Survey Binder ({located}/{total_items}) & 38 CFR § 51.41 Billing Sign-Off",
+            subject="Statewide Compliance & Family Billing Safeguard",
+            clinical_facts=(
+                f"Survey Binder currently holds {located} of {total_items} verified inspection artifacts; "
+                "38 CFR § 51.41 family billing hold is "
+                + ("ACTIVE." if bill_paused else "awaiting Director authorization.")
+            ),
+            ai_recommendation=(
+                "Review and authorize the 38 CFR § 51.41 billing hold for qualifying 70%+ service-connected "
+                "residents and track remaining survey binder sign-offs."
+            ),
+            rationale="Ensures zero compliance findings during unannounced VA & IDPH inspections.",
+            action_target={
+                "screen": "executive",
+                "exec_tab": "compliance",
+                "cta": "Open Governance & Survey",
+            },
+            already_resolved=bill_paused and located >= total_items,
+            resolved_note="Billing hold approved and binder complete." if (bill_paused and located >= total_items) else "",
+        )
+
+    return recs
+
+
+def build_auth_session_payload(
+    state: dict[str, Any],
+    schedule_summary: dict[str, Any],
+    benefit_alert: dict[str, Any],
+    binder_dict: dict[str, Any],
+) -> dict[str, Any]:
+    """Return full serialized auth_session block for `/api/valorcare/state`."""
+    auth = ensure_auth_state(state)
+    active = get_profile(auth["active_profile_id"])
+    recs = _build_recommendations_for_profile(
+        profile=active,
+        state=state,
+        schedule_summary=schedule_summary,
+        benefit_alert=benefit_alert,
+        binder_dict=binder_dict,
+    )
+    checkin_record = auth["shift_checkins"].get(active["id"])
+    pending_count = sum(1 for r in recs if r["decision_status"] == "pending" and not r["already_resolved"])
+    approved_count = sum(1 for r in recs if r["decision_status"] in ("approved", "modified"))
+    declined_count = sum(1 for r in recs if r["decision_status"] == "declined")
+
+    # Compute per-profile scoped badge counts so switching users immediately adapts badges
+    residents = state.get("residents", [])
+    if active["home_id"] == "all":
+        scoped_res = residents
+    elif active["role_group"] == "family":
+        scoped_res = [r for r in residents if r["id"] == active.get("family_resident_id")]
+    elif active["role_group"] == "admin":
+        scoped_res = residents
+    else:
+        scoped_res = [r for r in residents if r.get("home_id") == active["home_id"]]
+
+    scoped_sbars = sum(1 for r in scoped_res if not r.get("sbar", {}).get("reviewed"))
+    scoped_meds = sum(
+        sum(1 for m in r.get("medications", []) if str(m.get("status") or "").lower() in ("due", "prn_check"))
+        for r in scoped_res
+    )
+    scoped_shifts_open = sum(
+        1
+        for s in state.get("facility_schedule", {}).get("staff_shifts", [])
+        if str(s.get("status") or "").lower().startswith("open")
+        and (active["home_id"] in ("all",) or active["role_group"] == "admin" or s.get("home_id") == active["home_id"])
+    )
+
+    return {
+        "active_profile": active,
+        "profiles": DEMO_LOGIN_PROFILES,
+        "checked_in": bool(checkin_record),
+        "checked_in_at": checkin_record["checked_in_at"] if checkin_record else "",
+        "shift_checkins": auth["shift_checkins"],
+        "recommendations": recs,
+        "recommendation_summary": {
+            "total": len(recs),
+            "pending": pending_count,
+            "approved": approved_count,
+            "declined": declined_count,
+            "autonomous_actions_taken": 0,
+        },
+        "human_decision_audit": auth["human_decision_audit"][:20],
+        "scoped_badges": {
+            "residents_count": len(scoped_res),
+            "unread_sbar_count": scoped_sbars,
+            "meds_due_count": scoped_meds,
+            "open_shifts_count": scoped_shifts_open,
+        },
+    }
+
+
+def switch_active_profile(state: dict[str, Any], profile_id: str) -> dict[str, Any]:
+    prof = get_profile(profile_id)
+    auth = ensure_auth_state(state)
+    auth["active_profile_id"] = prof["id"]
+    return {
+        "ok": True,
+        "profile": prof,
+        "message": f"Signed in as {prof['name']} ({prof['role_label']} • {prof['home_name']}).",
+    }
+
+
+def perform_shift_checkin(state: dict[str, Any], profile_id: str | None = None) -> dict[str, Any]:
+    auth = ensure_auth_state(state)
+    pid = profile_id or auth["active_profile_id"]
+    prof = get_profile(pid)
+    now_label = datetime.now().strftime("%H:%M CST")
+    # Preserve consistent shift clock style while reflecting real check-in confirmation
+    record = {
+        "profile_id": prof["id"],
+        "name": prof["name"],
+        "role_label": prof["role_label"],
+        "home_id": prof["home_id"],
+        "home_name": prof["home_name"],
+        "unit_label": prof["unit_label"],
+        "checked_in_at": now_label,
+    }
+    auth["shift_checkins"][prof["id"]] = record
+    auth["human_decision_audit"].insert(
+        0,
+        {
+            "timestamp": now_label,
+            "actor": prof["name"],
+            "role": prof["role_label"],
+            "action": "SHIFT_CHECKIN",
+            "title": f"Checked in for {prof['shift_label']} ({prof['home_name']})",
+            "note": "Pre-rounds AI priorities surfaced for human review — zero autonomous actions taken.",
+        },
+    )
+    return {
+        "ok": True,
+        "checkin": record,
+        "message": f"{prof['name']} checked in at {now_label}. Top shift priorities ready for your review.",
+    }
+
+
+def record_recommendation_decision(
+    state: dict[str, Any],
+    recommendation_id: str,
+    decision: str,
+    human_note: str = "",
+    profile_id: str | None = None,
+) -> dict[str, Any]:
+    norm = decision.strip().lower()
+    if norm not in ("approved", "modified", "declined", "pending"):
+        raise ValueError("decision must be one of: approved, modified, declined, pending")
+    auth = ensure_auth_state(state)
+    pid = profile_id or auth["active_profile_id"]
+    prof = get_profile(pid)
+    now_label = datetime.now().strftime("%H:%M CST")
+
+    # Auto-mark shift check-in if a nurse reviews a priority directly
+    if prof["role_group"] == "nurse" and prof["id"] not in auth["shift_checkins"]:
+        auth["shift_checkins"][prof["id"]] = {
+            "profile_id": prof["id"],
+            "name": prof["name"],
+            "role_label": prof["role_label"],
+            "home_id": prof["home_id"],
+            "home_name": prof["home_name"],
+            "unit_label": prof["unit_label"],
+            "checked_in_at": now_label,
+        }
+
+    if norm == "pending":
+        auth["recommendation_decisions"].pop(recommendation_id, None)
+        return {"ok": True, "decision": "pending", "message": "Recommendation returned to pending review."}
+
+    clean_note = human_note.strip()
+    if norm == "modified" and not clean_note:
+        raise ValueError("Please enter your clinical/administrative override note when modifying a recommendation.")
+
+    entry = {
+        "recommendation_id": recommendation_id,
+        "status": norm,
+        "decided_by": prof["name"],
+        "decided_role": prof["role_label"],
+        "decided_at": now_label,
+        "human_note": clean_note,
+    }
+    auth["recommendation_decisions"][recommendation_id] = entry
+
+    label_map = {
+        "approved": "APPROVED_BY_HUMAN",
+        "modified": "OVERRIDDEN_BY_HUMAN",
+        "declined": "DECLINED_BY_HUMAN",
+    }
+    auth["human_decision_audit"].insert(
+        0,
+        {
+            "timestamp": now_label,
+            "actor": prof["name"],
+            "role": prof["role_label"],
+            "action": label_map[norm],
+            "title": f"Recommendation {recommendation_id} — {norm.title()}",
+            "note": clean_note or f"Explicit human sign-off recorded by {prof['name']}.",
+        },
+    )
+    return {
+        "ok": True,
+        "decision": entry,
+        "message": f"Recorded human decision ({norm}) by {prof['name']} at {now_label}.",
+    }

@@ -63,6 +63,12 @@ from app.services.rules_engine import (
     evaluate_weight_loss_30d,
     validate_sbar_signoff,
 )
+from app.services.shift_profiles import (
+    build_auth_session_payload,
+    perform_shift_checkin,
+    record_recommendation_decision,
+    switch_active_profile,
+)
 from app.services.store_service import StateStore
 
 VALORCARE_SEED_PATH = DEMO_ROOT / "fixtures" / "valorcare_demo_data.json"
@@ -749,8 +755,16 @@ class ValorCareService:
             condition_label="Wing B Respiratory / Droplet Precaution",
         )
 
+        auth_session = build_auth_session_payload(
+            state=state,
+            schedule_summary=schedule_summary,
+            benefit_alert=benefit_alert,
+            binder_dict=binder_dict,
+        )
+
         return {
             "shift_info": state["shift_info"],
+            "auth_session": auth_session,
             "badges": badges,
             "homes": state["homes"],
             "residents": state["residents"],
@@ -3908,3 +3922,36 @@ class ValorCareService:
             "language": language,
             "persona": persona,
         }
+
+    # -----------------------------------------------------------------------
+    # Simulated Multi-Login Profiles, Nurse Shift Check-In & Human-in-the-Loop AI
+    # -----------------------------------------------------------------------
+    def switch_profile(self, profile_id: str) -> dict[str, Any]:
+        state = self._load_state()
+        res = switch_active_profile(state, profile_id)
+        self._save_state(state)
+        return res
+
+    def shift_checkin(self, profile_id: str | None = None) -> dict[str, Any]:
+        state = self._load_state()
+        res = perform_shift_checkin(state, profile_id=profile_id)
+        self._save_state(state)
+        return res
+
+    def decide_recommendation(
+        self,
+        recommendation_id: str,
+        decision: str,
+        human_note: str = "",
+        profile_id: str | None = None,
+    ) -> dict[str, Any]:
+        state = self._load_state()
+        res = record_recommendation_decision(
+            state,
+            recommendation_id=recommendation_id,
+            decision=decision,
+            human_note=human_note,
+            profile_id=profile_id,
+        )
+        self._save_state(state)
+        return res

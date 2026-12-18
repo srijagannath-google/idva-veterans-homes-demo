@@ -89,15 +89,24 @@
         </nav>
       </div>
 
-      <div class="vc-nurse-card">
-        <div class="vc-nurse-card-head">
-          <span class="font-label text-label-sm text-muted">ON-DUTY CHARGE NURSE</span>
+      <div class="vc-account-card">
+        <div class="vc-account-card-head">
+          <span id="rail-user-role" class="font-label text-label-sm text-muted">CHARGE NURSE (RN)</span>
           <button type="button" id="vc-reset-session" class="vc-reset-btn" title="Reset shift session" aria-label="Reset shift session">
             <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
           </button>
         </div>
-        <span id="rail-charge-nurse" class="font-title text-title-md text-on-surface">M. Alvarez, RN</span>
-        <span id="rail-shift-hours" class="font-mono text-mono-sm text-muted">Day Shift • 07:00–15:00</span>
+        <div class="vc-account-identity">
+          <span id="rail-user-avatar" class="vc-user-avatar navy">MA</span>
+          <div class="vc-account-meta">
+            <span id="rail-charge-nurse" class="font-title text-title-sm text-on-surface">Maria Alvarez, RN</span>
+            <span id="rail-shift-hours" class="font-mono text-mono-sm text-muted">Day Shift • 07:00–15:00</span>
+          </div>
+        </div>
+        <button type="button" id="vc-rail-switch-user" class="vc-switch-user-btn" aria-label="Switch simulated login profile">
+          <span class="material-symbols-outlined" aria-hidden="true">switch_account</span>
+          <span>Switch Login</span>
+        </button>
       </div>
     </aside>
 
@@ -108,12 +117,22 @@
           <h1 id="vc-page-title">Illinois Veterans' Homes Portal</h1>
           <p id="vc-page-subtitle">Illinois Department of Veterans' Affairs • Unified Care, Family &amp; Operations Hub</p>
         </div>
-        <div id="vc-topbar-actions" class="vc-topbar-actions">
-          <span class="vc-pill neutral font-mono">
-            <span class="material-symbols-outlined text-primary" aria-hidden="true">schedule</span>
-            <span id="vc-clock">07:42 CST</span>
-          </span>
-          <span id="vc-status-pill" class="vc-pill tertiary">5 State Homes Active</span>
+        <div class="vc-topbar-right">
+          <div id="vc-topbar-actions" class="vc-topbar-actions">
+            <span class="vc-pill neutral font-mono">
+              <span class="material-symbols-outlined text-primary" aria-hidden="true">schedule</span>
+              <span id="vc-clock">07:42 CST</span>
+            </span>
+            <span id="vc-status-pill" class="vc-pill tertiary">5 State Homes Active</span>
+          </div>
+          <button type="button" id="vc-topbar-profile-btn" class="vc-profile-pill" aria-label="Switch signed-in user profile">
+            <span id="topbar-user-avatar" class="vc-user-avatar sm navy">MA</span>
+            <span class="vc-profile-pill-text">
+              <span id="topbar-user-name" class="vc-profile-pill-name">M. Alvarez, RN</span>
+              <span id="topbar-user-scope" class="vc-profile-pill-sub">Quincy • Charge RN</span>
+            </span>
+            <span class="material-symbols-outlined vc-profile-pill-caret" aria-hidden="true">expand_more</span>
+          </button>
         </div>
       </header>
 

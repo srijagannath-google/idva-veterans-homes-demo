@@ -1153,3 +1153,59 @@ def valorcare_visit_add(req: ValorCareVisitAddRequest) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {**res, "state": vc.get_full_state()}
+
+
+# ---------------------------------------------------------------------------
+# Simulated Multi-Login Profiles, Nurse Shift Check-In & Human-in-the-Loop AI
+# ---------------------------------------------------------------------------
+class ValorCareProfileSwitchRequest(BaseModel):
+    profile_id: str
+
+
+@app.post("/api/valorcare/auth/switch")
+def valorcare_auth_switch(req: ValorCareProfileSwitchRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.switch_profile(req.profile_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    prof = res["profile"]
+    return {**res, "state": vc.get_full_state(role=prof["rbac_role"])}
+
+
+class ValorCareShiftCheckInRequest(BaseModel):
+    profile_id: str | None = None
+
+
+@app.post("/api/valorcare/shift/checkin")
+def valorcare_shift_checkin(req: ValorCareShiftCheckInRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.shift_checkin(profile_id=req.profile_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareRecommendationDecisionRequest(BaseModel):
+    recommendation_id: str
+    decision: str
+    human_note: str = ""
+    profile_id: str | None = None
+
+
+@app.post("/api/valorcare/shift/recommendation")
+def valorcare_recommendation_decision(req: ValorCareRecommendationDecisionRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.decide_recommendation(
+            recommendation_id=req.recommendation_id,
+            decision=req.decision,
+            human_note=req.human_note,
+            profile_id=req.profile_id,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**res, "state": vc.get_full_state()}

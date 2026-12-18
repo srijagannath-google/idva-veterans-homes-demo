@@ -2370,3 +2370,284 @@ html, body {
   padding-top: 10px;
   border-top: 1px solid var(--vc-outline-variant);
 }
+
+/* ==========================================================================
+   Simulated Multi-Login Switcher, Account Card & Shift Check-In / HITL AI
+   ========================================================================== */
+.vc-account-card {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--vc-radius-md);
+  background: var(--vc-surface-low);
+  border: 1px solid var(--vc-outline-variant);
+}
+
+@media (min-width: 1024px) {
+  .vc-account-card {
+    display: flex;
+  }
+}
+
+.vc-account-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.vc-account-identity {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.vc-account-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.vc-account-meta span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vc-user-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--vc-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.vc-user-avatar.sm {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.vc-user-avatar.navy { background: #002855; color: #ffffff; }
+.vc-user-avatar.usmc { background: #991b1b; color: #ffffff; }
+.vc-user-avatar.army { background: #166534; color: #ffffff; }
+.vc-user-avatar.usaf { background: #0369a1; color: #ffffff; }
+.vc-user-avatar.gold { background: #92400e; color: #ffffff; }
+.vc-user-avatar.teal { background: #0f766e; color: #ffffff; }
+
+.vc-switch-user-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--vc-radius);
+  border: 1px solid var(--vc-outline-variant);
+  background: var(--vc-surface);
+  color: var(--vc-primary);
+  font-family: var(--vc-font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.vc-switch-user-btn:hover {
+  background: var(--vc-secondary-container);
+  border-color: var(--vc-primary);
+}
+
+.vc-switch-user-btn .material-symbols-outlined {
+  font-size: 17px;
+}
+
+.vc-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.vc-profile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--vc-outline-variant);
+  background: var(--vc-surface);
+  color: var(--vc-on-surface);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 120ms ease-out, box-shadow 120ms ease-out, background-color 120ms ease-out;
+}
+
+.vc-profile-pill:hover {
+  border-color: var(--vc-primary);
+  background: var(--vc-surface-low);
+  box-shadow: 0 2px 8px rgba(0, 40, 85, 0.08);
+}
+
+.vc-profile-pill-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.vc-profile-pill-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--vc-on-surface);
+}
+
+.vc-profile-pill-sub {
+  font-size: 11px;
+  color: var(--vc-on-surface-variant);
+}
+
+.vc-profile-pill-caret {
+  font-size: 18px;
+  color: var(--vc-on-surface-variant);
+}
+
+.vc-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 10px;
+}
+
+.vc-profile-option {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--vc-radius-md);
+  border: 1.5px solid var(--vc-outline-variant);
+  background: var(--vc-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease-out, box-shadow 120ms ease-out, background-color 120ms ease-out;
+}
+
+.vc-profile-option:hover {
+  border-color: var(--vc-primary);
+  box-shadow: 0 6px 16px rgba(0, 40, 85, 0.08);
+}
+
+.vc-profile-option.active {
+  border-color: var(--vc-primary);
+  background: #f0f6ff;
+  box-shadow: 0 0 0 1px var(--vc-primary);
+}
+
+/* Nurse Shift Check-In Hero & Human-in-the-Loop AI Recommendation Cards */
+.vc-checkin-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+  border-radius: var(--vc-radius-lg);
+  background: linear-gradient(135deg, #002855 0%, #0b3c75 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(0, 40, 85, 0.14);
+}
+
+.vc-checkin-hero.checked-in {
+  background: var(--vc-surface);
+  color: var(--vc-on-surface);
+  border: 1.5px solid #86efac;
+  box-shadow: 0 4px 14px rgba(22, 101, 52, 0.06);
+}
+
+.vc-hitl-guard {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--vc-radius);
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+}
+
+.vc-hitl-guard .material-symbols-outlined {
+  font-size: 20px;
+  color: #1d4ed8;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.vc-priority-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--vc-radius-md);
+  background: var(--vc-surface);
+  border: 1px solid var(--vc-outline-variant);
+  border-left: 4px solid var(--vc-primary);
+}
+
+.vc-priority-card.urgent { border-left-color: var(--vc-error); }
+.vc-priority-card.high { border-left-color: var(--vc-warning); }
+.vc-priority-card.decided-approved { border-left-color: var(--vc-success); background: #f8fdf9; }
+.vc-priority-card.decided-declined { border-left-color: var(--vc-outline); opacity: 0.85; }
+
+.vc-ai-rec-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--vc-radius);
+  background: #f8fafc;
+  border: 1px dashed #93c5fd;
+}
+
+.vc-ai-rec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vc-priority-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-family: var(--vc-font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--vc-primary);
+  color: #ffffff;
+}
+
+.vc-priority-rank.urgent { background: var(--vc-error); }
+.vc-priority-rank.high { background: #b45309; }
+
+.vc-scope-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: var(--vc-radius);
+  background: #f0f6ff;
+  border: 1px solid #bfdbfe;
+}
