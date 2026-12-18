@@ -54,6 +54,11 @@
     execTab: "overview",
     execHomeFilter: "all",
     execRole: "DIRECTOR",
+    execDrilldownHomeId: null,
+    publicLookupCode: "",
+    publicLookupLastName: "",
+    publicLookupMessage: "",
+    publicLookupTone: "neutral",
     scheduleTab: "shifts",
     scheduleHomeFilter: "all",
     scheduleCalendarView: "week",
@@ -125,6 +130,15 @@
       "aria-hidden": "true",
       text: name,
     });
+  }
+
+  function activateOnKey(fn) {
+    return function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        fn(e);
+      }
+    };
   }
 
   function pill(text, tone, iconName) {
@@ -1039,6 +1053,16 @@
     const railSwitchLabel = document.querySelector("#vc-rail-switch-user span:last-child");
     if (railSwitchLabel) railSwitchLabel.textContent = isPublic ? "Staff Sign In / Switch" : "Switch Login";
 
+    const personaSel = document.getElementById("vc-persona");
+    if (personaSel) {
+      const staffOpt = personaSel.querySelector('option[value="staff"]');
+      if (staffOpt) staffOpt.disabled = isGuestOrFamily;
+      if (isGuestOrFamily && personaSel.value === "staff") {
+        personaSel.value = "family";
+        updateDrawerPersona("family");
+      }
+    }
+
     const bIntake = document.getElementById("nav-badge-intake");
     if (bIntake) {
       const pendingAdm = Number(badges.pending_admissions_count || 0);
@@ -1239,6 +1263,10 @@
         break;
       default:
         renderHomeScreen(main);
+    }
+
+    if (state.execDrilldownHomeId) {
+      renderExecutiveHomeDrilldownModal(main);
     }
 
     if (state.profileSwitcherOpen) {
@@ -1859,9 +1887,14 @@
     // -----------------------------------------------------------------------
     if (prof.role_group === "admin") {
       const apps = state.data.admissions_applications || [];
-      const pendingApps = apps.filter((a) => ["SUBMITTED", "ADJUTANT_REVIEW", "ARC_REVIEW"].includes(a.stage)).length;
+      const pendingApps = apps.filter((a) => ["PACKET_SUBMITTED", "ADJUTANT_REVIEW", "ARC_CLINICAL_REVIEW"].includes(a.stage)).length;
       const bedOffers = apps.filter((a) => a.stage === "BED_OFFERED").length;
       const ss = state.data.schedule_summary || {};
+      const residentDirCount = (state.data.badges && state.data.badges.census_count != null)
+        ? state.data.badges.census_count
+        : (state.data.residents || []).length;
+      const benefitAlert = state.data.benefit_alert || null;
+      const adminBillPaused = benefitAlert && benefitAlert.billing_status === "PAUSED_NOTICE_QUEUED";
 
       main.appendChild(
         el("section", { class: "vc-grid-4", "aria-label": "Admissions and administration metrics" }, [
@@ -1904,6 +1937,45 @@
         "AI-drafted packet checks, billing protections & tour coordination — human coordinator approval required before any action."
       );
 
+      if (benefitAlert) {
+        main.appendChild(
+          el("section", { class: "vc-card", "aria-label": "38 CFR 51.41 family billing safeguard" }, [
+            el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:12px;" }, [
+              el("div", { class: "vc-stack-xs", style: "flex:1; min-width:260px;" }, [
+                el("div", { class: "vc-row", style: "gap:8px;" }, [
+                  icon("verified_user", "text-primary"),
+                  el("h3", { class: "font-title text-title-md text-on-surface", style: "margin:0;", text: "38 CFR § 51.41 Family Billing Protection — " + benefitAlert.resident_display_name }),
+                  pill(adminBillPaused ? "Bill Paused ✓" : "Business Office Action", adminBillPaused ? "success" : "warning"),
+                ]),
+                el("p", {
+                  class: "font-body text-body-md text-muted text-pretty",
+                  style: "margin:0;",
+                  text: "VA service-connected rating updated " + benefitAlert.prior_va_rating_pct + "% → " + benefitAlert.new_va_rating_pct + "%+ ($" + Number(benefitAlert.monthly_family_charge_usd).toLocaleString("en-US", { minimumFractionDigits: 2 }) + "/mo maintenance charge). Verify eligibility and pause family billing while queueing the bilingual Spanish notice.",
+                }),
+              ]),
+              el("button", {
+                type: "button",
+                class: "vc-btn " + (adminBillPaused ? "vc-btn-success" : "vc-btn-primary"),
+                disabled: Boolean(adminBillPaused),
+                onClick: async function () {
+                  const resp = await apiPost("/api/valorcare/executive/pause-bill", { role: "BUSINESS_OFFICE" });
+                  if (resp.ok && resp.data.state) {
+                    state.data = resp.data.state;
+                    showToast("38 CFR § 51.41 verified — Carmen Delgado's maintenance bill paused & Spanish notice queued.");
+                    renderScreen();
+                  } else {
+                    showToast((resp.data && resp.data.detail) || "Unable to update billing hold.");
+                  }
+                },
+              }, [
+                icon(adminBillPaused ? "check_circle" : "pause_circle"),
+                el("span", { text: adminBillPaused ? "Bill Paused & Spanish Notice Queued" : "Verify & Pause Maintenance Fee" }),
+              ]),
+            ]),
+          ])
+        );
+      }
+
       main.appendChild(
         el("section", { class: "vc-journey-grid", "aria-label": "Administration workflows" }, [
           el("article", { class: "vc-journey-card" }, [
@@ -1940,7 +2012,7 @@
             ]),
             el("div", { class: "vc-row" }, [
               el("button", { type: "button", class: "vc-btn vc-btn-primary", text: "Visits & Tours Calendar", onClick: function () { navigateTo("schedule", { scheduleTab: "visits" }); } }),
-              el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "Resident Directory (13)", onClick: function () { navigateTo("census"); } }),
+              el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "Resident Directory (" + residentDirCount + ")", onClick: function () { navigateTo("census"); } }),
             ]),
           ]),
         ])
@@ -3795,19 +3867,106 @@
       state.trackerApplicantKey = applicantOrder[0];
     }
     const activeApplicant = applicantMap[state.trackerApplicantKey];
+    const prof = getActiveProfile();
+    const isPublicOrFamily = prof.role_group === "public" || prof.role_group === "family";
+
+    function buildPublicTrackingLookupCard() {
+      const codeInput = el("input", {
+        type: "text",
+        class: "vc-input",
+        id: "vc-public-lookup-code",
+        placeholder: "Packet ID (e.g. PKT-QUINCY-2027-041)",
+        value: state.publicLookupCode || "",
+        "aria-label": "Application packet reference ID",
+        style: "max-width:260px;",
+        onInput: function (e) { state.publicLookupCode = e.target.value; },
+      });
+      const lastInput = el("input", {
+        type: "text",
+        class: "vc-input",
+        id: "vc-public-lookup-last",
+        placeholder: "Veteran Last Name (optional)",
+        value: state.publicLookupLastName || "",
+        "aria-label": "Veteran last name (optional verification)",
+        style: "max-width:220px;",
+        onInput: function (e) { state.publicLookupLastName = e.target.value; },
+      });
+
+      async function submitLookup() {
+        const code = (state.publicLookupCode || "").trim();
+        if (!code) {
+          state.publicLookupMessage = "Enter a packet reference ID such as PKT-QUINCY-2027-041.";
+          state.publicLookupTone = "warning";
+          renderScreen();
+          return;
+        }
+        const resp = await apiPost("/api/valorcare/intake/lookup", {
+          tracking_code: code,
+          last_name: (state.publicLookupLastName || "").trim(),
+        });
+        if (resp.ok && resp.data.state) {
+          state.data = resp.data.state;
+          if (resp.data.applicant_key) state.trackerApplicantKey = resp.data.applicant_key;
+          state.publicLookupMessage = "Verified packet " + code.toUpperCase() + " — showing your linked Illinois Veterans' Home applications.";
+          state.publicLookupTone = "success";
+          showToast("Application packet verified.");
+          renderScreen();
+        } else {
+          state.publicLookupMessage = (resp.data && resp.data.detail) || "No matching application found for that packet ID.";
+          state.publicLookupTone = "warning";
+          renderScreen();
+        }
+      }
+
+      codeInput.addEventListener("keydown", function (e) { if (e.key === "Enter") submitLookup(); });
+      lastInput.addEventListener("keydown", function (e) { if (e.key === "Enter") submitLookup(); });
+
+      return el("section", { class: "vc-card vc-stack-sm", "aria-label": "Track an existing application by packet ID" }, [
+        el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+          el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+            el("strong", { class: "font-title text-title-md text-on-surface", text: "Track an Existing Application by Packet Reference ID" }),
+            el("span", {
+              class: "font-body text-body-sm text-muted",
+              text: "Returning family or veteran? Enter your packet ID to view only your private multi-home status & live waitlist rank (sample ID: PKT-QUINCY-2027-041).",
+            }),
+          ]),
+          pill("Private Session Lookup", "secondary", "lock"),
+        ]),
+        el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:8px;" }, [
+          codeInput,
+          lastInput,
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-primary vc-btn-sm",
+            id: "vc-public-lookup-btn",
+            onClick: submitLookup,
+          }, [icon("search"), el("span", { text: "Find My Application" })]),
+        ]),
+        state.publicLookupMessage
+          ? el("span", {
+              class: "font-body text-body-sm " + (state.publicLookupTone === "success" ? "text-success" : "text-warning"),
+              text: state.publicLookupMessage,
+            })
+          : null,
+      ]);
+    }
+
+    if (isPublicOrFamily) {
+      main.appendChild(buildPublicTrackingLookupCard());
+    }
+
     if (!activeApplicant) {
-      const prof = getActiveProfile();
-      const isPublic = prof.role_group === "public" || prof.role_group === "family";
+      const isPublic = isPublicOrFamily;
       main.appendChild(
         el("section", { class: "vc-card vc-stack-sm" }, [
           el("strong", {
             class: "font-title text-title-md text-on-surface",
-            text: isPublic ? "No Applications Submitted in This Session Yet" : "No Submitted Applications Yet",
+            text: isPublic ? "No Applications Loaded in This Browser Session Yet" : "No Submitted Applications Yet",
           }),
           el("span", {
             class: "font-body text-body-md text-muted",
             text: isPublic
-              ? "To protect veteran privacy, unauthenticated visitors cannot view other veterans' applications or waitlists. Start a new application to generate your personal packets and track your live waitlist position here."
+              ? "To protect veteran privacy, unauthenticated visitors only see applications submitted in this session or unlocked above with a packet reference ID."
               : "Start a New Application Interview to apply to one or more Illinois Veterans' Homes.",
           }),
           el("div", { class: "vc-row" }, [
@@ -3945,17 +4104,30 @@
                     text: "Clinical Refresh: " + appRec.clinical_refresh_status + " • Fee Worksheet: " + appRec.estimated_monthly_fee + ". Accepting automatically closes sibling waitlists.",
                   }),
                 ]),
-                el("button", {
-                  type: "button",
-                  class: "vc-btn vc-btn-success",
-                  onClick: function () {
-                    runAdmissionAction(
-                      appRec.id,
-                      "complete_admission",
-                      appRec.applicant_name + " accepted bed offer & admitted to " + appRec.home_short_name
-                    );
-                  },
-                }, [icon("check_circle"), el("span", { text: "Accept Bed Offer & Move In" })]),
+                el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:8px;" }, [
+                  el("button", {
+                    type: "button",
+                    class: "vc-btn vc-btn-success",
+                    onClick: function () {
+                      runAdmissionAction(
+                        appRec.id,
+                        "complete_admission",
+                        appRec.applicant_name + " accepted bed offer & admitted to " + appRec.home_short_name
+                      );
+                    },
+                  }, [icon("check_circle"), el("span", { text: "Accept Bed Offer & Move In" })]),
+                  el("button", {
+                    type: "button",
+                    class: "vc-btn vc-btn-outline",
+                    onClick: function () {
+                      runAdmissionAction(
+                        appRec.id,
+                        "decline_offer",
+                        "Declined bed offer at " + appRec.home_short_name + " — returned to waitlist while keeping sibling home applications active."
+                      );
+                    },
+                  }, [icon("undo"), el("span", { text: "Decline Offer (Keep Other Homes)" })]),
+                ]),
               ])
             : null,
 
@@ -4471,6 +4643,7 @@
                   role: "button",
                   tabindex: "0",
                   onClick: function () { openProfile("overview"); },
+                  onKeydown: activateOnKey(function () { openProfile("overview"); }),
                 },
                 [
                   el("div", { class: "vc-stack-sm", style: "gap:12px;" }, [
@@ -6121,6 +6294,138 @@
   // =========================================================================
   // SCREEN 7: IDVA Statewide Executive Dashboard (Clean 3-Tab Boardroom View)
   // =========================================================================
+  function renderExecutiveHomeDrilldownModal(container) {
+    const h = getHomeById(state.execDrilldownHomeId);
+    if (!h) return;
+    const allShifts = ((state.data.facility_schedule || {}).staff_shifts || []).filter(function (s) {
+      return s.home_id === h.id;
+    });
+    const openShifts = allShifts.filter(function (s) {
+      return s.status === "open_calloff" || s.status === "open_float";
+    });
+    const homeApps = (state.data.admissions_applications || []).filter(function (a) {
+      return a.home_id === h.id && a.stage !== "WITHDRAWN_ADMITTED_ELSEWHERE" && a.stage !== "WITHDRAWN_BY_APPLICANT";
+    });
+    const homeResidents = (state.data.residents || []).filter(function (r) {
+      return r.home_id === h.id;
+    });
+    const occPct = ((h.occupied / h.capacity) * 100).toFixed(1);
+    const cushion = h.beds_above_90_floor != null ? h.beds_above_90_floor : (h.occupied - Math.ceil(h.capacity * 0.9));
+    const cushionTone = cushion >= 3 ? "success" : cushion >= 1 ? "warning" : "error";
+    const dailyPerDiem = Number(h.est_daily_va_per_diem_usd || (h.occupied * 141)).toLocaleString("en-US");
+
+    const closeModal = function () {
+      state.execDrilldownHomeId = null;
+      renderScreen();
+    };
+
+    const backdrop = el("div", {
+      class: "vc-modal-backdrop",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-label": h.full_name + " executive drill-down",
+      onClick: function (e) { if (e.target === backdrop) closeModal(); },
+    }, [
+      el("div", { class: "vc-modal-card", style: "max-width:740px;" }, [
+        el("div", { class: "vc-row-between", style: "padding-bottom:10px; border-bottom:1px solid var(--vc-outline-variant);" }, [
+          el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+            el("span", { class: "font-label text-label-sm text-primary", text: "SINGLE-FACILITY EXECUTIVE DRILL-DOWN" }),
+            el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: h.full_name }),
+            el("span", { class: "font-mono text-mono-sm text-muted", text: (h.address || "") + (h.admin ? " • Admin: " + h.admin : "") }),
+          ]),
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-outline vc-btn-sm",
+            "aria-label": "Close facility drill-down",
+            onClick: closeModal,
+          }, [icon("close"), el("span", { text: "Close" })]),
+        ]),
+
+        el("div", { class: "vc-grid-4", style: "gap:10px;" }, [
+          el("div", { class: "vc-card-low vc-stack-xs", style: "gap:2px;" }, [
+            el("span", { class: "font-label text-label-sm text-muted", text: "Occupancy" }),
+            el("strong", { class: "font-title text-title-md text-on-surface tabular-nums", text: h.occupied + " / " + h.capacity + " (" + occPct + "%)" }),
+            el("span", { class: "font-mono text-mono-sm text-muted", text: (h.beds_open || (h.capacity - h.occupied)) + " open beds" }),
+          ]),
+          el("div", { class: "vc-card-low vc-stack-xs", style: "gap:2px;" }, [
+            el("span", { class: "font-label text-label-sm text-muted", text: "90% VA Floor Cushion" }),
+            pill((cushion >= 0 ? "+" : "") + cushion + (Math.abs(cushion) === 1 ? " bed" : " beds"), cushionTone),
+            el("span", { class: "font-mono text-mono-sm text-muted", text: "Floor: " + (h.floor_90_beds || Math.ceil(h.capacity * 0.9)) + " beds" }),
+          ]),
+          el("div", { class: "vc-card-low vc-stack-xs", style: "gap:2px;" }, [
+            el("span", { class: "font-label text-label-sm text-muted", text: "Est. Daily VA Per-Diem" }),
+            el("strong", { class: "font-title text-title-md text-on-surface tabular-nums", text: "$" + dailyPerDiem }),
+            el("span", { class: "font-mono text-mono-sm text-muted", text: "eMAR " + h.emar_pct + "% on-time" }),
+          ]),
+          el("div", { class: "vc-card-low vc-stack-xs", style: "gap:2px;" }, [
+            el("span", { class: "font-label text-label-sm text-muted", text: "RN / CNA Staffing" }),
+            el("strong", { class: "font-title text-title-md " + (h.staffing_pct < 95 ? "text-warning" : "text-success"), text: h.staffing_pct + "%" }),
+            el("span", { class: "font-mono text-mono-sm text-muted", text: openShifts.length + " open shift" + (openShifts.length === 1 ? "" : "s") }),
+          ]),
+        ]),
+
+        el("div", { class: "vc-grid-2", style: "gap:12px;" }, [
+          el("div", { class: "vc-card-low vc-stack-xs" }, [
+            el("div", { class: "vc-row-between" }, [
+              el("span", { class: "font-label text-label-md text-primary", text: "Staffing & Survey Status" }),
+              pill(h.survey_status, h.survey_tone),
+            ]),
+            openShifts.length > 0
+              ? el("div", { class: "vc-stack-xs", style: "gap:4px;" }, openShifts.map(function (sh) {
+                  return el("span", {
+                    class: "font-body text-body-sm text-on-surface",
+                    text: "• " + (sh.date_label || sh.day_key) + " " + sh.shift_period + " (" + sh.role + ") — " + sh.wing,
+                  });
+                }))
+              : el("span", { class: "font-body text-body-sm text-muted", text: "All scheduled RN, LPN, and CNA shifts covered across units." }),
+          ]),
+          el("div", { class: "vc-card-low vc-stack-xs" }, [
+            el("div", { class: "vc-row-between" }, [
+              el("span", { class: "font-label text-label-md text-primary", text: "Admissions & Waitlist Pipeline" }),
+              pill(homeApps.length + " Active", "secondary"),
+            ]),
+            el("span", {
+              class: "font-body text-body-sm text-on-surface",
+              text: "Waitlisted: " + (h.waitlisted_count != null ? h.waitlisted_count : 0) + " • Active Residents Loaded: " + homeResidents.length + " • Care Levels: " + (h.care_level_labels || ["Skilled Nursing"]).join(", "),
+            }),
+          ]),
+        ]),
+
+        el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px solid var(--vc-outline-variant);" }, [
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-primary vc-btn-sm",
+            onClick: function () {
+              state.execDrilldownHomeId = null;
+              state.scheduleSelectedHomeId = h.id;
+              state.scheduleTab = "shifts";
+              navigateTo("schedule");
+            },
+          }, [icon("calendar_month"), el("span", { text: "Open " + h.short_name + " Schedule" })]),
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-outline vc-btn-sm",
+            onClick: function () {
+              state.execDrilldownHomeId = null;
+              state.admissionsHomeFilter = h.id;
+              navigateTo("intake", { intakeView: "queue" });
+            },
+          }, [icon("assignment_ind"), el("span", { text: "Open Admissions Queue" })]),
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-outline vc-btn-sm",
+            onClick: function () {
+              state.execDrilldownHomeId = null;
+              state.censusHomeFilter = h.id;
+              navigateTo("census");
+            },
+          }, [icon("groups"), el("span", { text: "View " + h.short_name + " Residents" })]),
+        ]),
+      ]),
+    ]);
+    container.appendChild(backdrop);
+  }
+
   function renderExecutiveScreen(main) {
     const sw = state.data.statewide_summary;
     const homes = state.data.homes;
@@ -6130,8 +6435,10 @@
     const binder = state.data.survey_binder;
     const pol = state.data.policy_comparison;
     const billPaused = alert.billing_status === "PAUSED_NOTICE_QUEUED";
+    const dailyPerDiemStr = "$" + Number(sw.est_daily_va_per_diem_usd || (sw.occupied * 141)).toLocaleString("en-US");
+    const floorWatchCount = sw.homes_near_90_floor != null ? sw.homes_near_90_floor : 0;
 
-    // 1. Clean 4-KPI Statewide Strip
+    // 1. Clean 4-KPI Statewide Strip (with fiscal VA per-diem, 90% floor watch & fall rate)
     main.appendChild(
       el("section", { class: "vc-grid-4", "aria-label": "Statewide KPIs" }, [
         el("article", { class: "vc-card", style: "gap:6px;" }, [
@@ -6140,13 +6447,20 @@
             el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.occupied + " / " + sw.capacity }),
             pill(sw.occupancy_pct + "%", "secondary"),
           ]),
+          el("span", { class: "font-mono text-mono-sm text-muted", text: "Est. VA Per-Diem: " + dailyPerDiemStr + "/day" }),
         ]),
         el("article", { class: "vc-card", style: "gap:6px;" }, [
           el("span", { class: "font-label text-label-md text-muted", text: "RN / CNA Coverage" }),
           el("div", { class: "vc-row-between" }, [
             el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.staffing_pct + "%" }),
-            pill("On Target", "success"),
+            pill(floorWatchCount > 0 ? floorWatchCount + " Near 90% Floor" : "On Target", floorWatchCount > 0 ? "warning" : "success"),
           ]),
+          el("span", {
+            class: "font-mono text-mono-sm text-muted",
+            text: sw.float_agency_savings_usd
+              ? "Float Pool Savings: $" + Number(sw.float_agency_savings_usd).toLocaleString("en-US")
+              : "90% VA Floor Protected Across 5 Homes",
+          }),
         ]),
         el("article", { class: "vc-card", style: "gap:6px;" }, [
           el("span", { class: "font-label text-label-md text-muted", text: "eMAR On-Time Rate" }),
@@ -6154,6 +6468,7 @@
             el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.emar_pct + "%" }),
             pill(sw.emar_mom_delta, "success"),
           ]),
+          el("span", { class: "font-mono text-mono-sm text-muted", text: "Fall Rate: " + (sw.fall_rate_per_1k != null ? sw.fall_rate_per_1k : "1.8") + " / 1k bed-days" }),
         ]),
         el("article", { class: "vc-card", style: "gap:6px;" }, [
           el("span", { class: "font-label text-label-md text-muted", text: "Family Satisfaction" }),
@@ -6161,13 +6476,14 @@
             el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.family_satisfaction }),
             pill("VA 5-Star", "tertiary"),
           ]),
+          el("span", { class: "font-mono text-mono-sm text-muted", text: "VA Survey Binder: " + binder.located_count + " / " + binder.total_items + " Ready" }),
         ]),
       ])
     );
 
-    // 2. Clean 3-Tab Executive Switcher (One clear presentation view at a time!)
+    // 2. Clean 4-Tab Executive Switcher + CSV & Print/PDF Briefing Export Actions
     main.appendChild(
-      el("div", { class: "vc-row-between" }, [
+      el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:10px;" }, [
         el("div", { class: "vc-seg-tabs", role: "tablist" }, [
           el("button", {
             type: "button",
@@ -6202,6 +6518,21 @@
             onClick: function () { state.execTab = "priorities"; renderScreen(); },
           }),
         ]),
+        el("div", { class: "vc-row", style: "gap:8px;" }, [
+          el("a", {
+            href: "/api/valorcare/executive/export?format=csv",
+            download: "idva_statewide_briefing.csv",
+            class: "vc-btn vc-btn-outline vc-btn-sm",
+            style: "text-decoration:none;",
+          }, [icon("download"), el("span", { text: "Export CSV" })]),
+          el("a", {
+            href: "/api/valorcare/executive/export?format=html",
+            target: "_blank",
+            rel: "noopener noreferrer",
+            class: "vc-btn vc-btn-primary vc-btn-sm",
+            style: "text-decoration:none;",
+          }, [icon("print"), el("span", { text: "Print / PDF Brief" })]),
+        ]),
       ])
     );
 
@@ -6221,8 +6552,11 @@
       main.appendChild(
         el("section", { class: "vc-grid-12" }, [
           el("div", { class: "vc-stack-sm vc-span-8" }, [
-            el("div", { class: "vc-row-between" }, [
-              el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Illinois Veterans' Homes Comparison" }),
+            el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+              el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+                el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Illinois Veterans' Homes Comparison" }),
+                el("span", { class: "font-body text-body-sm text-muted", text: "Click any facility row to open a single-home fiscal, staffing & admissions drill-down." }),
+              ]),
               el("div", { class: "vc-row" }, [
                 el("button", { type: "button", class: "vc-chip" + (state.execHomeFilter === "all" ? " active" : ""), text: "All 5 Homes", onClick: function () { state.execHomeFilter = "all"; renderScreen(); } }),
                 el("button", { type: "button", class: "vc-chip" + (state.execHomeFilter === "watch" ? " active" : ""), text: "Attention Needed", onClick: function () { state.execHomeFilter = "watch"; renderScreen(); } }),
@@ -6235,6 +6569,7 @@
                     el("tr", null, [
                       el("th", { text: "Facility" }),
                       el("th", { text: "Occupancy" }),
+                      el("th", { text: "90% VA Floor" }),
                       el("th", { text: "Staffing" }),
                       el("th", { text: "eMAR" }),
                       el("th", { text: "Survey Status" }),
@@ -6245,7 +6580,21 @@
                     null,
                     filteredHomes.map(function (h) {
                       const occPct = ((h.occupied / h.capacity) * 100).toFixed(1);
-                      return el("tr", null, [
+                      const cushion = h.beds_above_90_floor != null ? h.beds_above_90_floor : (h.occupied - Math.ceil(h.capacity * 0.9));
+                      const cushionTone = cushion >= 3 ? "success" : cushion >= 1 ? "warning" : "error";
+                      const cushionLabel = (cushion >= 0 ? "+" : "") + cushion + (cushion <= 1 ? " Watch" : " beds");
+                      const openDrilldown = function () {
+                        state.execDrilldownHomeId = h.id;
+                        renderScreen();
+                      };
+                      return el("tr", {
+                        class: "clickable",
+                        role: "button",
+                        tabindex: "0",
+                        "aria-label": "Inspect " + h.full_name + " single-facility metrics",
+                        onClick: openDrilldown,
+                        onKeydown: activateOnKey(openDrilldown),
+                      }, [
                         el("td", null, [
                           el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
                             el("span", { class: "font-title text-title-md text-on-surface", text: h.full_name }),
@@ -6255,9 +6604,10 @@
                             }),
                           ]),
                         ]),
-                        el("td", { class: "font-mono text-mono-sm text-on-surface", text: h.occupied + " / " + h.capacity + " (" + occPct + "%)" }),
-                        el("td", { class: "font-mono text-mono-sm " + (h.staffing_pct < 95 ? "text-warning" : "text-success"), text: h.staffing_pct + "%" }),
-                        el("td", { class: "font-mono text-mono-sm text-on-surface", text: h.emar_pct + "%" }),
+                        el("td", { class: "font-mono text-mono-sm text-on-surface tabular-nums", text: h.occupied + " / " + h.capacity + " (" + occPct + "%)" }),
+                        el("td", null, [pill(cushionLabel, cushionTone)]),
+                        el("td", { class: "font-mono text-mono-sm tabular-nums " + (h.staffing_pct < 95 ? "text-warning" : "text-success"), text: h.staffing_pct + "%" }),
+                        el("td", { class: "font-mono text-mono-sm text-on-surface tabular-nums", text: h.emar_pct + "%" }),
                         el("td", null, [pill(h.survey_status, h.survey_tone)]),
                       ]);
                     })
@@ -6297,6 +6647,7 @@
 
     // Tab 3: Governance, Billing Protection, P.A. 100-0632 Compliance & Survey Readiness
     const paNotice = state.data.infectious_disease_notice || null;
+    const paDoneAll = paNotice && paNotice.total_steps && paNotice.completed_count >= paNotice.total_steps;
     main.appendChild(
       el("section", { class: "vc-card" }, [
         el("div", { class: "vc-card-header" }, [
@@ -6353,6 +6704,8 @@
                   state.data = resp.data.state;
                   showToast("Paused Carmen Delgado's family bill & queued Spanish notice.");
                   renderScreen();
+                } else {
+                  showToast((resp.data && resp.data.detail) || "Unable to pause family bill.");
                 }
               },
             }),
@@ -6370,21 +6723,49 @@
           ]),
         ]),
         paNotice
-          ? el("div", { class: "vc-alert-banner warning", style: "flex-direction:column; gap:8px; padding:14px 16px;" }, [
-              el("div", { class: "vc-row-between", style: "width:100%;" }, [
+          ? el("div", { class: "vc-alert-banner " + (paDoneAll ? "success" : "warning"), style: "flex-direction:column; gap:10px; padding:14px 16px;" }, [
+              el("div", { class: "vc-row-between", style: "width:100%; flex-wrap:wrap; gap:8px;" }, [
                 el("div", { class: "vc-row", style: "gap:8px;" }, [
-                  icon("campaign"),
+                  icon(paDoneAll ? "verified" : "campaign"),
                   el("span", { class: "font-title text-title-md", text: paNotice.headline }),
                 ]),
-                pill("24-Hour Statutory SLA", "warning"),
+                pill(
+                  paNotice.sla_remaining_label || ((paNotice.completed_count || 0) + "/" + (paNotice.total_steps || 4) + " Steps Attested"),
+                  paDoneAll ? "success" : "warning",
+                  paDoneAll ? "check_circle" : "timer"
+                ),
               ]),
               el(
                 "div",
-                { class: "vc-grid-2", style: "width:100%; gap:8px;" },
+                { class: "vc-grid-2", style: "width:100%; gap:10px;" },
                 (paNotice.required_actions || []).map(function (act) {
-                  return el("div", { class: "vc-row", style: "gap:6px; flex-wrap:nowrap; align-items:flex-start;" }, [
-                    icon("check_circle"),
-                    el("span", { class: "font-body text-body-md", style: "font-size:13px;", text: act.step + ". " + act.label }),
+                  const done = Boolean(act.completed);
+                  return el("div", { class: "vc-binder-row", style: "background:rgba(255,255,255,0.72);" }, [
+                    el("div", { class: "vc-stack-xs", style: "gap:2px; flex:1;" }, [
+                      el("span", { class: "font-body text-body-sm text-on-surface", style: "font-weight:600;", text: act.step + ". " + act.label }),
+                      done
+                        ? el("span", {
+                            class: "font-mono text-mono-sm text-success",
+                            text: "Attested by " + (act.attested_by || "Leadership") + (act.attested_at ? " • " + act.attested_at : ""),
+                          })
+                        : el("span", { class: "font-mono text-mono-sm text-muted", text: "Awaiting human statutory sign-off" }),
+                    ]),
+                    done
+                      ? pill("Completed ✓", "success", "check_circle")
+                      : el("button", {
+                          type: "button",
+                          class: "vc-btn vc-btn-primary vc-btn-sm",
+                          onClick: async function () {
+                            const resp = await apiPost("/api/valorcare/compliance/pa-notice/step", { step: act.step });
+                            if (resp.ok && resp.data.state) {
+                              state.data = resp.data.state;
+                              showToast("Attested P.A. 100-0632 step " + act.step + ".");
+                              renderScreen();
+                            } else {
+                              showToast((resp.data && resp.data.detail) || "Unable to attest step.");
+                            }
+                          },
+                        }, [icon("task_alt"), el("span", { text: "Attest Step" })]),
                   ]);
                 })
               ),
@@ -6393,6 +6774,7 @@
       ])
     );
 
+    const binderComplete = binder.located_count >= binder.total_items;
     main.appendChild(
       el("section", { class: "vc-card" }, [
         el("div", { class: "vc-card-header" }, [
@@ -6400,7 +6782,10 @@
             el("h2", { class: "font-title text-title-lg text-on-surface", style: "margin:0;", text: "Federal VA Survey Readiness — " + binder.resident_name }),
             el("p", { class: "font-body text-body-md text-muted", style: "margin:0;", text: binder.cfr_note }),
           ]),
-          pill(binder.located_count + " / " + binder.total_items + " Located", binder.located_count >= 9 ? "success" : "secondary"),
+          pill(
+            binder.located_count + " / " + binder.total_items + (binderComplete ? " Survey Ready ✓" : " Located (" + (binder.total_items - binder.located_count) + " Pending)"),
+            binderComplete ? "success" : "warning"
+          ),
         ]),
         el(
           "div",
@@ -6408,11 +6793,26 @@
           (binder.items || []).map(function (it) {
             const loc = it.status === "LOCATED";
             return el("div", { class: "vc-binder-row" }, [
-              el("div", { class: "vc-stack-xs", style: "gap:1px;" }, [
+              el("div", { class: "vc-stack-xs", style: "gap:1px; flex:1;" }, [
                 el("span", { class: "font-title text-title-md text-on-surface", style: "font-size:13px;", text: it.cfr + " — " + it.title }),
                 el("span", { class: "font-mono text-mono-sm text-muted", text: it.source }),
               ]),
-              pill(loc ? "Located" : "Pending", loc ? "success" : "warning", loc ? "check_circle" : "schedule"),
+              loc
+                ? pill("Located", "success", "check_circle")
+                : el("button", {
+                    type: "button",
+                    class: "vc-btn vc-btn-primary vc-btn-sm",
+                    onClick: async function () {
+                      const resp = await apiPost("/api/valorcare/compliance/binder/attest", { item_id: it.id });
+                      if (resp.ok && resp.data.state) {
+                        state.data = resp.data.state;
+                        showToast("Verified & signed off " + it.cfr + " — " + it.title + ".");
+                        renderScreen();
+                      } else {
+                        showToast((resp.data && resp.data.detail) || "Unable to attest binder item.");
+                      }
+                    },
+                  }, [icon("verified"), el("span", { text: "Attest & Sign Off" })]),
             ]);
           })
         ),
@@ -6618,8 +7018,14 @@
         state.scheduleSelectedShiftId = null;
         updateRailAndTopbar();
         renderScreen();
-        const dayObj = weekDays.find(function (d) { return d.key === targetDayKey; });
-        showToast("Moved " + moving.staff_name + " → " + (dayObj ? dayObj.label : targetDayKey) + " • " + targetPeriod + " Shift.");
+        if (resp.data.warning) {
+          showToast(resp.data.warning);
+        } else {
+          const dayObj = weekDays.find(function (d) { return d.key === targetDayKey; });
+          showToast("Moved " + moving.staff_name + " → " + (dayObj ? dayObj.label : targetDayKey) + " • " + targetPeriod + " Shift.");
+        }
+      } else {
+        showToast((resp.data && resp.data.detail) || "Shift move blocked by scheduling safety guard.");
       }
     }
 
@@ -6652,6 +7058,18 @@
         (isCallOff ? " open-calloff" : isOpen ? " open-slot" : "") +
         (isSelected ? " selected-card" : "");
 
+      const toggleNurseCard = function () {
+        state.scheduleAddFormOpen = false;
+        if (isOpen) {
+          state.scheduleBackfillShiftId = state.scheduleBackfillShiftId === sh.id ? null : sh.id;
+          state.scheduleSelectedShiftId = null;
+        } else {
+          state.scheduleSelectedShiftId = state.scheduleSelectedShiftId === sh.id ? null : sh.id;
+          state.scheduleBackfillShiftId = null;
+        }
+        renderScreen();
+      };
+
       const card = el(
         "div",
         {
@@ -6662,17 +7080,8 @@
           title: isOpen
             ? "Click to assign a float clinician to this open shift"
             : "Drag onto any day/shift to move, or click to edit",
-          onClick: function () {
-            state.scheduleAddFormOpen = false;
-            if (isOpen) {
-              state.scheduleBackfillShiftId = state.scheduleBackfillShiftId === sh.id ? null : sh.id;
-              state.scheduleSelectedShiftId = null;
-            } else {
-              state.scheduleSelectedShiftId = state.scheduleSelectedShiftId === sh.id ? null : sh.id;
-              state.scheduleBackfillShiftId = null;
-            }
-            renderScreen();
-          },
+          onClick: toggleNurseCard,
+          onKeydown: activateOnKey(toggleNurseCard),
         },
         [
           el("div", { class: "vc-nurse-card-top" }, [
@@ -8018,6 +8427,11 @@
         state.scheduleBackfillShiftId = null;
         state.scheduleAddFormOpen = false;
         state.profileSwitcherOpen = false;
+        state.execDrilldownHomeId = null;
+        state.publicLookupCode = "";
+        state.publicLookupLastName = "";
+        state.publicLookupMessage = "";
+        state.publicLookupTone = "neutral";
         state.recEditId = null;
         state.recEditNote = "";
         showToast("Shift session reset.");
@@ -8089,6 +8503,32 @@
     if (inp) {
       inp.addEventListener("keydown", function (e) { if (e.key === "Enter") sendDrawerChat(); });
     }
+
+    // Global WCAG 2.1 AA Escape dismissal for any open dialog or assistant drawer
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      if (state.profileSwitcherOpen) {
+        state.profileSwitcherOpen = false;
+        renderScreen();
+      } else if (state.execDrilldownHomeId) {
+        state.execDrilldownHomeId = null;
+        renderScreen();
+      } else if (state.censusDetailModalResidentId) {
+        state.censusDetailModalResidentId = null;
+        renderScreen();
+      } else if (state.selectedApplicationPacketId) {
+        state.selectedApplicationPacketId = null;
+        renderScreen();
+      } else if (state.intakePacketOpen) {
+        state.intakePacketOpen = false;
+        renderScreen();
+      } else if (state.intakeRulesOpen) {
+        state.intakeRulesOpen = false;
+        renderScreen();
+      } else if (drawer && !drawer.hidden) {
+        closeDrawerCleanly();
+      }
+    });
   }
 
   document.addEventListener("DOMContentLoaded", function () {

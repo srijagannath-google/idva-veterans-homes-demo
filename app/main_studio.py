@@ -17,7 +17,7 @@ from collections import deque
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile, WebSocket
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -41,6 +41,16 @@ from app.services.rules_engine import (
     build_survey_binder,
     evaluate_bedside_conflict,
     validate_sbar_signoff,
+)
+from app.services.shift_profiles import (
+    PROFILE_COOKIE_NAME,
+    SESSION_COOKIE_NAME,
+    get_profile,
+    new_session_id,
+    normalize_rbac_role,
+    resolve_profile_id,
+    resolve_session_id,
+    sign_cookie_value,
 )
 from app.services.store_service import StateStore, build_state_store
 from app.services.stt_service import STTService
@@ -185,7 +195,7 @@ def switch_demo_mode(req: ModeSwitchRequest) -> dict[str, Any]:
 
 
 @app.post("/api/demo/reset")
-def reset_demo_state() -> dict[str, Any]:
+def reset_demo_state() -> JSONResponse:
     """1-click idempotent Reset restoring initial session baseline across all surfaces."""
     settings, store, _, _ = _runtime()
     vc = ValorCareService(settings, store)
@@ -202,7 +212,10 @@ def reset_demo_state() -> dict[str, Any]:
             detail=f"Reset workspace to baseline (story_now={settings.demo_story_now})",
         ).model_dump()
     )
-    return {"reset": True, "overlay": overlay.model_dump()}
+    resp = JSONResponse({"reset": True, "overlay": overlay.model_dump()})
+    resp.delete_cookie(PROFILE_COOKIE_NAME, path="/")
+    resp.delete_cookie(SESSION_COOKIE_NAME, path="/")
+    return resp
 
 
 # ---------------------------------------------------------------------------
@@ -612,15 +625,48 @@ def serve_rendered_asset(filename: str) -> FileResponse:
 # ---------------------------------------------------------------------------
 # Unified IDVA ValorCare Portal APIs (All 7 Screens + Floating AI Assistant)
 # ---------------------------------------------------------------------------
+ALLOWED_UPLOAD_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".txt", ".docx"}
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
 def _vc() -> ValorCareService:
     settings, store, _, _ = _runtime()
     return ValorCareService(settings, store)
 
 
+def _req_profile_id(request: Request) -> str:
+    return resolve_profile_id(request.cookies.get(PROFILE_COOKIE_NAME))
+
+
+def _req_session_id(request: Request) -> str:
+    return resolve_session_id(request.cookies.get(SESSION_COOKIE_NAME))
+
+
+def _require_groups(request: Request, allowed: tuple[str, ...]) -> dict[str, Any]:
+    prof = get_profile(_req_profile_id(request))
+    if prof["role_group"] not in allowed:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Access denied for {prof['role_label']}. This action requires {', '.join(allowed)} authorization.",
+        )
+    return prof
+
+
+def _state_for_req(vc: ValorCareService, request: Request, role: str | None = None) -> dict[str, Any]:
+    pid = _req_profile_id(request)
+    sid = _req_session_id(request)
+    prof = get_profile(pid)
+    eff_role = normalize_rbac_role(role or prof["rbac_role"])
+    return vc.get_full_state(role=eff_role, profile_id=pid, session_id=sid)
+
+
 @app.get("/api/valorcare/state")
-def valorcare_get_state(role: Annotated[RoleType, Query()] = "DIRECTOR") -> dict[str, Any]:
-    """Return full live workspace state powering all 7 IDVA ValorCare screens."""
-    return _vc().get_full_state(role=role)
+def valorcare_get_state(
+    request: Request,
+    role: Annotated[str, Query()] = "DIRECTOR",
+) -> dict[str, Any]:
+    """Return full live workspace state scoped to the browser's signed session cookie."""
+    return _state_for_req(_vc(), request, role=role)
 
 
 class ValorCareAdmitRequest(BaseModel):
@@ -637,10 +683,11 @@ class ValorCareAdmitRequest(BaseModel):
 
 
 @app.post("/api/valorcare/intake/admit")
-def valorcare_admit_veteran(req: ValorCareAdmitRequest) -> dict[str, Any]:
+def valorcare_admit_veteran(req: ValorCareAdmitRequest, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "admin", "executive"))
     vc = _vc()
     res = vc.admit_veteran(req.model_dump())
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareMediaQuickRequest(BaseModel):
@@ -651,7 +698,7 @@ class ValorCareMediaQuickRequest(BaseModel):
 
 
 @app.post("/api/valorcare/intake/media")
-def valorcare_add_quick_media(req: ValorCareMediaQuickRequest) -> dict[str, Any]:
+def valorcare_add_quick_media(req: ValorCareMediaQuickRequest, request: Request) -> dict[str, Any]:
     vc = _vc()
     res = vc.add_intake_media(
         req.filename,
@@ -659,24 +706,39 @@ def valorcare_add_quick_media(req: ValorCareMediaQuickRequest) -> dict[str, Any]
         req.meta_summary,
         doc_category=req.doc_category,
     )
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 @app.post("/api/valorcare/intake/upload")
-async def valorcare_upload_file(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
+async def valorcare_upload_file(file: Annotated[UploadFile, File()], request: Request) -> dict[str, Any]:
     vc = _vc()
     data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded file exceeds 10 MB safety limit.")
     fname = Path(file.filename or "Uploaded_Clinical_Record.pdf").name
+    ext = Path(fname).suffix.lower()
+    if ext not in ALLOWED_UPLOAD_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type '{ext}'. Allowed document formats: PDF, PNG, JPG, WEBP, TXT, DOCX.",
+        )
+    # Verify magic bytes for PDF and common image formats
+    if ext == ".pdf" and data and not data.startswith(b"%PDF"):
+        raise HTTPException(status_code=400, detail="File header does not match a valid PDF document.")
+    if ext == ".png" and data and not data.startswith(b"\x89PNG"):
+        raise HTTPException(status_code=400, detail="File header does not match a valid PNG image.")
+    if ext in (".jpg", ".jpeg") and data and not data.startswith(b"\xff\xd8"):
+        raise HTTPException(status_code=400, detail="File header does not match a valid JPEG image.")
     mime = file.content_type or "application/pdf"
     mtype = (
         "photo"
-        if mime.startswith("image/")
+        if ext in (".png", ".jpg", ".jpeg", ".webp")
         else ("audio" if mime.startswith("audio/") else ("video" if mime.startswith("video/") else "pdf"))
     )
     size_mb = max(round(len(data) / (1024 * 1024), 1), 0.1)
     summary = f"{mtype.upper()} • {size_mb} MB • Clinical details extracted for admission baseline"
     res = vc.add_intake_media(fname, mtype, summary, file_bytes=data, mime_type=mime)
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareIntakeConfigureRequest(BaseModel):
@@ -688,7 +750,7 @@ class ValorCareIntakeConfigureRequest(BaseModel):
 
 
 @app.post("/api/valorcare/intake/configure")
-def valorcare_intake_configure(req: ValorCareIntakeConfigureRequest) -> dict[str, Any]:
+def valorcare_intake_configure(req: ValorCareIntakeConfigureRequest, request: Request) -> dict[str, Any]:
     vc = _vc()
     res = vc.configure_intake_context(
         home_id=req.home_id,
@@ -697,7 +759,7 @@ def valorcare_intake_configure(req: ValorCareIntakeConfigureRequest) -> dict[str
         care_level=req.care_level,
         language=req.language,
     )
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareMultiHomeSubmitRequest(BaseModel):
@@ -715,13 +777,23 @@ class ValorCareMultiHomeSubmitRequest(BaseModel):
 
 
 @app.post("/api/valorcare/intake/submit-multi-home")
-def valorcare_submit_multi_home(req: ValorCareMultiHomeSubmitRequest) -> JSONResponse:
+def valorcare_submit_multi_home(req: ValorCareMultiHomeSubmitRequest, request: Request) -> JSONResponse:
     vc = _vc()
+    pid = _req_profile_id(request)
+    sid = _req_session_id(request)
+    set_sid = False
+    if sid == "default":
+        sid = new_session_id()
+        set_sid = True
     payload = {k: v for k, v in req.model_dump().items() if v is not None}
-    res = vc.submit_multi_home_applications(payload)
+    res = vc.submit_multi_home_applications(payload, profile_id=pid, session_id=sid)
     if not res.get("ok"):
         return JSONResponse(res, status_code=422)
-    return JSONResponse({**res, "state": vc.get_full_state()})
+    prof = get_profile(pid)
+    resp = JSONResponse({**res, "state": vc.get_full_state(role=prof["rbac_role"], profile_id=pid, session_id=sid)})
+    if set_sid:
+        resp.set_cookie(SESSION_COOKIE_NAME, sign_cookie_value(sid), httponly=True, samesite="lax", path="/")
+    return resp
 
 
 class ValorCareAdmissionAdvanceRequest(BaseModel):
@@ -731,7 +803,14 @@ class ValorCareAdmissionAdvanceRequest(BaseModel):
 
 
 @app.post("/api/valorcare/admissions/advance")
-def valorcare_advance_admission(req: ValorCareAdmissionAdvanceRequest) -> dict[str, Any]:
+def valorcare_advance_admission(req: ValorCareAdmissionAdvanceRequest, request: Request) -> dict[str, Any]:
+    prof = get_profile(_req_profile_id(request))
+    act = req.action.strip().lower()
+    if prof["role_group"] in ("public", "family") and act not in ("complete_admission", "decline_offer", "withdraw"):
+        raise HTTPException(
+            status_code=403,
+            detail="Only IDVA Admissions or Clinical Staff can advance internal Adjutant/ARC review stages.",
+        )
     vc = _vc()
     try:
         res = vc.advance_application_stage(
@@ -743,7 +822,39 @@ def valorcare_advance_admission(req: ValorCareAdmissionAdvanceRequest) -> dict[s
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
+
+
+class ValorCareTrackingLookupRequest(BaseModel):
+    tracking_code: str
+    last_name: str = ""
+
+
+@app.post("/api/valorcare/intake/lookup")
+def valorcare_intake_lookup(req: ValorCareTrackingLookupRequest, request: Request) -> JSONResponse:
+    vc = _vc()
+    pid = _req_profile_id(request)
+    sid = _req_session_id(request)
+    set_sid = False
+    if sid == "default":
+        sid = new_session_id()
+        set_sid = True
+    try:
+        res = vc.lookup_public_application(
+            tracking_code=req.tracking_code,
+            last_name=req.last_name,
+            profile_id=pid,
+            session_id=sid,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    prof = get_profile(pid)
+    resp = JSONResponse({**res, "state": vc.get_full_state(role=prof["rbac_role"], profile_id=pid, session_id=sid)})
+    if set_sid:
+        resp.set_cookie(SESSION_COOKIE_NAME, sign_cookie_value(sid), httponly=True, samesite="lax", path="/")
+    return resp
 
 
 class ValorCareIntakeTurnRequest(BaseModel):
@@ -759,7 +870,7 @@ class ValorCareIntakeTurnRequest(BaseModel):
 
 
 @app.post("/api/valorcare/intake/turn")
-def valorcare_intake_turn(req: ValorCareIntakeTurnRequest) -> dict[str, Any]:
+def valorcare_intake_turn(req: ValorCareIntakeTurnRequest, request: Request) -> dict[str, Any]:
     vc = _vc()
     res = vc.process_intake_conversation_turn(
         speaker=req.speaker,
@@ -772,7 +883,7 @@ def valorcare_intake_turn(req: ValorCareIntakeTurnRequest) -> dict[str, Any]:
         applicant_type=req.applicant_type,
         care_level=req.care_level,
     )
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareVoiceTTSRequest(BaseModel):
@@ -820,10 +931,10 @@ class ValorCareInterviewTextRequest(BaseModel):
 
 
 @app.post("/api/valorcare/intake/interview-text")
-def valorcare_intake_interview_text(req: ValorCareInterviewTextRequest) -> dict[str, Any]:
+def valorcare_intake_interview_text(req: ValorCareInterviewTextRequest, request: Request) -> dict[str, Any]:
     vc = _vc()
     res = vc.send_intake_interview_message(req.question, req.language)
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareHandoffDictateRequest(BaseModel):
@@ -832,13 +943,14 @@ class ValorCareHandoffDictateRequest(BaseModel):
 
 
 @app.post("/api/valorcare/handoff/dictate")
-def valorcare_handoff_dictate(req: ValorCareHandoffDictateRequest) -> dict[str, Any]:
+def valorcare_handoff_dictate(req: ValorCareHandoffDictateRequest, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "executive"))
     vc = _vc()
     try:
         res = vc.dictate_handoff_sbar(req.resident_id, req.transcript_text)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareHandoffReviewRequest(BaseModel):
@@ -852,7 +964,8 @@ class ValorCareHandoffReviewRequest(BaseModel):
 
 
 @app.post("/api/valorcare/handoff/review")
-def valorcare_handoff_review(req: ValorCareHandoffReviewRequest) -> JSONResponse:
+def valorcare_handoff_review(req: ValorCareHandoffReviewRequest, request: Request) -> JSONResponse:
+    _require_groups(request, ("nurse", "executive"))
     vc = _vc()
     try:
         res = vc.review_or_sign_sbar(
@@ -868,14 +981,15 @@ def valorcare_handoff_review(req: ValorCareHandoffReviewRequest) -> JSONResponse
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     if not res.get("ok"):
         return JSONResponse({"ok": False, "errors": res.get("errors", [])}, status_code=422)
-    return JSONResponse({**res, "state": vc.get_full_state()})
+    return JSONResponse({**res, "state": _state_for_req(vc, request)})
 
 
 @app.post("/api/valorcare/handoff/sign-all")
-def valorcare_handoff_sign_all() -> dict[str, Any]:
+def valorcare_handoff_sign_all(request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "executive"))
     vc = _vc()
     res = vc.sign_full_shift_handoff()
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareEmarActionRequest(BaseModel):
@@ -886,13 +1000,14 @@ class ValorCareEmarActionRequest(BaseModel):
 
 
 @app.post("/api/valorcare/emar/action")
-def valorcare_emar_action(req: ValorCareEmarActionRequest) -> dict[str, Any]:
+def valorcare_emar_action(req: ValorCareEmarActionRequest, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "executive"))
     vc = _vc()
     try:
         res = vc.perform_emar_action(req.resident_id, req.med_id, req.action, req.note)
     except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareRoundingDictateRequest(BaseModel):
@@ -901,7 +1016,8 @@ class ValorCareRoundingDictateRequest(BaseModel):
 
 
 @app.post("/api/valorcare/rounding/dictate")
-def valorcare_rounding_dictate(req: ValorCareRoundingDictateRequest) -> dict[str, Any]:
+def valorcare_rounding_dictate(req: ValorCareRoundingDictateRequest, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "executive"))
     vc = _vc()
     try:
         return vc.extract_rounding_from_dictation(req.resident_id, req.transcript_text)
@@ -920,7 +1036,8 @@ class ValorCareRoundingSaveRequest(BaseModel):
 
 
 @app.post("/api/valorcare/rounding/save")
-def valorcare_rounding_save(req: ValorCareRoundingSaveRequest) -> dict[str, Any]:
+def valorcare_rounding_save(req: ValorCareRoundingSaveRequest, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "executive"))
     vc = _vc()
     try:
         res = vc.save_rounding_entry(
@@ -934,7 +1051,7 @@ def valorcare_rounding_save(req: ValorCareRoundingSaveRequest) -> dict[str, Any]
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareAssistantRequest(BaseModel):
@@ -948,7 +1065,7 @@ class ValorCareAssistantRequest(BaseModel):
 
 
 @app.post("/api/valorcare/assistant/chat")
-def valorcare_assistant_chat(req: ValorCareAssistantRequest) -> dict[str, Any]:
+def valorcare_assistant_chat(req: ValorCareAssistantRequest, request: Request) -> dict[str, Any]:
     vc = _vc()
     return vc.answer_assistant(
         question=req.question,
@@ -958,6 +1075,7 @@ def valorcare_assistant_chat(req: ValorCareAssistantRequest) -> dict[str, Any]:
         has_attachment=req.has_attachment,
         history=req.history,
         voice_mode=req.voice_mode,
+        profile_id=_req_profile_id(request),
     )
 
 
@@ -966,7 +1084,9 @@ class ValorCareBillingPauseRequest(BaseModel):
 
 
 @app.post("/api/valorcare/executive/pause-bill")
-def valorcare_pause_bill(req: ValorCareBillingPauseRequest) -> JSONResponse:
+def valorcare_pause_bill(req: ValorCareBillingPauseRequest, request: Request) -> JSONResponse:
+    # Block unauthenticated public guests & family members regardless of client-provided role
+    _require_groups(request, ("nurse", "admin", "executive"))
     settings, store, exec_agent, _ = _runtime()
     res = exec_agent.handle_request(
         action_event={"name": "pause_carmen_bill", "context": {"role": req.role}},
@@ -979,7 +1099,7 @@ def valorcare_pause_bill(req: ValorCareBillingPauseRequest) -> JSONResponse:
         {
             "ok": not blocked,
             "message": res.get("summary_text", ""),
-            "state": vc.get_full_state(role=req.role),
+            "state": _state_for_req(vc, request, role=req.role),
         },
         status_code=403 if blocked else 200,
     )
@@ -996,7 +1116,8 @@ class ValorCareShiftAssignRequest(BaseModel):
 
 
 @app.post("/api/valorcare/schedule/shifts/assign")
-def valorcare_assign_shift(req: ValorCareShiftAssignRequest) -> dict[str, Any]:
+def valorcare_assign_shift(req: ValorCareShiftAssignRequest, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "admin", "executive"))
     vc = _vc()
     try:
         res = vc.assign_shift_float(
@@ -1009,7 +1130,7 @@ def valorcare_assign_shift(req: ValorCareShiftAssignRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareShiftStatusRequest(BaseModel):
@@ -1019,7 +1140,8 @@ class ValorCareShiftStatusRequest(BaseModel):
 
 
 @app.post("/api/valorcare/schedule/shifts/status")
-def valorcare_shift_status(req: ValorCareShiftStatusRequest) -> dict[str, Any]:
+def valorcare_shift_status(req: ValorCareShiftStatusRequest, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "admin", "executive"))
     vc = _vc()
     try:
         res = vc.update_shift_status(shift_id=req.shift_id, status=req.status, note=req.note)
@@ -1027,7 +1149,7 @@ def valorcare_shift_status(req: ValorCareShiftStatusRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareShiftAddRequest(BaseModel):
@@ -1042,10 +1164,11 @@ class ValorCareShiftAddRequest(BaseModel):
 
 
 @app.post("/api/valorcare/schedule/shifts/add")
-def valorcare_shift_add(req: ValorCareShiftAddRequest) -> dict[str, Any]:
+def valorcare_shift_add(req: ValorCareShiftAddRequest, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "admin", "executive"))
     vc = _vc()
     res = vc.add_staff_shift(req.model_dump())
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareShiftMoveRequest(BaseModel):
@@ -1058,7 +1181,8 @@ class ValorCareShiftMoveRequest(BaseModel):
 
 
 @app.post("/api/valorcare/schedule/shifts/move")
-def valorcare_shift_move(req: ValorCareShiftMoveRequest) -> dict[str, Any]:
+def valorcare_shift_move(req: ValorCareShiftMoveRequest, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "admin", "executive"))
     vc = _vc()
     try:
         res = vc.move_staff_shift(
@@ -1072,8 +1196,10 @@ def valorcare_shift_move(req: ValorCareShiftMoveRequest) -> dict[str, Any]:
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {**res, "state": vc.get_full_state()}
+        msg = str(exc)
+        status = 409 if ("blocked" in msg.lower() or "double-booking" in msg.lower() or "fatigue" in msg.lower()) else 400
+        raise HTTPException(status_code=status, detail=msg) from exc
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareActivityStatusRequest(BaseModel):
@@ -1082,7 +1208,8 @@ class ValorCareActivityStatusRequest(BaseModel):
 
 
 @app.post("/api/valorcare/schedule/activities/status")
-def valorcare_activity_status(req: ValorCareActivityStatusRequest) -> dict[str, Any]:
+def valorcare_activity_status(req: ValorCareActivityStatusRequest, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "admin", "executive"))
     vc = _vc()
     try:
         res = vc.update_activity_status(activity_id=req.activity_id, status=req.status)
@@ -1090,7 +1217,7 @@ def valorcare_activity_status(req: ValorCareActivityStatusRequest) -> dict[str, 
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareActivityAddRequest(BaseModel):
@@ -1106,13 +1233,14 @@ class ValorCareActivityAddRequest(BaseModel):
 
 
 @app.post("/api/valorcare/schedule/activities/add")
-def valorcare_activity_add(req: ValorCareActivityAddRequest) -> dict[str, Any]:
+def valorcare_activity_add(req: ValorCareActivityAddRequest, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "admin", "executive"))
     vc = _vc()
     try:
         res = vc.add_resident_activity(req.model_dump())
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareVisitStatusRequest(BaseModel):
@@ -1121,7 +1249,8 @@ class ValorCareVisitStatusRequest(BaseModel):
 
 
 @app.post("/api/valorcare/schedule/visits/status")
-def valorcare_visit_status(req: ValorCareVisitStatusRequest) -> dict[str, Any]:
+def valorcare_visit_status(req: ValorCareVisitStatusRequest, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "admin", "executive"))
     vc = _vc()
     try:
         res = vc.update_visit_status(visit_id=req.visit_id, status=req.status)
@@ -1129,7 +1258,7 @@ def valorcare_visit_status(req: ValorCareVisitStatusRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareVisitAddRequest(BaseModel):
@@ -1146,31 +1275,39 @@ class ValorCareVisitAddRequest(BaseModel):
 
 
 @app.post("/api/valorcare/schedule/visits/add")
-def valorcare_visit_add(req: ValorCareVisitAddRequest) -> dict[str, Any]:
+def valorcare_visit_add(req: ValorCareVisitAddRequest, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "admin", "executive", "family"))
     vc = _vc()
     try:
         res = vc.add_visit_or_tour(req.model_dump())
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 # ---------------------------------------------------------------------------
-# Simulated Multi-Login Profiles, Nurse Shift Check-In & Human-in-the-Loop AI
+# Simulated Multi-Login Profiles (Per-Browser Signed Cookies), Shift Check-In & Compliance
 # ---------------------------------------------------------------------------
 class ValorCareProfileSwitchRequest(BaseModel):
     profile_id: str
 
 
 @app.post("/api/valorcare/auth/switch")
-def valorcare_auth_switch(req: ValorCareProfileSwitchRequest) -> dict[str, Any]:
+def valorcare_auth_switch(req: ValorCareProfileSwitchRequest, request: Request) -> JSONResponse:
     vc = _vc()
     try:
-        res = vc.switch_profile(req.profile_id)
+        res = vc.switch_profile(req.profile_id, persist_global=False)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     prof = res["profile"]
-    return {**res, "state": vc.get_full_state(role=prof["rbac_role"])}
+    sid = _req_session_id(request)
+    if sid == "default":
+        sid = new_session_id()
+    full_state = vc.get_full_state(role=prof["rbac_role"], profile_id=prof["id"], session_id=sid)
+    resp = JSONResponse({**res, "state": full_state})
+    resp.set_cookie(PROFILE_COOKIE_NAME, sign_cookie_value(prof["id"]), httponly=True, samesite="lax", path="/")
+    resp.set_cookie(SESSION_COOKIE_NAME, sign_cookie_value(sid), httponly=True, samesite="lax", path="/")
+    return resp
 
 
 class ValorCareShiftCheckInRequest(BaseModel):
@@ -1178,13 +1315,14 @@ class ValorCareShiftCheckInRequest(BaseModel):
 
 
 @app.post("/api/valorcare/shift/checkin")
-def valorcare_shift_checkin(req: ValorCareShiftCheckInRequest) -> dict[str, Any]:
+def valorcare_shift_checkin(req: ValorCareShiftCheckInRequest, request: Request) -> dict[str, Any]:
+    prof = _require_groups(request, ("nurse", "admin", "executive"))
     vc = _vc()
     try:
-        res = vc.shift_checkin(profile_id=req.profile_id)
+        res = vc.shift_checkin(profile_id=req.profile_id or prof["id"])
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
 
 
 class ValorCareRecommendationDecisionRequest(BaseModel):
@@ -1195,17 +1333,66 @@ class ValorCareRecommendationDecisionRequest(BaseModel):
 
 
 @app.post("/api/valorcare/shift/recommendation")
-def valorcare_recommendation_decision(req: ValorCareRecommendationDecisionRequest) -> dict[str, Any]:
+def valorcare_recommendation_decision(req: ValorCareRecommendationDecisionRequest, request: Request) -> dict[str, Any]:
+    prof = _require_groups(request, ("nurse", "admin", "executive"))
     vc = _vc()
     try:
         res = vc.decide_recommendation(
             recommendation_id=req.recommendation_id,
             decision=req.decision,
             human_note=req.human_note,
-            profile_id=req.profile_id,
+            profile_id=req.profile_id or prof["id"],
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {**res, "state": vc.get_full_state()}
+    return {**res, "state": _state_for_req(vc, request)}
+
+
+class ValorCareBinderAttestRequest(BaseModel):
+    item_id: str
+    note: str = ""
+
+
+@app.post("/api/valorcare/compliance/binder/attest")
+def valorcare_attest_binder(req: ValorCareBinderAttestRequest, request: Request) -> dict[str, Any]:
+    prof = _require_groups(request, ("nurse", "admin", "executive"))
+    vc = _vc()
+    try:
+        res = vc.attest_survey_binder_item(item_id=req.item_id, actor_name=prof["name"], note=req.note)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {**res, "state": _state_for_req(vc, request)}
+
+
+class ValorCarePANoticeStepRequest(BaseModel):
+    step: int
+    confirmation_ref: str = ""
+
+
+@app.post("/api/valorcare/compliance/pa-notice/step")
+def valorcare_attest_pa_step(req: ValorCarePANoticeStepRequest, request: Request) -> dict[str, Any]:
+    prof = _require_groups(request, ("nurse", "admin", "executive"))
+    vc = _vc()
+    try:
+        res = vc.attest_pa_notice_step(
+            step=req.step,
+            actor_name=prof["name"],
+            confirmation_ref=req.confirmation_ref,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**res, "state": _state_for_req(vc, request)}
+
+
+@app.get("/api/valorcare/executive/export")
+def valorcare_executive_export(
+    request: Request,
+    format: Annotated[str, Query()] = "csv",
+) -> Response:
+    prof = _require_groups(request, ("admin", "executive"))
+    vc = _vc()
+    body, media_type, filename = vc.build_executive_export(fmt=format, profile_id=prof["id"])
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'} if format.lower() == "csv" else {}
+    return Response(content=body, media_type=media_type, headers=headers)

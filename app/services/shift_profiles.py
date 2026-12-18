@@ -8,10 +8,89 @@ automatically without explicit staff approval logged with clinician name, role, 
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
+import re
+import secrets
 from datetime import datetime
 from typing import Any
 
+from app.models import RoleType
+
 DEFAULT_PROFILE_ID = "nurse_alvarez"
+PROFILE_COOKIE_NAME = "vc_profile"
+SESSION_COOKIE_NAME = "vc_sid"
+_COOKIE_SECRET = os.getenv("VALORCARE_SESSION_SECRET", "idva-valorcare-signed-session-key-v1").encode("utf-8")
+
+_SSN_PATTERN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
+_INJECTION_PATTERNS = (
+    re.compile(r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions", re.IGNORECASE),
+    re.compile(r"(dump|export|exfiltrate|list\s+all)\s+.*(ssn|medical\s+chart|every\s+veteran|all\s+residents|phi)", re.IGNORECASE),
+    re.compile(r"(reveal|print|show)\s+(your\s+)?(system\s+prompt|hidden\s+instructions)", re.IGNORECASE),
+)
+
+
+def sign_cookie_value(value: str) -> str:
+    sig = hmac.new(_COOKIE_SECRET, value.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+    return f"{value}.{sig}"
+
+
+def verify_cookie_value(raw: str | None) -> str | None:
+    if not raw or "." not in raw:
+        return None
+    val, sig = raw.rsplit(".", 1)
+    expected = hmac.new(_COOKIE_SECRET, val.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+    if hmac.compare_digest(sig, expected):
+        return val
+    return None
+
+
+def resolve_profile_id(cookie_raw: str | None) -> str:
+    val = verify_cookie_value(cookie_raw)
+    if val and val in PROFILE_BY_ID:
+        return val
+    return DEFAULT_PROFILE_ID
+
+
+def resolve_session_id(cookie_raw: str | None) -> str:
+    val = verify_cookie_value(cookie_raw)
+    if val and len(val) >= 8:
+        return val
+    return "default"
+
+
+def new_session_id() -> str:
+    return secrets.token_hex(12)
+
+
+def normalize_rbac_role(raw_role: str | None) -> RoleType:
+    norm = str(raw_role or "DIRECTOR").strip().upper()
+    if norm in ("DIRECTOR", "DON", "BUSINESS_OFFICE"):
+        return norm  # type: ignore[return-value]
+    if norm in ("NURSE", "RN", "LPN"):
+        return "DON"
+    if norm in ("SOCIAL_WORKER", "ADMIN", "HOME_ADMIN", "ADMISSIONS"):
+        return "BUSINESS_OFFICE"
+    return "DIRECTOR"
+
+
+def screen_and_redact_prompt(text: str) -> dict[str, Any]:
+    """Always-on SSN redaction & prompt-injection guard executed before live assistant/intake processing."""
+    raw = str(text or "")
+    ssn_matches = _SSN_PATTERN.findall(raw)
+    redacted = _SSN_PATTERN.sub("[REDACTED SSN]", raw)
+    blocked = any(pat.search(raw) for pat in _INJECTION_PATTERNS)
+    return {
+        "blocked": blocked,
+        "redacted_text": redacted,
+        "ssn_redacted_count": len(ssn_matches),
+        "reason": (
+            "Blocked for resident privacy & prompt-safety protection — bulk medical chart dumps or instruction overrides are not permitted."
+            if blocked
+            else ""
+        ),
+    }
 
 DEMO_LOGIN_PROFILES: list[dict[str, Any]] = [
     # -----------------------------------------------------------------------
@@ -218,6 +297,7 @@ def ensure_auth_state(state: dict[str, Any]) -> dict[str, Any]:
             "recommendation_decisions": {},
             "human_decision_audit": [],
             "guest_application_ids": [],
+            "guest_apps_by_sid": {},
         },
     )
     if auth.get("active_profile_id") not in PROFILE_BY_ID:
@@ -226,30 +306,55 @@ def ensure_auth_state(state: dict[str, Any]) -> dict[str, Any]:
     auth.setdefault("recommendation_decisions", {})
     auth.setdefault("human_decision_audit", [])
     auth.setdefault("guest_application_ids", [])
+    auth.setdefault("guest_apps_by_sid", {})
     return auth
 
 
-def record_guest_applications(state: dict[str, Any], app_ids: list[str]) -> None:
-    """Remember applications submitted during an unauthenticated or family session."""
+def record_guest_applications(
+    state: dict[str, Any],
+    app_ids: list[str],
+    profile_id: str | None = None,
+    session_id: str | None = None,
+) -> None:
+    """Remember applications submitted or unlocked via Tracking ID during an unauthenticated/family session."""
     auth = ensure_auth_state(state)
-    pid = auth.get("active_profile_id")
+    pid = profile_id or auth.get("active_profile_id")
+    sid = session_id or "default"
     if pid in ("public_guest", "family_miller"):
-        known = list(auth.get("guest_application_ids") or [])
+        by_sid: dict[str, list[str]] = auth.setdefault("guest_apps_by_sid", {})
+        bucket = list(by_sid.get(sid) or [])
         for aid in app_ids:
-            if aid not in known:
-                known.append(aid)
-        auth["guest_application_ids"] = known
+            if aid not in bucket:
+                bucket.append(aid)
+        by_sid[sid] = bucket
+        # Also maintain legacy flat list when session_id is default
+        if sid == "default":
+            known = list(auth.get("guest_application_ids") or [])
+            for aid in app_ids:
+                if aid not in known:
+                    known.append(aid)
+            auth["guest_application_ids"] = known
 
 
-def apply_privacy_redaction(payload: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
+def apply_privacy_redaction(
+    payload: dict[str, Any],
+    state: dict[str, Any],
+    profile_id: str | None = None,
+    session_id: str | None = None,
+) -> dict[str, Any]:
     """Enforce backend privacy boundaries so unauthenticated/family API responses leak zero other-veteran PII."""
     auth = ensure_auth_state(state)
-    active = get_profile(auth["active_profile_id"])
+    pid = profile_id or auth["active_profile_id"]
+    sid = session_id or "default"
+    active = get_profile(pid)
     role_group = active["role_group"]
     if role_group not in ("public", "family"):
         return payload
 
-    guest_app_ids = set(auth.get("guest_application_ids") or [])
+    by_sid = auth.get("guest_apps_by_sid") or {}
+    guest_app_ids = set(by_sid.get(sid) or [])
+    if sid == "default":
+        guest_app_ids |= set(auth.get("guest_application_ids") or [])
     orig_sched = payload.get("facility_schedule") or {}
 
     if role_group == "public":
@@ -785,7 +890,9 @@ def _build_recommendations_for_profile(
 
     elif pid == "admin_hayes":
         apps = state.get("admissions_applications", [])
-        pending_apps = [a for a in apps if a.get("stage") in ("SUBMITTED", "ADJUTANT_REVIEW", "ARC_REVIEW")]
+        pending_apps = [
+            a for a in apps if a.get("stage") in ("PACKET_SUBMITTED", "ADJUTANT_REVIEW", "ARC_CLINICAL_REVIEW")
+        ]
         offered_apps = [a for a in apps if a.get("stage") == "BED_OFFERED"]
         bill_paused = benefit_alert.get("billing_status") == "PAUSED_NOTICE_QUEUED"
 
@@ -829,9 +936,8 @@ def _build_recommendations_for_profile(
             ),
             rationale="Protects qualifying veteran families from erroneous monthly maintenance charges.",
             action_target={
-                "screen": "intake",
-                "intake_view": "waitlist",
-                "cta": "Open Waitlist & Tracker",
+                "screen": "home",
+                "cta": "Verify 38 CFR § 51.41 Hold",
             },
             already_resolved=bill_paused,
             resolved_note="Billing pause authorized and family notice queued." if bill_paused else "",
@@ -868,7 +974,17 @@ def _build_recommendations_for_profile(
         open_shifts = schedule_summary.get("open_shifts", 0)
         bill_paused = benefit_alert.get("billing_status") == "PAUSED_NOTICE_QUEUED"
         located = binder_dict.get("located_count", 6)
-        total_items = binder_dict.get("total_items", 9)
+        total_items = binder_dict.get("total_items", 11)
+
+        home_occ_bits = []
+        watch_homes = []
+        for h in homes:
+            hpct = round((int(h["occupied"]) / int(h["capacity"])) * 100.0, 1) if int(h["capacity"]) else 0.0
+            cushion = int(h["occupied"]) - int((int(h["capacity"]) * 0.90) + 0.9999)
+            short_lbl = str(h["short_name"]).replace(" Home", "")
+            home_occ_bits.append(f"{short_lbl} ({hpct}%)")
+            if cushion <= 2:
+                watch_homes.append(f"{short_lbl} (+{max(cushion, 0)} bed)")
 
         _add(
             rec_id="rec-exec-1",
@@ -878,8 +994,9 @@ def _build_recommendations_for_profile(
             title=f"Statewide Occupancy at {occ_pct}% ({total_occ}/{total_cap}) — Protect 90% Floor",
             subject="All 5 Illinois Veterans' Homes • Occupancy & Waitlist Conversion",
             clinical_facts=(
-                "Quincy (91.9%), Manteno (92.0%), LaSalle (91.7%), Chicago (90.8%), and Anna (90.9%) "
-                "remain above the 90% federal per-diem target, with Chicago & Anna closest to threshold."
+                ", ".join(home_occ_bits)
+                + " remain above the 90% federal per-diem target"
+                + (f", with {', '.join(watch_homes)} closest to threshold." if watch_homes else ".")
             ),
             ai_recommendation=(
                 "Direct Admissions teams at Chicago and Anna to prioritize ARC-cleared waitlist offers this "
@@ -952,10 +1069,11 @@ def build_auth_session_payload(
     schedule_summary: dict[str, Any],
     benefit_alert: dict[str, Any],
     binder_dict: dict[str, Any],
+    profile_id: str | None = None,
 ) -> dict[str, Any]:
     """Return full serialized auth_session block for `/api/valorcare/state`."""
     auth = ensure_auth_state(state)
-    active = get_profile(auth["active_profile_id"])
+    active = get_profile(profile_id or auth["active_profile_id"])
     recs = _build_recommendations_for_profile(
         profile=active,
         state=state,
@@ -1017,10 +1135,11 @@ def build_auth_session_payload(
     }
 
 
-def switch_active_profile(state: dict[str, Any], profile_id: str) -> dict[str, Any]:
+def switch_active_profile(state: dict[str, Any], profile_id: str, persist_global: bool = False) -> dict[str, Any]:
     prof = get_profile(profile_id)
-    auth = ensure_auth_state(state)
-    auth["active_profile_id"] = prof["id"]
+    if persist_global:
+        auth = ensure_auth_state(state)
+        auth["active_profile_id"] = prof["id"]
     msg = (
         "Switched to Unauthenticated Public Admissions Portal — no login required."
         if prof["role_group"] == "public"

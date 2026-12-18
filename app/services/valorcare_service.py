@@ -16,9 +16,12 @@ Model Routing (when DEMO_MODE=LIVE):
 from __future__ import annotations
 
 import copy
+import csv
 import functools
+import html
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -27,6 +30,7 @@ import subprocess
 import tempfile
 import threading
 import wave
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -37,8 +41,9 @@ from app.agents.chart_specs import (
     render_vegalite_to_svg,
 )
 from app.config import DEMO_ROOT, Settings
-from app.models import RoleType, SBARSignRequest
+from app.models import HomeUnitMetric, RoleType, SBARSignRequest
 from app.services.enterprise_gemini_service import EnterpriseGeminiService
+from app.services.guardrail_service import GuardrailService
 from app.services.idva_home_rules import (
     ADMISSION_STAGES,
     APPLICANT_LABELS,
@@ -66,9 +71,12 @@ from app.services.rules_engine import (
 from app.services.shift_profiles import (
     apply_privacy_redaction,
     build_auth_session_payload,
+    get_profile,
+    normalize_rbac_role,
     perform_shift_checkin,
     record_guest_applications,
     record_recommendation_decision,
+    screen_and_redact_prompt,
     switch_active_profile,
 )
 from app.services.store_service import StateStore
@@ -650,7 +658,59 @@ class ValorCareService:
             "tours_and_moveins": tours_and_moveins,
         }
 
-    def get_full_state(self, role: RoleType = "DIRECTOR") -> dict[str, Any]:
+    def _build_canonical_home_metrics(self, state: dict[str, Any]) -> list[HomeUnitMetric]:
+        """Build governed 5-home executive metrics directly from canonical state['homes'] + live schedule."""
+        shifts = (state.get("facility_schedule") or {}).get("staff_shifts") or []
+        metrics: list[HomeUnitMetric] = []
+        region_map = {
+            "quincy": "West-Central IL",
+            "manteno": "Northeast IL",
+            "lasalle": "North-Central IL",
+            "chicago": "Cook County",
+            "anna": "Southern IL",
+        }
+        for h in state["homes"]:
+            hid = h["id"]
+            cap = int(h["capacity"])
+            occ = int(h["occupied"])
+            occ_pct = round((occ / cap) * 100.0, 1) if cap > 0 else 0.0
+            home_shifts = [s for s in shifts if s.get("home_id") == hid]
+            open_cnt = sum(1 for s in home_shifts if str(s.get("status") or "").lower().startswith("open"))
+            req_cnt = max(len(home_shifts), 14)
+            sched_cnt = max(req_cnt - open_cnt, 0)
+            cov_pct = float(h.get("staffing_pct") or (round((sched_cnt / req_cnt) * 100.0, 1) if req_cnt else 95.0))
+            is_anna = hid == "anna"
+            metrics.append(
+                HomeUnitMetric(
+                    home_id=hid,
+                    home_name=h["short_name"].replace(" Home", ""),
+                    region_label=region_map.get(hid, "Illinois"),
+                    care_track="LTC",
+                    recognized_capacity=cap,
+                    current_occupied=occ,
+                    occupancy_pct=occ_pct,
+                    per_diem_floor_pct=90.0,
+                    absence_rule_status="ABOVE_90_FLOOR" if occ_pct >= 90.0 else "WATCH_FLOOR",
+                    hospital_absence_days_mtd=2 if hid in ("quincy", "lasalle") else 1,
+                    veteran_mix_pct=86.5 if hid in ("quincy", "anna") else 98.0,
+                    scheduled_shifts_14d=sched_cnt,
+                    required_shifts_14d=req_cnt,
+                    open_shifts_14d=open_cnt,
+                    shift_coverage_pct=cov_pct,
+                    call_off_rate_suppressed=None if is_anna else round(max(100.0 - cov_pct, 0.8), 1),
+                    cell_suppressed_k5=is_anna,
+                    va_forms_pending_day10=2 if hid == "lasalle" else (1 if hid == "manteno" else 0),
+                    pending_5141_count=1 if hid == "lasalle" else 0,
+                )
+            )
+        return metrics
+
+    def get_full_state(
+        self,
+        role: str = "DIRECTOR",
+        profile_id: str | None = None,
+        session_id: str | None = None,
+    ) -> dict[str, Any]:
         """Assemble clean UI-ready ValorCare state (zero model names or internal jargon)."""
         state = copy.deepcopy(self._load_state())
         overlay = self.store.get_overlay()
@@ -659,8 +719,7 @@ class ValorCareService:
         benefit_alert = self.store.get_benefit_alert(overlay)
         weight_history = self.store.get_weight_history()
         weight_alert = evaluate_weight_loss_30d(weight_history, self.settings.demo_story_now)
-        rbac = evaluate_rbac_policy(role)
-        home_metrics = self.store.get_home_metrics("all", overlay)
+        rbac = evaluate_rbac_policy(normalize_rbac_role(role))
 
         # Sync Ray Delgado's live overlay fields into his unified resident card
         for res in state["residents"]:
@@ -680,7 +739,7 @@ class ValorCareService:
                     res["rounding"]["badge_text"] = "Call Logged"
                     res["rounding"]["badge_tone"] = "success"
 
-        # Aggregate statewide KPIs dynamically from live home census
+        # Aggregate statewide KPIs & Vega-Lite charts from ONE canonical 5-home dataset (state["homes"])
         total_occ = sum(int(h["occupied"]) for h in state["homes"])
         total_cap = sum(int(h["capacity"]) for h in state["homes"])
         occ_pct = round((total_occ / total_cap) * 100.0, 1) if total_cap else 0.0
@@ -691,7 +750,9 @@ class ValorCareService:
             sum(float(h["emar_pct"]) for h in state["homes"]) / len(state["homes"]), 1
         )
 
-        # Render clean ValorCare-themed SVG charts
+        home_metrics = self._build_canonical_home_metrics(state)
+
+        # Render clean ValorCare-themed SVG charts directly from canonical live 5-home state
         occ_svg = render_vegalite_to_svg(build_occupancy_vegalite_spec(home_metrics))
         staff_svg = render_vegalite_to_svg(build_staffing_coverage_vegalite_spec(home_metrics))
         weight_svg = render_vegalite_to_svg(
@@ -705,6 +766,12 @@ class ValorCareService:
         if "manteno_sop" in policy_data:
             policy_data["manteno_sop"]["document_id"] = policy_data["manteno_sop"]["document_id"].replace(" (Illustrative)", "")
 
+        # Merge persisted human attestations into the 11-item VA Survey Binder so all 11 items can be completed!
+        compliance_state = state.setdefault(
+            "compliance_state",
+            {"binder_attestations": {}, "pa_notice_steps": {}},
+        )
+        binder_attestations = compliance_state.get("binder_attestations") or {}
         binder_dict = binder.model_dump()
         source_cleanup = {
             "Moment 02 · Intake Workbench": "Veteran Intake · Medication Verification",
@@ -714,14 +781,54 @@ class ValorCareService:
         for item in binder_dict.get("items", []):
             if item.get("source") in source_cleanup:
                 item["source"] = source_cleanup[item["source"]]
+            att = binder_attestations.get(item["id"])
+            if att:
+                item["status"] = "LOCATED"
+                item["attested_by"] = att.get("attested_by", "")
+                item["attested_at"] = att.get("attested_at", "")
+                item["attestation_note"] = att.get("note", "")
+        located_now = sum(1 for it in binder_dict.get("items", []) if it.get("status") == "LOCATED")
+        total_now = len(binder_dict.get("items", []))
+        binder_dict["located_count"] = located_now
+        binder_dict["pending_count"] = total_now - located_now
+        binder_dict["status_headline"] = (
+            f"All {total_now} of {total_now} survey items located & attested"
+            if located_now >= total_now
+            else f"{located_now} of {total_now} items located · {total_now - located_now} items still pending"
+        )
 
         badges = self._compute_badges(state)
 
-        # Enrich all 5 homes with verified official IDVA home profiles
+        # Recompute live priority-tiered waitlists & schedule summary first so home drill-downs have exact numbers
+        home_waitlist_summary = self._recompute_waitlists(state)
+        schedule_summary = self._compute_schedule_summary(state)
+        all_shifts = (state.get("facility_schedule") or {}).get("staff_shifts") or []
+
+        # Enrich all 5 homes with verified official IDVA home profiles + live fiscal/per-diem floor cushion
         for home_obj in state["homes"]:
             prof = get_home_profile(home_obj["id"])
+            cap = int(home_obj["capacity"])
+            occ = int(home_obj["occupied"])
+            home_obj["beds_open"] = max(cap - occ, 0)
+            floor_beds = math.ceil(cap * 0.90)
+            cushion_beds = occ - floor_beds
+            open_sh = sum(
+                1
+                for s in all_shifts
+                if s.get("home_id") == home_obj["id"] and str(s.get("status") or "").lower().startswith("open")
+            )
+            wl_info = home_waitlist_summary.get(home_obj["id"]) or {}
             home_obj.update(
                 {
+                    "occupancy_pct": round((occ / cap) * 100.0, 1) if cap else 0.0,
+                    "floor_90_beds": floor_beds,
+                    "beds_above_90_floor": cushion_beds,
+                    "per_diem_status": "WATCH" if cushion_beds <= 1 else "PROTECTED",
+                    "est_daily_va_per_diem_usd": occ * 141,
+                    "est_monthly_floor_risk_usd": (max(2 - cushion_beds, 0) * 141 * 30) if cushion_beds <= 1 else 0,
+                    "open_shifts_count": open_sh,
+                    "waitlisted_count": int(wl_info.get("total_waitlisted", 0)),
+                    "active_applications_count": int(wl_info.get("active_applications", 0)),
                     "founded_year": prof["founded_year"],
                     "region": prof["region"],
                     "admissions_phone": prof["admissions_phone"],
@@ -740,21 +847,43 @@ class ValorCareService:
                 }
             )
 
-        # Recompute live priority-tiered waitlists across all 5 homes
-        home_waitlist_summary = self._recompute_waitlists(state)
-        schedule_summary = self._compute_schedule_summary(state)
-
         # Compute live statewide + per-home + multi-home Intake Rules Evaluation + Live Extracted Key Facts
         staging = state["intake_staging"]
         staging["rules_evaluation"] = self._evaluate_staging_rules(staging)
         staging["multi_home_evaluation"] = self._evaluate_multi_home(staging)
         staging["live_extracted_facts"] = self._build_live_extracted_facts(staging)
 
-        # Evaluate P.A. 100-0632 24-hour infectious disease reporting compliance (Manteno Wing B: 2 cases)
+        # Evaluate P.A. 100-0632 24-hour infectious disease reporting compliance + live step attestations
         pa_notice = evaluate_infectious_disease_notice(
             cases_in_30_days=2,
             home_name="Illinois Veterans' Home at Manteno",
             condition_label="Wing B Respiratory / Droplet Precaution",
+        )
+        pa_steps_saved = compliance_state.get("pa_notice_steps") or {}
+        completed_pa = 0
+        pa_actions = pa_notice.get("required_actions") or pa_notice.get("actions") or []
+        for act in pa_actions:
+            rec = pa_steps_saved.get(str(act["step"]))
+            if rec:
+                act["completed"] = True
+                act["status"] = f"Completed • {rec.get('attested_at', '')}"
+                act["attested_by"] = rec.get("attested_by", "")
+                act["attested_at"] = rec.get("attested_at", "")
+                act["confirmation_ref"] = rec.get("confirmation_ref", "")
+                completed_pa += 1
+            else:
+                act["completed"] = False
+                act["attested_by"] = ""
+                act["attested_at"] = ""
+                act["confirmation_ref"] = ""
+        total_pa = len(pa_actions)
+        pa_notice["completed_count"] = completed_pa
+        pa_notice["total_count"] = total_pa
+        pa_notice["total_steps"] = total_pa
+        pa_notice["sla_remaining_label"] = (
+            "All 4 Statutory Steps Attested ✓"
+            if completed_pa >= total_pa and total_pa > 0
+            else f"18h 15m remaining • {completed_pa}/{total_pa} steps attested"
         )
 
         auth_session = build_auth_session_payload(
@@ -762,6 +891,12 @@ class ValorCareService:
             schedule_summary=schedule_summary,
             benefit_alert=benefit_alert,
             binder_dict=binder_dict,
+            profile_id=profile_id,
+        )
+
+        total_daily_per_diem = sum(int(h.get("est_daily_va_per_diem_usd", 0)) for h in state["homes"])
+        total_float_savings_usd = sum(
+            640 for s in all_shifts if s.get("status") == "covered_float"
         )
 
         payload = {
@@ -769,6 +904,10 @@ class ValorCareService:
             "auth_session": auth_session,
             "badges": badges,
             "homes": state["homes"],
+            "home_metrics": [
+                {k: v for k, v in m.model_dump().items() if k != "data_label"}
+                for m in home_metrics
+            ],
             "residents": state["residents"],
             "intake_staging": staging,
             "admissions_applications": state.get("admissions_applications", []),
@@ -788,6 +927,9 @@ class ValorCareService:
                 "fall_rate_per_1k": state["statewide_kpis"]["fall_rate_per_1k"],
                 "family_satisfaction": state["statewide_kpis"]["family_satisfaction"],
                 "emar_mom_delta": state["statewide_kpis"]["emar_mom_delta"],
+                "est_daily_va_per_diem_usd": total_daily_per_diem,
+                "homes_near_90_floor": sum(1 for h in state["homes"] if h.get("beds_above_90_floor", 9) <= 1),
+                "float_agency_savings_usd": total_float_savings_usd,
             },
             "overlay": overlay.model_dump(),
             "survey_binder": binder_dict,
@@ -805,7 +947,7 @@ class ValorCareService:
                 "polst_scan_url": "/api/assets/fixtures/polst_original_scan.png",
             },
         }
-        return apply_privacy_redaction(payload, state)
+        return apply_privacy_redaction(payload, state, profile_id=profile_id, session_id=session_id)
 
     # -----------------------------------------------------------------------
     # Screen 2: Veteran Intake & Admission (Overall + Per-Home Rules Driven)
@@ -2088,7 +2230,12 @@ class ValorCareService:
         self._save_state(state)
         return {"thread": state["intake_staging"]["text_thread"]}
 
-    def submit_multi_home_applications(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    def submit_multi_home_applications(
+        self,
+        payload: dict[str, Any] | None = None,
+        profile_id: str | None = None,
+        session_id: str | None = None,
+    ) -> dict[str, Any]:
         """Automatically assemble & submit tailored official packets (IL 497-0290 & 497-0462) to every selected home."""
         state = self._load_state()
         staging = state["intake_staging"]
@@ -2322,7 +2469,12 @@ class ValorCareService:
         home_names_list = ", ".join(get_home_profile(h)["short_name"].replace(" Home", "") for h in selected_homes)
         staging["submitted_multi_home"] = True
         staging["submitted_application_ids"] = [a["id"] for a in created_apps]
-        record_guest_applications(state, [a["id"] for a in created_apps])
+        record_guest_applications(
+            state,
+            [a["id"] for a in created_apps],
+            profile_id=profile_id,
+            session_id=session_id,
+        )
         state["operational_feed"].insert(
             0,
             {
@@ -2486,6 +2638,27 @@ class ValorCareService:
                 state["intake_staging"]["admitted"] = True
                 state["intake_staging"]["admitted_at"] = clock
                 state["intake_staging"]["home_id"] = app_rec["home_id"]
+        elif act == "decline_offer":
+            app_rec["stage"] = "WAITLISTED"
+            app_rec["signoffs"]["administrator"] = "Bed Offer Declined / Deferred — Preserving Sibling Home Waitlists"
+            app_rec["timeline"].append(
+                {
+                    "time": f"Jan 13 • {short_clock}",
+                    "label": f"Bed Offer Declined at {home_short} — Returned to Waitlist Without Affecting Other Homes{note_suffix}",
+                }
+            )
+            state["operational_feed"].insert(
+                0,
+                {
+                    "id": f"feed-decline-{len(state['operational_feed']) + 1}",
+                    "home_tag": f"{str(app_rec['home_id']).upper()} • OFFER DECLINED",
+                    "tone": "secondary",
+                    "message": (
+                        f"{app_rec['applicant_name']} deferred the bed offer at {home_short}; "
+                        f"slot released to next veteran in line while sibling home waitlists remain active."
+                    ),
+                },
+            )
         elif act == "withdraw":
             app_rec["stage"] = "WITHDRAWN_BY_APPLICANT"
             app_rec["timeline"].append(
@@ -3334,21 +3507,57 @@ class ValorCareService:
             raise KeyError(f"Unknown shift_id: {shift_id}")
 
         hours_map = {"Day": "07:00–15:00", "Evening": "15:00–23:00", "Night": "23:00–07:00"}
+        day_order = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+        period_order = {"Day": 0, "Evening": 1, "Night": 2}
         day_lookup = {d["key"]: d["label"] for d in (sched.get("week_days") or [])}
 
+        target_dk = day_key.strip().lower() if day_key else str(shift.get("day_key") or "wed").lower()
+        if target_dk not in day_lookup:
+            raise ValueError(f"Invalid day_key: {day_key}")
+        target_sp = shift_period.strip().title() if shift_period else str(shift.get("shift_period") or "Day").title()
+        if target_sp not in hours_map:
+            raise ValueError(f"Invalid shift_period: {shift_period}")
+        target_staff = (staff_name.strip() if (staff_name is not None and staff_name.strip()) else str(shift.get("staff_name") or "")).strip()
+
+        # Safety Guards: Block double-booking and zero-rest back-to-back fatigue turnarounds (<8h rest)
+        if target_staff and not target_staff.lower().startswith("open"):
+            target_slot = day_order.index(target_dk) * 3 + period_order[target_sp]
+            for other in shifts:
+                if other["id"] == shift["id"]:
+                    continue
+                if str(other.get("status") or "").lower().startswith("open"):
+                    continue
+                if str(other.get("staff_name") or "").strip().lower() != target_staff.lower():
+                    continue
+                o_dk = str(other.get("day_key") or "wed").lower()
+                o_sp = str(other.get("shift_period") or "Day").title()
+                if o_dk not in day_order or o_sp not in period_order:
+                    continue
+                o_slot = day_order.index(o_dk) * 3 + period_order[o_sp]
+                if o_slot == target_slot:
+                    raise ValueError(
+                        f"Double-booking blocked: {target_staff} is already scheduled on "
+                        f"{day_lookup.get(o_dk, o_dk)} {o_sp} Shift ({other.get('home_short_name', '')} — {other.get('wing', '')})."
+                    )
+                if abs(o_slot - target_slot) == 1:
+                    raise ValueError(
+                        f"Fatigue guard blocked (8h rest required): {target_staff} works adjacent "
+                        f"{day_lookup.get(o_dk, o_dk)} {o_sp} Shift — moving to {day_lookup.get(target_dk, target_dk)} "
+                        f"{target_sp} Shift leaves 0 hours of rest."
+                    )
+
+        prev_home_id = shift["home_id"]
+        prev_wing = shift["wing"]
+        prev_dk = str(shift.get("day_key") or "wed").lower()
+        prev_sp = str(shift.get("shift_period") or "Day").title()
+
         if day_key:
-            dk = day_key.strip().lower()
-            if dk not in day_lookup:
-                raise ValueError(f"Invalid day_key: {day_key}")
-            shift["day_key"] = dk
-            shift["date_label"] = day_lookup[dk]
+            shift["day_key"] = target_dk
+            shift["date_label"] = day_lookup[target_dk]
 
         if shift_period:
-            sp = shift_period.strip().title()
-            if sp not in hours_map:
-                raise ValueError(f"Invalid shift_period: {shift_period}")
-            shift["shift_period"] = sp
-            shift["hours"] = hours_map[sp]
+            shift["shift_period"] = target_sp
+            shift["hours"] = hours_map[target_sp]
 
         if home_id:
             hid = home_id.strip().lower()
@@ -3368,6 +3577,27 @@ class ValorCareService:
                 shift["status"] = "covered_float"
                 self._recalculate_home_shift_health(state, shift["home_id"], delta_pct=2.0)
 
+        # Non-blocking Illinois 210 ILCS 45 / 77 IAC 300 RN Wing Coverage Warning
+        coverage_warning = ""
+        if str(shift.get("role") or "").upper() == "RN" and (
+            prev_dk != shift["day_key"] or prev_sp != shift["shift_period"] or prev_home_id != shift["home_id"]
+        ):
+            remaining_rns = sum(
+                1
+                for s in shifts
+                if s["id"] != shift["id"]
+                and s.get("home_id") == prev_home_id
+                and str(s.get("day_key") or "wed").lower() == prev_dk
+                and str(s.get("shift_period") or "Day").title() == prev_sp
+                and str(s.get("role") or "").upper() == "RN"
+                and not str(s.get("status") or "").lower().startswith("open")
+            )
+            if remaining_rns == 0:
+                coverage_warning = (
+                    f"RN coverage warning: {prev_wing} now has 0 RNs scheduled on "
+                    f"{day_lookup.get(prev_dk, prev_dk)} {prev_sp} Shift — consider assigning a float RN."
+                )
+
         shift["note"] = f"Moved on calendar → {shift['date_label']} • {shift['shift_period']} ({shift['wing']})"
         state["operational_feed"].insert(
             0,
@@ -3382,7 +3612,7 @@ class ValorCareService:
             },
         )
         self._save_state(state)
-        return {"ok": True, "shift": shift}
+        return {"ok": True, "shift": shift, "warning": coverage_warning}
 
     def update_activity_status(self, activity_id: str, status: str) -> dict[str, Any]:
         """Update status of a daily resident therapy, VA appointment, dining, or activity session."""
@@ -3641,15 +3871,101 @@ class ValorCareService:
         has_attachment: bool = False,
         history: list[dict[str, str]] | None = None,
         voice_mode: bool = False,
+        profile_id: str | None = None,
     ) -> dict[str, Any]:
-        """Answer multi-modal assistant questions cleanly with zero internal model jargon."""
+        """Answer multi-modal assistant questions cleanly with server-side RBAC scoping & prompt guardrails."""
         state = self._load_state()
-        q = question.strip()
-        q_lower = q.lower()
-        is_clinical = persona == "staff" and any(k in q_lower for k in CLINICAL_KEYWORDS)
+        prof = get_profile(profile_id or "nurse_alvarez")
 
-        # Build concise grounded context
+        # 1. Always-on prompt-injection & SSN redaction guard (+ live Model Armor/Cloud DLP in LIVE mode)
+        screen = screen_and_redact_prompt(question)
+        if screen["blocked"]:
+            return {
+                "reply_en": screen["reason"],
+                "translated_reply": "",
+                "language": language,
+                "persona": prof["role_group"],
+                "guardrail_blocked": True,
+            }
+        q = screen["redacted_text"].strip()
+        if self.settings.demo_mode.upper() == "LIVE":
+            try:
+                gs = GuardrailService(self.settings)
+                ma = gs.sanitize_prompt(q)
+                if ma.get("blocked"):
+                    return {
+                        "reply_en": "That request was blocked by privacy and prompt-safety safeguards.",
+                        "translated_reply": "",
+                        "language": language,
+                        "persona": prof["role_group"],
+                        "guardrail_blocked": True,
+                    }
+                q = gs.deidentify_text(q)
+            except Exception:
+                pass
+
+        # 2. Enforce strict server-side persona scoping (unauthenticated public & family NEVER escalate to staff PHI!)
+        role_group = prof["role_group"]
+        if role_group == "public":
+            persona = "public"
+        elif role_group == "family":
+            persona = "family"
+            active_home_id = prof.get("home_id") or "quincy"
+
+        q_lower = q.lower()
+        is_clinical = role_group in ("nurse", "executive") and persona == "staff" and any(
+            k in q_lower for k in CLINICAL_KEYWORDS
+        )
+
+        # Build concise grounded context (strictly stripped of PHI/feeds for public & family sessions)
         home = next((h for h in state["homes"] if h["id"] == active_home_id), state["homes"][0])
+        if role_group == "public":
+            reply_en = ""
+            if any(k in q_lower for k in ("metoprolol", "carvedilol", "tamsulosin", "delgado", "kowalski", "patterson", "chart", "vitals", "medication", "sbar", "schedule")):
+                reply_en = (
+                    "For veteran privacy, individual resident charts, medications, and unit schedules are only "
+                    "accessible to signed-in clinical staff. As a public visitor, I can help you start a new "
+                    "multi-home Illinois Veterans' Home application, explain eligibility & fees (38 CFR § 51.41), "
+                    "or share daily visiting hours (08:00–20:00)."
+                )
+            elif any(k in q_lower for k in ("fee", "cost", "pay", "51.41", "70%", "benefit", "spouse", "eligib", "apply", "home")):
+                reply_en = (
+                    "Any eligible Illinois veteran (and qualifying spouses at Quincy & Anna, or Gold Star families statewide) "
+                    "can apply to one or multiple homes in a single application with no login required. Under 38 CFR § 51.41, "
+                    "veterans with a 70%+ service-connected VA rating pay $0/month; all other fees are income-only (assets excluded, "
+                    "capped at $1,659/mo) and inability to pay never prevents admission."
+                )
+            else:
+                reply_en = (
+                    "Welcome to the Illinois Veterans' Homes Public Admissions Portal! Daily visiting hours are 08:00–20:00 "
+                    "across Quincy, Manteno, LaSalle, Chicago, and Anna. Click 'Start New Veteran Application' to apply online "
+                    "in English, Spanish, Polish, or Tagalog, or enter your Tracking ID to check your own waitlist status."
+                )
+            return {
+                "reply_en": reply_en,
+                "translated_reply": (
+                    "Traducción (ES): Bienvenido al Portal Público de Admisiones de los Hogares de Veteranos de Illinois. "
+                    "Puede iniciar una solicitud sin iniciar sesión y el horario de visitas es de 08:00 a 20:00 todos los días."
+                    if language == "es"
+                    else ""
+                ),
+                "language": language,
+                "persona": "public",
+            }
+
+        if role_group == "family":
+            # Strictly scoped to Arthur Miller ONLY — refuse queries naming other veterans!
+            if any(other in q_lower for other in ("delgado", "kowalski", "patterson", "oconnor", "o'connor", "washington", "hernandez", "carvedilol", "tamsulosin")):
+                return {
+                    "reply_en": (
+                        "Your Family Portal is privacy-scoped strictly to Arthur Miller (Quincy Oak Ridge Wing, Rm 204-A). "
+                        "I can share Arthur's morning wellness update, daily therapy & dining schedule, or visiting hours (08:00–20:00)."
+                    ),
+                    "translated_reply": "",
+                    "language": language,
+                    "persona": "family",
+                }
+
         context = {
             "active_home": home["full_name"],
             "homes": [
@@ -3662,7 +3978,7 @@ class ValorCareService:
                 }
                 for h in state["homes"]
             ],
-            "alerts": [f["message"] for f in state["operational_feed"][:4]],
+            "alerts": [] if role_group == "family" else [f["message"] for f in state["operational_feed"][:4]],
         }
 
         reply_en = ""
@@ -3930,10 +4246,11 @@ class ValorCareService:
     # -----------------------------------------------------------------------
     # Simulated Multi-Login Profiles, Nurse Shift Check-In & Human-in-the-Loop AI
     # -----------------------------------------------------------------------
-    def switch_profile(self, profile_id: str) -> dict[str, Any]:
+    def switch_profile(self, profile_id: str, persist_global: bool = False) -> dict[str, Any]:
         state = self._load_state()
-        res = switch_active_profile(state, profile_id)
-        self._save_state(state)
+        res = switch_active_profile(state, profile_id, persist_global=persist_global)
+        if persist_global:
+            self._save_state(state)
         return res
 
     def shift_checkin(self, profile_id: str | None = None) -> dict[str, Any]:
@@ -3959,3 +4276,241 @@ class ValorCareService:
         )
         self._save_state(state)
         return res
+
+    # -----------------------------------------------------------------------
+    # Interactive Compliance Attestation (VA Survey Binder 11/11 & P.A. 100-0632)
+    # -----------------------------------------------------------------------
+    def attest_survey_binder_item(
+        self,
+        item_id: str,
+        actor_name: str,
+        note: str = "",
+    ) -> dict[str, Any]:
+        state = self._load_state()
+        resident_seed = self.store.get_resident_seed()
+        valid_ids = {raw["id"]: raw["title"] for raw in resident_seed.get("baseline_survey_evidence", [])}
+        if item_id not in valid_ids:
+            raise KeyError(f"Unknown survey binder item '{item_id}'")
+        now_lbl = datetime.now().strftime("%H:%M CST")
+        comp = state.setdefault("compliance_state", {"binder_attestations": {}, "pa_notice_steps": {}})
+        att_map = comp.setdefault("binder_attestations", {})
+        att_map[item_id] = {
+            "attested_by": actor_name,
+            "attested_at": now_lbl,
+            "note": note.strip() or f"Verified & attested by {actor_name}.",
+        }
+        state["operational_feed"].insert(
+            0,
+            {
+                "id": f"feed-binder-{len(state['operational_feed']) + 1}",
+                "home_tag": "VA SURVEY BINDER • ATTESTED",
+                "tone": "success",
+                "message": f"{actor_name} attested survey binder item: {valid_ids[item_id]} ({now_lbl}).",
+            },
+        )
+        self._save_state(state)
+        return {"ok": True, "item_id": item_id, "attested_by": actor_name, "attested_at": now_lbl}
+
+    def attest_pa_notice_step(
+        self,
+        step: int,
+        actor_name: str,
+        confirmation_ref: str = "",
+    ) -> dict[str, Any]:
+        if step not in (1, 2, 3, 4):
+            raise ValueError("P.A. 100-0632 step must be between 1 and 4.")
+        state = self._load_state()
+        now_lbl = datetime.now().strftime("%H:%M CST")
+        comp = state.setdefault("compliance_state", {"binder_attestations": {}, "pa_notice_steps": {}})
+        step_map = comp.setdefault("pa_notice_steps", {})
+        step_map[str(step)] = {
+            "attested_by": actor_name,
+            "attested_at": now_lbl,
+            "confirmation_ref": confirmation_ref.strip() or f"IDPH-PA100-{step:02d}-{datetime.now().strftime('%H%M')}",
+        }
+        state["operational_feed"].insert(
+            0,
+            {
+                "id": f"feed-pa-{len(state['operational_feed']) + 1}",
+                "home_tag": "MANTENO • P.A. 100-0632",
+                "tone": "success",
+                "message": f"{actor_name} attested P.A. 100-0632 24h Notice Step #{step} at {now_lbl}.",
+            },
+        )
+        self._save_state(state)
+        return {"ok": True, "step": step, "attested_by": actor_name, "attested_at": now_lbl}
+
+    # -----------------------------------------------------------------------
+    # Public Application Tracking ID / Reference Code Lookup (Zero Cross-Applicant PII)
+    # -----------------------------------------------------------------------
+    def lookup_public_application(
+        self,
+        tracking_code: str,
+        last_name: str = "",
+        profile_id: str | None = None,
+        session_id: str | None = None,
+    ) -> dict[str, Any]:
+        code = tracking_code.strip().upper()
+        if not code:
+            raise ValueError("Enter your Application or Packet Tracking ID (e.g., PKT-2027-QCY-001).")
+        lname = last_name.strip().lower()
+        state = self._load_state()
+        apps = state.get("admissions_applications") or []
+        match = next(
+            (
+                a
+                for a in apps
+                if code in (str(a.get("packet_id") or "").upper(), str(a.get("id") or "").upper())
+            ),
+            None,
+        )
+        if not match:
+            raise KeyError("No application matched that Tracking ID. Check your confirmation notice and try again.")
+        if lname and lname not in str(match.get("applicant_name") or "").lower():
+            raise KeyError("Last name did not match the Tracking ID on file.")
+        akey = match["applicant_key"]
+        related = [a for a in apps if a.get("applicant_key") == akey]
+        record_guest_applications(
+            state,
+            [a["id"] for a in related],
+            profile_id=profile_id or "public_guest",
+            session_id=session_id,
+        )
+        self._save_state(state)
+        return {
+            "ok": True,
+            "applicant_key": akey,
+            "matched_count": len(related),
+            "message": f"Found {len(related)} linked Illinois Veterans' Home application(s) for {match['applicant_name']}.",
+        }
+
+    # -----------------------------------------------------------------------
+    # Executive Briefing Export (CSV & Print-Ready HTML/PDF Briefing)
+    # -----------------------------------------------------------------------
+    def build_executive_export(
+        self,
+        fmt: str = "csv",
+        profile_id: str = "exec_prince",
+    ) -> tuple[str, str, str]:
+        """Generate de-identified Executive Briefing CSV or print-ready HTML/PDF document."""
+        full = self.get_full_state(role="DIRECTOR", profile_id=profile_id)
+        homes = full["homes"]
+        sw = full["statewide_summary"]
+        binder = full["survey_binder"]
+        pa = full["infectious_disease_notice"]
+
+        if fmt.strip().lower() == "csv":
+            buf = io.StringIO()
+            writer = csv.writer(buf)
+            writer.writerow(
+                [
+                    "Facility",
+                    "Region",
+                    "Occupied",
+                    "Capacity",
+                    "Open Beds",
+                    "Occupancy %",
+                    "90% Floor Beds",
+                    "Beds Above 90% Floor",
+                    "Per-Diem Status",
+                    "Est Daily VA Per-Diem ($)",
+                    "Staffing %",
+                    "Open Shifts",
+                    "eMAR On-Time %",
+                    "Waitlisted",
+                    "Survey Status",
+                ]
+            )
+            for h in homes:
+                writer.writerow(
+                    [
+                        h["full_name"],
+                        h.get("region", ""),
+                        h["occupied"],
+                        h["capacity"],
+                        h["beds_open"],
+                        h["occupancy_pct"],
+                        h["floor_90_beds"],
+                        h["beds_above_90_floor"],
+                        h["per_diem_status"],
+                        h["est_daily_va_per_diem_usd"],
+                        h["staffing_pct"],
+                        h["open_shifts_count"],
+                        h["emar_pct"],
+                        h["waitlisted_count"],
+                        h["survey_status"],
+                    ]
+                )
+            writer.writerow(
+                [
+                    "Statewide Total (5 Homes)",
+                    "Illinois Statewide",
+                    sw["occupied"],
+                    sw["capacity"],
+                    sw["capacity"] - sw["occupied"],
+                    sw["occupancy_pct"],
+                    sum(h["floor_90_beds"] for h in homes),
+                    sum(h["beds_above_90_floor"] for h in homes),
+                    f"{sw.get('homes_near_90_floor', 0)} WATCH",
+                    sw.get("est_daily_va_per_diem_usd", sw["occupied"] * 141),
+                    sw["staffing_pct"],
+                    sum(h["open_shifts_count"] for h in homes),
+                    sw["emar_pct"],
+                    sum(h["waitlisted_count"] for h in homes),
+                    f"Binder {binder['located_count']}/{binder['total_items']}",
+                ]
+            )
+            return buf.getvalue(), "text/csv; charset=utf-8", "idva_executive_briefing.csv"
+
+        rows_html = "".join(
+            f"<tr><td><strong>{html.escape(h['full_name'])}</strong></td>"
+            f"<td>{h['occupied']} / {h['capacity']} ({h['occupancy_pct']}%)</td>"
+            f"<td>+{h['beds_above_90_floor']} ({html.escape(h['per_diem_status'])})</td>"
+            f"<td>${h['est_daily_va_per_diem_usd']:,}/day</td>"
+            f"<td>{h['staffing_pct']}% ({h['open_shifts_count']} open)</td>"
+            f"<td>{h['emar_pct']}%</td>"
+            f"<td>{h['waitlisted_count']}</td>"
+            f"<td>{html.escape(h['survey_status'])}</td></tr>"
+            for h in homes
+        )
+        doc = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>IDVA Statewide Executive Briefing</title>
+<style>
+body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#0f172a;margin:32px;line-height:1.45;}}
+h1{{color:#002855;margin:0 0 4px;}} .sub{{color:#475569;margin:0 0 20px;font-size:14px;}}
+.kpis{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px;}}
+.kpi{{border:1px solid #cbd5e1;border-radius:8px;padding:12px;background:#f8fafc;}}
+.kpi .lbl{{font-size:11px;text-transform:uppercase;color:#64748b;font-weight:700;}}
+.kpi .val{{font-size:22px;font-weight:700;color:#002855;margin-top:4px;}}
+table{{width:100%;border-collapse:collapse;font-size:13px;margin:12px 0 24px;}}
+th,td{{border:1px solid #cbd5e1;padding:8px 10px;text-align:left;}} th{{background:#002855;color:#fff;}}
+.charts{{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;}}
+.chart-box{{border:1px solid #cbd5e1;border-radius:8px;padding:10px;}} .chart-box svg{{width:100%;height:auto;}}
+@media print{{.no-print{{display:none;}}}}
+</style></head><body>
+<div style="display:flex;justify-content:space-between;align-items:center;">
+  <div><h1>Illinois Department of Veterans' Affairs — Statewide Executive Briefing</h1>
+  <p class="sub">All 5 Illinois Veterans' Homes • De-Identified Operational, Fiscal &amp; Compliance Summary • {html.escape(full['shift_info']['clock_display'])}</p></div>
+  <button class="no-print" onclick="window.print()" style="background:#002855;color:#fff;border:none;padding:10px 16px;border-radius:6px;cursor:pointer;font-weight:600;">Print / Save as PDF</button>
+</div>
+<div class="kpis">
+  <div class="kpi"><div class="lbl">Statewide Occupancy</div><div class="val">{sw['occupied']} / {sw['capacity']} ({sw['occupancy_pct']}%)</div></div>
+  <div class="kpi"><div class="lbl">Est. Daily VA Per-Diem</div><div class="val">${sw['est_daily_va_per_diem_usd']:,} / day</div></div>
+  <div class="kpi"><div class="lbl">Staffing &amp; eMAR</div><div class="val">{sw['staffing_pct']}% / {sw['emar_pct']}%</div></div>
+  <div class="kpi"><div class="lbl">Fall Rate &amp; Satisfaction</div><div class="val">{sw['fall_rate_per_1k']}/1k • {html.escape(sw['family_satisfaction'])}</div></div>
+</div>
+<h2>5-Home Comparison &amp; 90% Federal Per-Diem Floor</h2>
+<table><thead><tr><th>Facility</th><th>Occupancy</th><th>90% Floor Cushion</th><th>Est. Per-Diem</th><th>Staffing</th><th>eMAR</th><th>Waitlist</th><th>Survey Status</th></tr></thead>
+<tbody>{rows_html}</tbody></table>
+<div class="charts">
+  <div class="chart-box">{full['charts']['occupancy_svg']}</div>
+  <div class="chart-box">{full['charts']['staffing_svg']}</div>
+</div>
+<h2>Compliance Summary</h2>
+<ul>
+  <li><strong>VA Survey Readiness Binder:</strong> {binder['located_count']} / {binder['total_items']} items located &amp; attested.</li>
+  <li><strong>Illinois P.A. 100-0632 24-Hour Infectious Disease Notice (Manteno):</strong> {pa.get('completed_count', 0)} / {pa.get('total_count', 4)} statutory steps attested ({html.escape(pa.get('sla_remaining_label', ''))}).</li>
+  <li><strong>38 CFR § 51.41 Family Billing Safeguard:</strong> {html.escape(full['benefit_alert'].get('billing_status', ''))}.</li>
+</ul>
+</body></html>"""
+        return doc, "text/html; charset=utf-8", "idva_executive_briefing.html"
