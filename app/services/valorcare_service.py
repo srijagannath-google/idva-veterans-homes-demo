@@ -163,7 +163,14 @@ def _get_vertex_tts_client() -> Any:
         if not project_id:
             raise RuntimeError("No GCP project configured for neural voice synthesis.")
         location = os.environ.get("GCP_REGION", "us-central1").strip() or "us-central1"
-        _VERTEX_TTS_CLIENT = genai.Client(vertexai=True, project=project_id, location=location)
+        from google.genai import types
+
+        _VERTEX_TTS_CLIENT = genai.Client(
+            vertexai=True,
+            project=project_id,
+            location=location,
+            http_options=types.HttpOptions(timeout=12000),
+        )
         return _VERTEX_TTS_CLIENT
 
 
@@ -188,7 +195,14 @@ def _get_vertex_stt_client() -> Any:
                 project_id = ""
         if not project_id:
             raise RuntimeError("No GCP project configured for audio transcription.")
-        _VERTEX_STT_CLIENT = genai.Client(vertexai=True, project=project_id, location="global")
+        from google.genai import types
+
+        _VERTEX_STT_CLIENT = genai.Client(
+            vertexai=True,
+            project=project_id,
+            location="global",
+            http_options=types.HttpOptions(timeout=12000),
+        )
         return _VERTEX_STT_CLIENT
 
 
@@ -258,7 +272,7 @@ def _synthesize_vertex_neural_wav(clean_text: str, lang_code: str) -> bytes:
     )
 
     resp = client.models.generate_content(
-        model="gemini-2.5-pro-preview-tts",
+        model="gemini-2.5-flash-preview-tts",
         contents=style_prefix + clean_text,
         config=types.GenerateContentConfig(
             response_modalities=["AUDIO"],
@@ -345,6 +359,7 @@ def prewarm_voice_greetings() -> None:
     def _run() -> None:
         opening_lines = [
             ("Hi there! Welcome to Illinois Veterans' Homes. Who are we applying for today?", "en"),
+            ("Hello! I'm your ValorCare Assistant. Ask me about any resident, medication, waitlist, or shift schedule.", "en"),
             ("Hola, bienvenido a los Hogares de Veteranos de Illinois. ¿Para quién estamos aplicando hoy?", "es"),
         ]
         for line, lang in opening_lines:
@@ -3499,24 +3514,18 @@ class ValorCareService:
                 re.search(rf"\b{kw}\b", q_lower)
                 for kw in ("hello", "hi", "hey", "help", "good morning", "good afternoon", "good evening", "hola")
             ) and len(q_lower.split()) <= 6:
-                badges = self._compute_badges(state)
                 if persona == "family":
                     reply_en = (
                         f"Hello! I'm your ValorCare Family Assistant for {home['full_name']}. "
-                        "You can ask me about today's care updates, visiting hours (08:00–20:00 daily), "
-                        "waitlist status, or VA benefits in English, Spanish, Polish, or Tagalog."
+                        "Ask me about care updates, visiting hours, waitlists, or VA benefits."
                     )
                 elif persona == "veteran":
                     reply_en = (
-                        "Hello! I'm here to help. You can ask me about today's physical therapy times, "
-                        "meal schedule, activities, or who your nurse is on duty today."
+                        "Hello! I'm here to help. Ask me about today's therapy times, meals, or activities."
                     )
                 else:
                     reply_en = (
-                        f"Hello! I'm your ValorCare Assistant for {home['full_name']}. "
-                        f"Right now there are {badges['unread_sbar_count']} SBARs awaiting review, "
-                        f"{badges['meds_due_count']} medications due, and {badges['open_shifts_count']} open shifts statewide. "
-                        "Ask me about any resident's vitals, medication hold parameters, admissions waitlists, or shift coverage."
+                        "Hello! I'm your ValorCare Assistant. Ask me about any resident, medication, waitlist, or shift schedule."
                     )
             elif "metoprolol" in q_lower or "hold" in q_lower:
                 reply_en = (

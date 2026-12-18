@@ -281,11 +281,18 @@
     });
   }
 
-  async function speakUtteranceAsync(text, langCode) {
+  async function speakUtteranceAsync(text, langCode, opts) {
     if (!state.intakeVoiceAudioEnabled || !text) return;
+    if (opts && opts.requireDrawerOpen) {
+      const dr = document.getElementById("valorcare-chat-drawer");
+      if (!dr || dr.hidden) return;
+    }
     stopSpeaking();
     const controller = new AbortController();
     activeSpeechAbort = controller;
+    const fetchTimeout = setTimeout(function () {
+      try { controller.abort(); } catch (_err) { /* ignore */ }
+    }, 11000);
     try {
       const res = await fetch("/api/valorcare/voice/tts", {
         method: "POST",
@@ -293,13 +300,22 @@
         body: JSON.stringify({ text: text, language: langCode || "en" }),
         signal: controller.signal,
       });
+      clearTimeout(fetchTimeout);
       if (controller.signal.aborted) return;
+      if (opts && opts.requireDrawerOpen) {
+        const dr2 = document.getElementById("valorcare-chat-drawer");
+        if (!dr2 || dr2.hidden) return;
+      }
       if (!res.ok) {
         await playBrowserSpeechBackup(text, langCode);
         return;
       }
       const wavBlob = await res.blob();
       if (controller.signal.aborted) return;
+      if (opts && opts.requireDrawerOpen) {
+        const dr3 = document.getElementById("valorcare-chat-drawer");
+        if (!dr3 || dr3.hidden) return;
+      }
       const blobUrl = URL.createObjectURL(wavBlob);
       activeAudioBlobUrl = blobUrl;
 
@@ -335,18 +351,20 @@
         }
       });
     } catch (_err) {
+      clearTimeout(fetchTimeout);
       if (!controller.signal.aborted) {
         await playBrowserSpeechBackup(text, langCode);
       }
     } finally {
+      clearTimeout(fetchTimeout);
       if (activeSpeechAbort === controller) activeSpeechAbort = null;
     }
   }
 
-  function speakUtterance(text, langCode) {
+  function speakUtterance(text, langCode, opts) {
     if (!text) return;
     unlockVoicePlayback();
-    speakUtteranceAsync(text, langCode);
+    speakUtteranceAsync(text, langCode, opts);
   }
 
   function cleanupMediaRecorder() {
@@ -491,7 +509,7 @@
       activeMicStopFn = stopAndTranscribe;
 
       // Auto-stop after silence once voice energy has been heard
-      const autoSilenceMs = (opts && opts.autoStopSilenceMs) || 1800;
+      const autoSilenceMs = (opts && opts.autoStopSilenceMs) || 1100;
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) {
@@ -524,7 +542,7 @@
         // Fallback to manual stop or maxTimer
       }
 
-      maxTimer = setTimeout(stopAndTranscribe, 12000);
+      maxTimer = setTimeout(stopAndTranscribe, 6500);
       recorder.start(250);
     }).catch(function () {
       showToast("Microphone permission unavailable — allow mic access in your browser address bar.");
@@ -5773,7 +5791,12 @@
     trEl.textContent = tr[lang] || "";
   }
 
+  let drawerSending = false;
+
   async function sendDrawerChat(opts) {
+    const drawer = document.getElementById("valorcare-chat-drawer");
+    if (drawer && drawer.hidden) return;
+    if (drawerSending) return;
     const inp = document.getElementById("vc-input");
     const personaSel = document.getElementById("vc-persona");
     const langSel = document.getElementById("vc-lang");
@@ -5788,37 +5811,44 @@
       (state.vcHasAttachment ? "Review attached clinical document" : "");
     if (!question || question === "Transcribing voice…") return;
 
+    drawerSending = true;
     const lang = langSel ? langSel.value : "en";
-    const resp = await apiPost("/api/valorcare/assistant/chat", {
-      question: question,
-      persona: personaSel ? personaSel.value : "staff",
-      language: lang,
-      active_home_id: state.activeHomeId,
-      has_attachment: state.vcHasAttachment,
-    });
+    if (replyEl) replyEl.textContent = 'Heard "' + question + '" — answering…';
+    try {
+      const resp = await apiPost("/api/valorcare/assistant/chat", {
+        question: question,
+        persona: personaSel ? personaSel.value : "staff",
+        language: lang,
+        active_home_id: state.activeHomeId,
+        has_attachment: state.vcHasAttachment,
+      });
 
-    if (resp.ok) {
-      if (replyEl) replyEl.textContent = resp.data.reply_en;
-      if (trEl) {
-        if (resp.data.translated_reply) {
-          trEl.hidden = false;
-          trEl.textContent = resp.data.translated_reply;
-        } else {
-          trEl.hidden = true;
-          trEl.textContent = "";
+      if (drawer && drawer.hidden) return;
+      if (resp.ok) {
+        if (replyEl) replyEl.textContent = resp.data.reply_en;
+        if (trEl) {
+          if (resp.data.translated_reply) {
+            trEl.hidden = false;
+            trEl.textContent = resp.data.translated_reply;
+          } else {
+            trEl.hidden = true;
+            trEl.textContent = "";
+          }
+        }
+        if (inp) {
+          inp.value = "";
+          inp.placeholder = "Ask a question...";
+        }
+        state.vcHasAttachment = false;
+        if (attachTag) attachTag.hidden = true;
+        if (opts && opts.speakReply) {
+          const spokenOut =
+            lang !== "en" && resp.data.translated_reply ? resp.data.translated_reply : resp.data.reply_en;
+          speakUtterance(spokenOut, lang, { requireDrawerOpen: true });
         }
       }
-      if (inp) {
-        inp.value = "";
-        inp.placeholder = "Ask a question...";
-      }
-      state.vcHasAttachment = false;
-      if (attachTag) attachTag.hidden = true;
-      if (opts && opts.speakReply) {
-        const spokenOut =
-          lang !== "en" && resp.data.translated_reply ? resp.data.translated_reply : resp.data.reply_en;
-        speakUtterance(spokenOut, lang);
-      }
+    } finally {
+      drawerSending = false;
     }
   }
 
@@ -5865,8 +5895,34 @@
     const fab = document.getElementById("valorcare-fab");
     const drawer = document.getElementById("valorcare-chat-drawer");
     const closeBtn = document.getElementById("vc-drawer-close");
-    if (fab && drawer) fab.addEventListener("click", function () { drawer.hidden = !drawer.hidden; });
-    if (closeBtn && drawer) closeBtn.addEventListener("click", function () { drawer.hidden = true; });
+    const micBtn = document.getElementById("vc-mic-btn");
+    const micLbl = document.getElementById("vc-mic-label");
+    const inp = document.getElementById("vc-input");
+
+    const resetDrawerMicUi = function () {
+      state.vcMicActive = false;
+      if (micLbl) micLbl.textContent = "Voice";
+      if (micBtn) {
+        micBtn.classList.remove("vc-btn-error");
+        micBtn.classList.add("vc-btn-primary");
+      }
+      if (inp) inp.placeholder = "Ask a question...";
+    };
+
+    const closeDrawerCleanly = function () {
+      if (drawer) drawer.hidden = true;
+      stopLiveMic();
+      stopSpeaking();
+      resetDrawerMicUi();
+    };
+
+    if (fab && drawer) {
+      fab.addEventListener("click", function () {
+        if (drawer.hidden) drawer.hidden = false;
+        else closeDrawerCleanly();
+      });
+    }
+    if (closeBtn && drawer) closeBtn.addEventListener("click", closeDrawerCleanly);
 
     const personaSel = document.getElementById("vc-persona");
     if (personaSel) personaSel.addEventListener("change", function (e) { updateDrawerPersona(e.target.value); });
@@ -5880,26 +5936,16 @@
         const trEl = document.getElementById("vc-translated");
         const replyEl = document.getElementById("vc-reply");
         const spoken = lang !== "en" && trEl && trEl.textContent ? trEl.textContent : (replyEl ? replyEl.textContent : "");
-        speakUtterance(spoken, lang);
+        speakUtterance(spoken, lang, { requireDrawerOpen: true });
         listenBtn.textContent = "Playing...";
         setTimeout(function () { listenBtn.textContent = "Listen"; }, 3000);
       });
     }
 
-    const micBtn = document.getElementById("vc-mic-btn");
-    const micLbl = document.getElementById("vc-mic-label");
-    const inp = document.getElementById("vc-input");
     if (micBtn && micLbl && inp) {
-      const resetDrawerMicUi = function () {
-        state.vcMicActive = false;
-        micLbl.textContent = "Voice";
-        micBtn.classList.remove("vc-btn-error");
-        micBtn.classList.add("vc-btn-primary");
-        inp.placeholder = "Ask a question...";
-      };
-
       micBtn.addEventListener("click", function () {
         unlockVoicePlayback();
+        stopSpeaking();
         if (state.vcMicActive) {
           const alreadyTyped = inp.value.trim();
           if (alreadyTyped && alreadyTyped !== "Transcribing voice…") {
@@ -5918,7 +5964,7 @@
         micBtn.classList.remove("vc-btn-primary");
         micBtn.classList.add("vc-btn-error");
         inp.value = "";
-        inp.placeholder = "Listening… speak now (auto-sends on pause)";
+        inp.placeholder = "Listening… speak now";
         const sampleQ =
           state.screen === "executive"
             ? "Which Illinois Veterans Home needs float staffing today?"
@@ -5928,6 +5974,7 @@
           function (liveText) { inp.value = liveText; },
           function (finalText, errCode) {
             resetDrawerMicUi();
+            if (drawer && drawer.hidden) return;
             const best = (finalText || inp.value || "").trim();
             if (best && best !== "Transcribing voice…") {
               sendDrawerChat({ questionOverride: best, speakReply: true });
@@ -5936,7 +5983,7 @@
             }
           },
           sampleQ,
-          { continuous: true, autoStopSilenceMs: 1600, enableAudioBackup: true }
+          { continuous: false, autoStopSilenceMs: 900, enableAudioBackup: true }
         );
         if (!started) {
           resetDrawerMicUi();
