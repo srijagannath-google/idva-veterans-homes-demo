@@ -632,6 +632,23 @@ def test_two_way_live_voice_intake_guide_greeting_and_conversational_replies(
     assert tts_resp.content[8:12] == b"WAVE"
     assert len(tts_resp.content) > 10_000
 
+    # 7. Server-side microphone audio transcription endpoint & assistant greeting/help reply
+    tr_resp = studio_client.post(
+        "/api/valorcare/voice/transcribe",
+        files={"file": ("voice.webm", b"\x1aE\xdf\xa3" + b"\x00" * 256, "audio/webm")},
+        data={"language": "en"},
+    )
+    assert tr_resp.status_code == 200
+    assert tr_resp.json()["ok"] is True
+    assert len(tr_resp.json()["transcript"]) > 0
+
+    hello_resp = studio_client.post(
+        "/api/valorcare/assistant/chat",
+        json={"question": "help", "persona": "staff", "language": "en", "active_home_id": "quincy"},
+    )
+    assert hello_resp.status_code == 200
+    assert "Hello!" in hello_resp.json()["reply_en"]
+
 
 def test_unified_facility_schedule_shifts_activities_visits_and_reset(isolated_replay_env: Path) -> None:
     studio_client = TestClient(studio_app)

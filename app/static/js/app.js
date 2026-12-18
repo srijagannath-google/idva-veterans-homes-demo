@@ -66,6 +66,11 @@
 
   let toastTimer = null;
   let activeRecognition = null;
+  let activeMicStopFn = null;
+  let activeMicSilenceTimer = null;
+  let activeMediaRecorder = null;
+  let activeMediaStream = null;
+  let activeAudioCtx = null;
 
   // -------------------------------------------------------------------------
   // Pure DOM Builders
@@ -344,8 +349,38 @@
     speakUtteranceAsync(text, langCode);
   }
 
+  function cleanupMediaRecorder() {
+    if (activeMediaRecorder) {
+      try {
+        activeMediaRecorder.ondataavailable = null;
+        activeMediaRecorder.onstop = null;
+        if (activeMediaRecorder.state !== "inactive") activeMediaRecorder.stop();
+      } catch (_err) {
+        // Ignore recorder stop errors
+      }
+      activeMediaRecorder = null;
+    }
+    if (activeMediaStream) {
+      try {
+        activeMediaStream.getTracks().forEach(function (t) { t.stop(); });
+      } catch (_err) {
+        // Ignore track stop errors
+      }
+      activeMediaStream = null;
+    }
+    if (activeAudioCtx) {
+      try { activeAudioCtx.close(); } catch (_err) { /* ignore */ }
+      activeAudioCtx = null;
+    }
+  }
+
   function stopLiveMic() {
     clearHandsFreeTimers();
+    if (activeMicSilenceTimer) {
+      clearTimeout(activeMicSilenceTimer);
+      activeMicSilenceTimer = null;
+    }
+    activeMicStopFn = null;
     if (activeRecognition) {
       try {
         activeRecognition.onresult = null;
@@ -357,13 +392,156 @@
       }
       activeRecognition = null;
     }
+    cleanupMediaRecorder();
+  }
+
+  function finishLiveMic() {
+    if (activeMicStopFn) {
+      const fn = activeMicStopFn;
+      activeMicStopFn = null;
+      fn();
+      return true;
+    }
+    stopLiveMic();
+    return false;
+  }
+
+  function startAudioRecorderMic(langCode, onUpdate, onFinish, opts) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      showToast("Microphone recording is unavailable in this browser — type your message instead.");
+      if (onFinish) onFinish("", "unsupported");
+      return false;
+    }
+
+    let finished = false;
+    const chunks = [];
+    let silenceWatcher = null;
+    let maxTimer = null;
+
+    function complete(text, err) {
+      if (finished) return;
+      finished = true;
+      if (silenceWatcher) clearInterval(silenceWatcher);
+      if (maxTimer) clearTimeout(maxTimer);
+      activeMicStopFn = null;
+      cleanupMediaRecorder();
+      if (onFinish) onFinish((text || "").trim(), err || null);
+    }
+
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      if (finished) {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        return;
+      }
+      activeMediaStream = stream;
+      const preferredMime =
+        typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : (typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported("audio/webm")
+              ? "audio/webm"
+              : "");
+      const recorder = preferredMime ? new MediaRecorder(stream, { mimeType: preferredMime }) : new MediaRecorder(stream);
+      activeMediaRecorder = recorder;
+
+      recorder.ondataavailable = function (ev) {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      recorder.onstop = async function () {
+        const recordedMime = recorder.mimeType || preferredMime || "audio/webm";
+        const blob = new Blob(chunks, { type: recordedMime });
+        cleanupMediaRecorder();
+        if (blob.size < 128) {
+          complete("", "no-speech");
+          return;
+        }
+        try {
+          if (onUpdate) onUpdate("Transcribing voice…");
+          const fd = new FormData();
+          fd.append("file", blob, "voice.webm");
+          fd.append("language", langCode || "en");
+          const res = await fetch("/api/valorcare/voice/transcribe", { method: "POST", body: fd });
+          const data = await res.json();
+          if (res.ok && data && typeof data.transcript === "string" && data.transcript.trim()) {
+            const tx = data.transcript.trim();
+            if (onUpdate) onUpdate(tx);
+            complete(tx, null);
+          } else {
+            if (onUpdate) onUpdate("");
+            complete("", "no-speech");
+          }
+        } catch (_err) {
+          if (onUpdate) onUpdate("");
+          complete("", "transcribe-error");
+        }
+      };
+
+      const stopAndTranscribe = function () {
+        if (finished) return;
+        if (silenceWatcher) clearInterval(silenceWatcher);
+        if (maxTimer) clearTimeout(maxTimer);
+        activeMicStopFn = null;
+        try {
+          if (recorder.state !== "inactive") recorder.stop();
+          else complete("", "no-speech");
+        } catch (_err) {
+          complete("", "recorder-error");
+        }
+      };
+      activeMicStopFn = stopAndTranscribe;
+
+      // Auto-stop after silence once voice energy has been heard
+      const autoSilenceMs = (opts && opts.autoStopSilenceMs) || 1800;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          activeAudioCtx = ctx;
+          const src = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 1024;
+          src.connect(analyser);
+          const dataArr = new Uint8Array(analyser.fftSize);
+          let heardSpeech = false;
+          let lastSpeechAt = Date.now();
+          silenceWatcher = setInterval(function () {
+            if (finished || recorder.state === "inactive") return;
+            analyser.getByteTimeDomainData(dataArr);
+            let peak = 0;
+            for (let i = 0; i < dataArr.length; i += 1) {
+              const v = Math.abs(dataArr[i] - 128);
+              if (v > peak) peak = v;
+            }
+            if (peak > 10) {
+              heardSpeech = true;
+              lastSpeechAt = Date.now();
+            } else if (heardSpeech && Date.now() - lastSpeechAt >= autoSilenceMs) {
+              stopAndTranscribe();
+            }
+          }, 150);
+        }
+      } catch (_err) {
+        // Fallback to manual stop or maxTimer
+      }
+
+      maxTimer = setTimeout(stopAndTranscribe, 12000);
+      recorder.start(250);
+    }).catch(function () {
+      showToast("Microphone permission unavailable — allow mic access in your browser address bar.");
+      complete("", "not-allowed");
+    });
+    return true;
   }
 
   function startLiveMic(langCode, onUpdate, onFinish, fallbackText, opts) {
     stopLiveMic();
+    const enableBackup = !(opts && opts.enableAudioBackup === false);
     const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Rec) {
-      showToast("Browser microphone not detected — type your answer or use Sample Interview.");
+      if (enableBackup) {
+        return startAudioRecorderMic(langCode, onUpdate, onFinish, opts);
+      }
+      showToast("Browser microphone not detected — type your answer or use Sample Voice.");
       if (fallbackText) {
         onUpdate(fallbackText);
         if (onFinish) onFinish(fallbackText, null);
@@ -372,13 +550,57 @@
     }
 
     const continuousMode = opts && opts.continuous === false ? false : true;
+    const autoStopSilenceMs = opts && opts.autoStopSilenceMs ? Number(opts.autoStopSilenceMs) : 0;
     let finalTranscript = "";
     let lastInterim = "";
+    let settled = false;
+
+    function getCurrentText() {
+      return (finalTranscript + " " + lastInterim).replace(/\s+/g, " ").trim();
+    }
+
+    function settle(text, errType) {
+      if (settled) return;
+      settled = true;
+      if (activeMicSilenceTimer) {
+        clearTimeout(activeMicSilenceTimer);
+        activeMicSilenceTimer = null;
+      }
+      activeMicStopFn = null;
+      if (activeRecognition) {
+        try {
+          activeRecognition.onresult = null;
+          activeRecognition.onend = null;
+          activeRecognition.onerror = null;
+          activeRecognition.stop();
+        } catch (_err) {
+          // Ignore stop errors
+        }
+        activeRecognition = null;
+      }
+      if (onFinish) onFinish((text || "").trim(), errType || null);
+    }
+
     try {
       const rec = new Rec();
       rec.lang = speechLangFor(langCode);
       rec.continuous = continuousMode;
       rec.interimResults = true;
+
+      const gracefulStop = function () {
+        if (settled) return;
+        const alreadyHeard = getCurrentText();
+        if (alreadyHeard) {
+          settle(alreadyHeard, null);
+          return;
+        }
+        // Let Chrome flush any pending recognition chunk for up to 450ms
+        try { rec.stop(); } catch (_err) { /* ignore */ }
+        setTimeout(function () {
+          settle(getCurrentText(), null);
+        }, 450);
+      };
+      activeMicStopFn = gracefulStop;
 
       rec.onresult = function (event) {
         let interim = "";
@@ -388,28 +610,52 @@
           else interim += chunk;
         }
         lastInterim = interim;
-        onUpdate((finalTranscript + interim).trim());
+        const liveCombined = getCurrentText();
+        if (onUpdate) onUpdate(liveCombined);
+        if (autoStopSilenceMs > 0 && liveCombined) {
+          if (activeMicSilenceTimer) clearTimeout(activeMicSilenceTimer);
+          activeMicSilenceTimer = setTimeout(function () {
+            gracefulStop();
+          }, autoStopSilenceMs);
+        }
       };
 
       rec.onerror = function (event) {
         const errType = event ? event.error : "error";
-        if (errType === "not-allowed" || errType === "service-not-allowed" || errType === "audio-capture") {
-          activeRecognition = null;
+        if (errType === "not-allowed" || errType === "audio-capture") {
           showToast("Microphone permission unavailable — allow mic access in your browser address bar.");
-          if (onFinish) onFinish((finalTranscript || lastInterim).trim(), errType);
+          settle(getCurrentText(), errType);
           return;
         }
         if (errType === "no-speech" && opts && opts.keepOpen) {
           // Expected silence timeout in always-open mode; handled smoothly on onend
           return;
         }
-        activeRecognition = null;
-        if (onFinish) onFinish((finalTranscript || lastInterim).trim(), errType);
+        // If browser Web Speech service fails (e.g., network/proxy block), switch seamlessly to real audio recorder!
+        if (
+          enableBackup &&
+          !getCurrentText() &&
+          (errType === "network" || errType === "service-not-allowed" || errType === "language-not-supported")
+        ) {
+          settled = true;
+          activeMicStopFn = null;
+          activeRecognition = null;
+          try {
+            rec.onresult = null;
+            rec.onend = null;
+            rec.onerror = null;
+            rec.stop();
+          } catch (_err) { /* ignore */ }
+          showToast("Switching to direct microphone recording — speak now and pause when done.");
+          startAudioRecorderMic(langCode, onUpdate, onFinish, opts);
+          return;
+        }
+        settle(getCurrentText(), errType);
       };
 
       rec.onend = function () {
-        activeRecognition = null;
-        if (onFinish) onFinish((finalTranscript || lastInterim).trim(), null);
+        if (settled) return;
+        settle(getCurrentText(), null);
       };
 
       activeRecognition = rec;
@@ -417,7 +663,11 @@
       return true;
     } catch (_err) {
       activeRecognition = null;
-      showToast("Microphone unavailable — type your answer below or run the sample interview.");
+      activeMicStopFn = null;
+      if (enableBackup) {
+        return startAudioRecorderMic(langCode, onUpdate, onFinish, opts);
+      }
+      showToast("Microphone unavailable — type your answer below or run Sample Voice.");
       return false;
     }
   }
@@ -3371,7 +3621,18 @@
     const isConflictResident = selected && sbar && sbar.has_emar_conflict && !sbar.reviewed;
 
     async function applyHandoffDictation(textOverride) {
-      const txt = (textOverride !== undefined ? textOverride : state.handoffTranscript).trim() || sbar.dictation_sample;
+      const liveArea = document.getElementById("handoff-live-transcript");
+      const rawCandidate =
+        textOverride !== undefined
+          ? textOverride
+          : ((liveArea && liveArea.value) || state.handoffTranscript || "");
+      const txt = String(rawCandidate || "").trim();
+      if (!txt || txt === "Transcribing voice…") {
+        showToast("No speech captured yet — speak into your mic, type a note, or tap Sample Voice.");
+        state.handoffMicActive = false;
+        renderScreen();
+        return;
+      }
       const resp = await apiPost("/api/valorcare/handoff/dictate", {
         resident_id: selected.id,
         transcript_text: txt,
@@ -3380,18 +3641,27 @@
         state.data = resp.data.state;
         state.handoffTranscript = txt;
         state.handoffMicActive = false;
-        showToast("Voice dictation structured into SBAR.");
+        showToast("Voice dictation applied to SBAR.");
         renderScreen();
+      } else {
+        showToast("Unable to apply dictation — please try again.");
       }
     }
 
     function toggleHandoffMic() {
+      unlockVoicePlayback();
       if (state.handoffMicActive) {
-        stopLiveMic();
-        state.handoffMicActive = false;
-        if (state.handoffTranscript.trim()) {
-          applyHandoffDictation(state.handoffTranscript);
-        } else {
+        const liveArea = document.getElementById("handoff-live-transcript");
+        const typedNow = ((liveArea && liveArea.value) || state.handoffTranscript || "").trim();
+        if (typedNow && typedNow !== "Transcribing voice…") {
+          stopLiveMic();
+          state.handoffMicActive = false;
+          applyHandoffDictation(typedNow);
+          return;
+        }
+        // Gracefully stop & flush either Web Speech or MediaRecorder backup
+        if (!finishLiveMic()) {
+          state.handoffMicActive = false;
           renderScreen();
         }
         return;
@@ -3399,29 +3669,44 @@
       state.handoffMicActive = true;
       state.handoffTranscript = "";
       renderScreen();
-      startLiveMic(
+      const started = startLiveMic(
         "en",
         function (liveText) {
           state.handoffTranscript = liveText;
           const area = document.getElementById("handoff-live-transcript");
           if (area) area.value = liveText;
         },
-        function (finalText) {
-          if (state.handoffMicActive) {
-            state.handoffMicActive = false;
-            if (finalText) applyHandoffDictation(finalText);
-            else renderScreen();
+        function (finalText, errCode) {
+          if (!state.handoffMicActive) return;
+          state.handoffMicActive = false;
+          const liveArea = document.getElementById("handoff-live-transcript");
+          const best = (finalText || (liveArea && liveArea.value) || state.handoffTranscript || "").trim();
+          if (best && best !== "Transcribing voice…") {
+            applyHandoffDictation(best);
+          } else {
+            if (errCode !== "not-allowed" && errCode !== "audio-capture") {
+              showToast("Didn't hear any speech — check your mic or type a note and tap Apply Dictation.");
+            }
+            renderScreen();
           }
         },
-        sbar.dictation_sample
+        sbar.dictation_sample,
+        { continuous: true, autoStopSilenceMs: 1800, enableAudioBackup: true }
       );
+      if (!started) {
+        state.handoffMicActive = false;
+        renderScreen();
+      }
     }
 
     const transcriptArea = el("textarea", {
       id: "handoff-live-transcript",
+      name: "handoff_live_transcript",
       class: "vc-textarea",
       rows: "2",
-      placeholder: "Your spoken bedside report appears here in real time...",
+      placeholder: state.handoffMicActive
+        ? "Listening… speak naturally (auto-applies when you pause, or click Stop & Apply Dictation)..."
+        : "Your spoken or typed bedside report appears here...",
       onInput: function (e) { state.handoffTranscript = e.target.value; },
     });
     transcriptArea.value = state.handoffTranscript;
@@ -3470,7 +3755,24 @@
             [icon("volume_up", "text-primary"), el("span", { text: "Sample Voice" })]
           ),
         ]),
-        state.handoffMicActive || state.handoffTranscript ? transcriptArea : null,
+        state.handoffMicActive || state.handoffTranscript
+          ? el("div", { class: "vc-stack-xs" }, [
+              transcriptArea,
+              !state.handoffMicActive && state.handoffTranscript.trim()
+                ? el("div", { class: "vc-row", style: "justify-content:flex-end;" }, [
+                    el(
+                      "button",
+                      {
+                        type: "button",
+                        class: "vc-btn vc-btn-primary vc-btn-sm",
+                        onClick: function () { applyHandoffDictation(); },
+                      },
+                      [icon("check"), el("span", { text: "Apply Dictation to SBAR" })]
+                    ),
+                  ])
+                : null,
+            ])
+          : null,
       ]),
 
       isConflictResident
@@ -3875,12 +4177,18 @@
     }
 
     function toggleBedsideMic() {
+      unlockVoicePlayback();
       if (state.roundingMicActive) {
-        stopLiveMic();
-        state.roundingMicActive = false;
-        if (state.roundingTranscript.trim()) {
-          extractAndApplyRounding(state.roundingTranscript);
-        } else {
+        const liveArea = document.getElementById("bedside-live-transcript");
+        const typedNow = ((liveArea && liveArea.value) || state.roundingTranscript || "").trim();
+        if (typedNow && typedNow !== "Transcribing voice…") {
+          stopLiveMic();
+          state.roundingMicActive = false;
+          extractAndApplyRounding(typedNow);
+          return;
+        }
+        if (!finishLiveMic()) {
+          state.roundingMicActive = false;
           renderScreen();
         }
         return;
@@ -3888,22 +4196,34 @@
       state.roundingMicActive = true;
       state.roundingTranscript = "";
       renderScreen();
-      startLiveMic(
+      const started = startLiveMic(
         "en",
         function (liveText) {
           state.roundingTranscript = liveText;
           const area = document.getElementById("bedside-live-transcript");
           if (area) area.value = liveText;
         },
-        function (finalText) {
-          if (state.roundingMicActive) {
-            state.roundingMicActive = false;
-            if (finalText) extractAndApplyRounding(finalText);
-            else renderScreen();
+        function (finalText, errCode) {
+          if (!state.roundingMicActive) return;
+          state.roundingMicActive = false;
+          const liveArea = document.getElementById("bedside-live-transcript");
+          const best = (finalText || (liveArea && liveArea.value) || state.roundingTranscript || "").trim();
+          if (best && best !== "Transcribing voice…") {
+            extractAndApplyRounding(best);
+          } else {
+            if (errCode !== "not-allowed" && errCode !== "audio-capture") {
+              showToast("Didn't hear any speech — check your mic or type bedside notes and apply.");
+            }
+            renderScreen();
           }
         },
-        activeRes.rounding.dictation_sample
+        activeRes.rounding.dictation_sample,
+        { continuous: true, autoStopSilenceMs: 1800, enableAudioBackup: true }
       );
+      if (!started) {
+        state.roundingMicActive = false;
+        renderScreen();
+      }
     }
 
     const headerSubTabs =
@@ -4004,9 +4324,12 @@
 
       const bedsideArea = el("textarea", {
         id: "bedside-live-transcript",
+        name: "bedside_live_transcript",
         class: "vc-textarea",
         rows: "2",
-        placeholder: "Spoken bedside vitals & observations appear here...",
+        placeholder: state.roundingMicActive
+          ? "Listening… speak vitals & care actions (auto-fills when you pause)..."
+          : "Spoken bedside vitals & observations appear here...",
         onInput: function (e) { state.roundingTranscript = e.target.value; },
       });
       bedsideArea.value = state.roundingTranscript;
@@ -4046,7 +4369,24 @@
               [icon("volume_up", "text-primary"), el("span", { text: "Sample Bedside Voice" })]
             ),
           ]),
-          state.roundingMicActive || state.roundingTranscript ? bedsideArea : null,
+          state.roundingMicActive || state.roundingTranscript
+            ? el("div", { class: "vc-stack-xs" }, [
+                bedsideArea,
+                !state.roundingMicActive && state.roundingTranscript.trim()
+                  ? el("div", { class: "vc-row", style: "justify-content:flex-end;" }, [
+                      el(
+                        "button",
+                        {
+                          type: "button",
+                          class: "vc-btn vc-btn-primary vc-btn-sm",
+                          onClick: function () { extractAndApplyRounding(bedsideArea.value || state.roundingTranscript); },
+                        },
+                        [icon("check"), el("span", { text: "Auto-Fill Vitals from Note" })]
+                      ),
+                    ])
+                  : null,
+              ])
+            : null,
         ]),
 
         el("div", { class: "vc-grid-4", style: "gap:12px;" }, [
@@ -5433,7 +5773,7 @@
     trEl.textContent = tr[lang] || "";
   }
 
-  async function sendDrawerChat() {
+  async function sendDrawerChat(opts) {
     const inp = document.getElementById("vc-input");
     const personaSel = document.getElementById("vc-persona");
     const langSel = document.getElementById("vc-lang");
@@ -5441,13 +5781,18 @@
     const trEl = document.getElementById("vc-translated");
     const attachTag = document.getElementById("vc-attach-tag");
 
-    const question = (inp && inp.value.trim()) || (state.vcHasAttachment ? "Review attached clinical document" : "");
-    if (!question) return;
+    const overrideQ = opts && typeof opts.questionOverride === "string" ? opts.questionOverride.trim() : "";
+    const question =
+      overrideQ ||
+      (inp && inp.value.trim()) ||
+      (state.vcHasAttachment ? "Review attached clinical document" : "");
+    if (!question || question === "Transcribing voice…") return;
 
+    const lang = langSel ? langSel.value : "en";
     const resp = await apiPost("/api/valorcare/assistant/chat", {
       question: question,
       persona: personaSel ? personaSel.value : "staff",
-      language: langSel ? langSel.value : "en",
+      language: lang,
       active_home_id: state.activeHomeId,
       has_attachment: state.vcHasAttachment,
     });
@@ -5463,9 +5808,17 @@
           trEl.textContent = "";
         }
       }
-      if (inp) inp.value = "";
+      if (inp) {
+        inp.value = "";
+        inp.placeholder = "Ask a question...";
+      }
       state.vcHasAttachment = false;
       if (attachTag) attachTag.hidden = true;
+      if (opts && opts.speakReply) {
+        const spokenOut =
+          lang !== "en" && resp.data.translated_reply ? resp.data.translated_reply : resp.data.reply_en;
+        speakUtterance(spokenOut, lang);
+      }
     }
   }
 
@@ -5537,36 +5890,57 @@
     const micLbl = document.getElementById("vc-mic-label");
     const inp = document.getElementById("vc-input");
     if (micBtn && micLbl && inp) {
+      const resetDrawerMicUi = function () {
+        state.vcMicActive = false;
+        micLbl.textContent = "Voice";
+        micBtn.classList.remove("vc-btn-error");
+        micBtn.classList.add("vc-btn-primary");
+        inp.placeholder = "Ask a question...";
+      };
+
       micBtn.addEventListener("click", function () {
+        unlockVoicePlayback();
         if (state.vcMicActive) {
-          stopLiveMic();
-          state.vcMicActive = false;
-          micLbl.textContent = "Voice";
-          micBtn.classList.remove("vc-btn-error");
-          micBtn.classList.add("vc-btn-primary");
-          if (inp.value.trim()) sendDrawerChat();
+          const alreadyTyped = inp.value.trim();
+          if (alreadyTyped && alreadyTyped !== "Transcribing voice…") {
+            stopLiveMic();
+            resetDrawerMicUi();
+            sendDrawerChat({ questionOverride: alreadyTyped, speakReply: true });
+            return;
+          }
+          if (!finishLiveMic()) {
+            resetDrawerMicUi();
+          }
           return;
         }
         state.vcMicActive = true;
-        micLbl.textContent = "Listening...";
+        micLbl.textContent = "Stop & Send";
         micBtn.classList.remove("vc-btn-primary");
         micBtn.classList.add("vc-btn-error");
+        inp.value = "";
+        inp.placeholder = "Listening… speak now (auto-sends on pause)";
         const sampleQ =
           state.screen === "executive"
             ? "Which Illinois Veterans Home needs float staffing today?"
             : "What are the hold parameters for Metoprolol 25 mg?";
-        startLiveMic(
+        const started = startLiveMic(
           langSel ? langSel.value : "en",
           function (liveText) { inp.value = liveText; },
-          function () {
-            state.vcMicActive = false;
-            micLbl.textContent = "Voice";
-            micBtn.classList.remove("vc-btn-error");
-            micBtn.classList.add("vc-btn-primary");
-            if (inp.value.trim()) sendDrawerChat();
+          function (finalText, errCode) {
+            resetDrawerMicUi();
+            const best = (finalText || inp.value || "").trim();
+            if (best && best !== "Transcribing voice…") {
+              sendDrawerChat({ questionOverride: best, speakReply: true });
+            } else if (errCode !== "not-allowed" && errCode !== "audio-capture") {
+              showToast("Didn't hear any speech — check your mic permission or type your question.");
+            }
           },
-          sampleQ
+          sampleQ,
+          { continuous: true, autoStopSilenceMs: 1600, enableAudioBackup: true }
         );
+        if (!started) {
+          resetDrawerMicUi();
+        }
       });
     }
 
@@ -5582,7 +5956,7 @@
     }
 
     const sendBtn = document.getElementById("vc-send-btn");
-    if (sendBtn) sendBtn.addEventListener("click", sendDrawerChat);
+    if (sendBtn) sendBtn.addEventListener("click", function () { sendDrawerChat(); });
     if (inp) {
       inp.addEventListener("keydown", function (e) { if (e.key === "Enter") sendDrawerChat(); });
     }

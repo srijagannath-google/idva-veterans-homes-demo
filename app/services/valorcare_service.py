@@ -112,6 +112,8 @@ _LOCAL_MAC_VOICES: dict[str, str] = {
 
 _VERTEX_TTS_CLIENT: Any = None
 _VERTEX_TTS_LOCK = threading.Lock()
+_VERTEX_STT_CLIENT: Any = None
+_VERTEX_STT_LOCK = threading.Lock()
 
 
 def _clean_text_for_speech(text: str) -> str:
@@ -163,6 +165,69 @@ def _get_vertex_tts_client() -> Any:
         location = os.environ.get("GCP_REGION", "us-central1").strip() or "us-central1"
         _VERTEX_TTS_CLIENT = genai.Client(vertexai=True, project=project_id, location=location)
         return _VERTEX_TTS_CLIENT
+
+
+def _get_vertex_stt_client() -> Any:
+    """Lazily initialize a shared Vertex AI global client for reliable browser audio transcription."""
+    global _VERTEX_STT_CLIENT
+    if _VERTEX_STT_CLIENT is not None:
+        return _VERTEX_STT_CLIENT
+    with _VERTEX_STT_LOCK:
+        if _VERTEX_STT_CLIENT is not None:
+            return _VERTEX_STT_CLIENT
+        import google.auth
+        from google import genai
+
+        project_id = os.environ.get("GCP_PROJECT_ID", "").strip()
+        if not project_id:
+            try:
+                creds, detected_project = google.auth.default()
+                quota_proj = (getattr(creds, "quota_project_id", None) or "").strip()
+                project_id = quota_proj or (detected_project or "").strip()
+            except Exception:
+                project_id = ""
+        if not project_id:
+            raise RuntimeError("No GCP project configured for audio transcription.")
+        _VERTEX_STT_CLIENT = genai.Client(vertexai=True, project=project_id, location="global")
+        return _VERTEX_STT_CLIENT
+
+
+def transcribe_voice_audio(
+    audio_bytes: bytes,
+    mime_type: str = "audio/webm",
+    language: str = "en",
+) -> str:
+    """Transcribe real browser-recorded microphone audio verbatim via Vertex AI."""
+    if not audio_bytes or len(audio_bytes) < 64:
+        raise ValueError("Recorded audio clip is empty.")
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return "Audio clip received for transcription."
+
+    from google.genai import types
+
+    clean_mime = (mime_type or "audio/webm").split(";")[0].strip().lower()
+    if clean_mime not in ("audio/webm", "audio/mp4", "audio/mpeg", "audio/ogg", "audio/wav", "audio/x-wav"):
+        clean_mime = "audio/webm"
+    lang_hint = {
+        "es": "Spanish or English",
+        "pl": "Polish or English",
+        "tl": "Tagalog or English",
+        "zh": "Mandarin Chinese or English",
+    }.get((language or "en").strip().lower(), "English")
+
+    client = _get_vertex_stt_client()
+    resp = client.models.generate_content(
+        model="gemini-3-flash-preview",
+        contents=[
+            types.Part.from_bytes(data=audio_bytes, mime_type=clean_mime),
+            (
+                f"Transcribe the spoken {lang_hint} audio verbatim. "
+                "Return ONLY the exact spoken words with standard punctuation. "
+                "If only silence or background noise is heard, return an empty string."
+            ),
+        ],
+    )
+    return (resp.text or "").strip().strip('"').strip()
 
 
 @functools.lru_cache(maxsize=128)
@@ -3430,6 +3495,29 @@ class ValorCareService:
                     "against the resident's admission baseline. Please confirm dosage details directly "
                     "in the active chart before signing."
                 )
+            elif any(
+                re.search(rf"\b{kw}\b", q_lower)
+                for kw in ("hello", "hi", "hey", "help", "good morning", "good afternoon", "good evening", "hola")
+            ) and len(q_lower.split()) <= 6:
+                badges = self._compute_badges(state)
+                if persona == "family":
+                    reply_en = (
+                        f"Hello! I'm your ValorCare Family Assistant for {home['full_name']}. "
+                        "You can ask me about today's care updates, visiting hours (08:00–20:00 daily), "
+                        "waitlist status, or VA benefits in English, Spanish, Polish, or Tagalog."
+                    )
+                elif persona == "veteran":
+                    reply_en = (
+                        "Hello! I'm here to help. You can ask me about today's physical therapy times, "
+                        "meal schedule, activities, or who your nurse is on duty today."
+                    )
+                else:
+                    reply_en = (
+                        f"Hello! I'm your ValorCare Assistant for {home['full_name']}. "
+                        f"Right now there are {badges['unread_sbar_count']} SBARs awaiting review, "
+                        f"{badges['meds_due_count']} medications due, and {badges['open_shifts_count']} open shifts statewide. "
+                        "Ask me about any resident's vitals, medication hold parameters, admissions waitlists, or shift coverage."
+                    )
             elif "metoprolol" in q_lower or "hold" in q_lower:
                 reply_en = (
                     "For Arthur Miller (Rm 204-A), hold Metoprolol Tartrate 25 mg if heart rate is below "

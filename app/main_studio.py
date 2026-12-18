@@ -16,7 +16,7 @@ from collections import deque
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile, WebSocket
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -47,6 +47,7 @@ from app.services.valorcare_service import (
     ValorCareService,
     prewarm_voice_greetings,
     synthesize_voice_wav,
+    transcribe_voice_audio,
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -772,6 +773,23 @@ def valorcare_voice_tts(req: ValorCareVoiceTTSRequest) -> Response:
         media_type="audio/wav",
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.post("/api/valorcare/voice/transcribe")
+async def valorcare_voice_transcribe(
+    file: Annotated[UploadFile, File()],
+    language: Annotated[str, Form()] = "en",
+) -> dict[str, Any]:
+    """Transcribe browser-recorded microphone audio verbatim when Web Speech needs backup."""
+    data = await file.read()
+    mime = file.content_type or "audio/webm"
+    try:
+        transcript = transcribe_voice_audio(data, mime_type=mime, language=language)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Voice transcription unavailable: {exc}") from exc
+    return {"ok": True, "transcript": transcript, "language": language}
 
 
 class ValorCareInterviewTextRequest(BaseModel):
