@@ -1046,9 +1046,10 @@
     if (topName) topName.textContent = prof.short_name || prof.name;
     const topScope = document.getElementById("topbar-user-scope");
     if (topScope) {
+      const roleShort = prof.role_label.replace(new RegExp("^" + prof.home_short + "\\s*", "i"), "").trim() || prof.role_label;
       topScope.textContent = isPublic
         ? "No Login • Sign In / Switch"
-        : prof.home_short + " • " + (prof.shift_period ? prof.shift_period + " Shift" : prof.role_label.split(" ")[0]);
+        : prof.home_short + " • " + (prof.shift_period ? prof.shift_period + " Shift" : roleShort);
     }
     const railSwitchLabel = document.querySelector("#vc-rail-switch-user span:last-child");
     if (railSwitchLabel) railSwitchLabel.textContent = isPublic ? "Staff Sign In / Switch" : "Switch Login";
@@ -8387,6 +8388,14 @@
     if (topProfileBtn) topProfileBtn.addEventListener("click", openProfileSwitcher);
     const railSwitchBtn = document.getElementById("vc-rail-switch-user");
     if (railSwitchBtn) railSwitchBtn.addEventListener("click", openProfileSwitcher);
+
+    const brandHomeBtn = document.getElementById("soi-brand-home-link");
+    if (brandHomeBtn) {
+      brandHomeBtn.addEventListener("click", function () {
+        const prof = getActiveProfile();
+        navigateTo((prof && prof.default_screen) || "home");
+      });
+    }
 
     const resetBtn = document.getElementById("vc-reset-session");
     if (resetBtn) {

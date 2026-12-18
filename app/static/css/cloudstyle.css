@@ -1,18 +1,23 @@
 /* ==========================================================================
-   IDVA ValorCare — Illinois Veterans' Homes Clinical & Operations Portal
-   Design System matching stitch_veterans_home_nursing_portal tokens
+   Illinois Department of Veterans' Affairs (IDVA) — Veterans' Homes Portal
+   Official State of Illinois / veterans.illinois.gov Civic Design System
    ========================================================================== */
 
 :root {
-  --vc-primary: #002855;
+  --soi-global-navy: #003E62;
+  --soi-civic-blue: #005180;
+  --soi-crimson: #C3371E;
+  --soi-crimson-dark: #9E2A16;
+
+  --vc-primary: #005180;
   --vc-on-primary: #ffffff;
-  --vc-primary-container: #103c73;
+  --vc-primary-container: #003E62;
   --vc-on-primary-container: #ffffff;
 
-  --vc-secondary: #334e68;
+  --vc-secondary: #2b506e;
   --vc-on-secondary: #ffffff;
-  --vc-secondary-container: #e6eef8;
-  --vc-on-secondary-container: #002855;
+  --vc-secondary-container: #e6f0f7;
+  --vc-on-secondary-container: #003E62;
 
   --vc-tertiary: #8c6200;
   --vc-on-tertiary: #ffffff;
@@ -29,24 +34,24 @@
   --vc-warning-container: #fef3c7;
   --vc-on-warning-container: #78350f;
 
-  --vc-error: #b91c1c;
+  --vc-error: #C3371E;
   --vc-on-error: #ffffff;
-  --vc-error-container: #fee2e2;
+  --vc-error-container: #fdecea;
   --vc-on-error-container: #7f1d1d;
 
-  --vc-bg: #f5f7fa;
-  --vc-on-bg: #0f172a;
+  --vc-bg: #f4f6f9;
+  --vc-on-bg: #102130;
   --vc-surface: #ffffff;
-  --vc-surface-low: #f0f4f9;
-  --vc-surface-container: #e6ecf5;
-  --vc-surface-high: #dce4f0;
-  --vc-on-surface: #0f172a;
-  --vc-on-surface-variant: #475569;
-  --vc-outline: #64748b;
-  --vc-outline-variant: #cbd5e1;
+  --vc-surface-low: #eef3f8;
+  --vc-surface-container: #e3ecf4;
+  --vc-surface-high: #d6e2ee;
+  --vc-on-surface: #102130;
+  --vc-on-surface-variant: #425568;
+  --vc-outline: #5c7185;
+  --vc-outline-variant: #cbd6e2;
 
-  --vc-font-headline: "Overpass", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --vc-font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --vc-font-headline: "Public Sans", "Overpass", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --vc-font-sans: "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --vc-font-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --vc-radius-sm: 4px;
@@ -136,176 +141,321 @@ html, body {
 .text-muted { color: var(--vc-on-surface-variant); }
 
 /* ==========================================================================
-   Persistent Shell: Left Clinical Navigation Rail + Main Workspace
+   Official State of Illinois / IDVA 3-Tier Civic Website Shell
+   Tier 1: Illinois.gov Global Bar (#003E62)
+   Tier 2: IDVA Agency Masthead (#FFFFFF + Official IDVA Logo)
+   Tier 3: IDVA Civic Blue Horizontal Navigation (#005180 + #C3371E Active Rule)
    ========================================================================== */
-.vc-shell {
+.vc-shell,
+.soi-portal-shell {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
   background: var(--vc-bg);
 }
 
-@media (min-width: 1024px) {
-  .vc-shell {
-    flex-direction: row;
-  }
-}
-
-.vc-rail {
+.soi-container {
   width: 100%;
-  flex-shrink: 0;
-  background: var(--vc-surface);
-  border-bottom: 1px solid var(--vc-outline-variant);
-  padding: var(--vc-gap-md);
+  max-width: 1320px;
+  margin: 0 auto;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+/* Tier 1: State of Illinois Global Top Bar */
+.soi-global-bar {
+  background: var(--soi-global-navy);
+  color: #ffffff;
+  font-size: 12.5px;
+  line-height: 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.soi-global-bar-inner {
+  min-height: 36px;
+  padding-top: 6px;
+  padding-bottom: 6px;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--vc-gap-lg);
+  gap: 10px 16px;
 }
 
-@media (min-width: 1024px) {
-  .vc-rail {
-    width: 244px;
-    min-height: 100vh;
-    position: sticky;
-    top: 0;
-    height: 100vh;
-    overflow-y: auto;
-    border-bottom: none;
-    border-right: 1px solid var(--vc-outline-variant);
-  }
+.soi-global-left,
+.soi-global-right {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
-.vc-rail-top {
+.soi-global-logo-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.soi-global-logo {
+  display: block;
+  height: 17px;
+  width: auto;
+}
+
+.soi-global-divider {
+  width: 1px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.soi-global-tagline {
+  color: rgba(255, 255, 255, 0.88);
+  font-weight: 500;
+  font-size: 12px;
+}
+
+.soi-global-sep {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.soi-global-link {
+  color: rgba(255, 255, 255, 0.92);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.soi-global-link:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+.soi-crisis-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #ffffff;
+  text-decoration: none;
+  background: rgba(195, 55, 30, 0.9);
+  padding: 2px 10px;
+  border-radius: 3px;
+  font-size: 12px;
+  transition: background-color 120ms ease-out;
+}
+
+.soi-crisis-link:hover {
+  background: var(--soi-crimson-dark);
+}
+
+.soi-crisis-link .material-symbols-outlined {
+  font-size: 15px;
+}
+
+/* Tier 2: Official IDVA Agency Masthead */
+.soi-agency-header {
+  background: #ffffff;
+  border-bottom: 1px solid var(--vc-outline-variant);
+}
+
+.soi-agency-header-inner {
+  min-height: 76px;
+  padding-top: 12px;
+  padding-bottom: 12px;
   display: flex;
-  flex-direction: column;
-  gap: var(--vc-gap-lg);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
 }
 
-.vc-brand {
+.soi-brand-cluster {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 6px;
-}
-
-.vc-brand-seal {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--vc-radius);
-  object-fit: cover;
-  border: 1px solid var(--vc-outline-variant);
-  flex-shrink: 0;
-}
-
-.vc-brand-text {
-  display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 14px;
   min-width: 0;
 }
 
-.vc-brand-title {
-  font-family: var(--vc-font-headline);
-  font-weight: 700;
-  font-size: 15px;
-  line-height: 19px;
-  color: var(--vc-on-surface);
+.soi-agency-logo-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 4px;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 4px;
 }
 
-.vc-brand-sub {
-  font-size: 12px;
-  line-height: 15px;
-  font-weight: 600;
-  color: var(--vc-on-surface-variant);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.soi-agency-logo-btn:focus-visible {
+  outline: 3px solid #1ca6df;
+  outline-offset: 2px;
 }
 
-.vc-nav {
-  display: flex;
-  flex-direction: row;
-  gap: var(--vc-gap-xs);
-  overflow-x: auto;
+.soi-agency-logo {
+  display: block;
+  height: 44px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
 }
 
-@media (min-width: 1024px) {
-  .vc-nav {
-    flex-direction: column;
-    overflow-x: visible;
+.soi-brand-divider {
+  display: none;
+  width: 1px;
+  height: 36px;
+  background: var(--vc-outline-variant);
+}
+
+@media (min-width: 960px) {
+  .soi-brand-divider {
+    display: inline-block;
   }
 }
 
-.vc-nav-item {
+.soi-portal-unit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.soi-portal-kicker {
+  font-family: var(--vc-font-headline);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--soi-civic-blue);
+  letter-spacing: 0.01em;
+}
+
+.soi-portal-sub {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--vc-on-surface-variant);
+}
+
+.soi-agency-utility {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.soi-shift-chip {
+  display: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  padding-right: 4px;
+}
+
+@media (min-width: 1120px) {
+  .soi-shift-chip {
+    display: flex;
+  }
+}
+
+.soi-shift-role {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--soi-civic-blue);
+}
+
+/* Tier 3: Official IDVA Civic Blue Horizontal Navigation Bar (#005180) */
+.soi-nav-bar {
+  background: var(--soi-civic-blue);
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 2px 6px rgba(0, 62, 98, 0.14);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+
+.vc-nav,
+.soi-nav {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.soi-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.vc-nav-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 8px 10px;
-  border-radius: var(--vc-radius);
+  min-height: 48px;
+  padding: 10px 15px;
   border: none;
+  border-bottom: 4px solid transparent;
+  border-radius: 0;
   background: transparent;
-  color: var(--vc-on-surface-variant);
+  color: rgba(255, 255, 255, 0.94);
   font-family: var(--vc-font-sans);
   font-weight: 600;
   font-size: 14px;
   line-height: 20px;
   white-space: nowrap;
   cursor: pointer;
-  text-align: left;
-  width: auto;
-  transition: background-color 100ms ease-out, color 100ms ease-out;
-}
-
-@media (min-width: 1024px) {
-  .vc-nav-item {
-    width: 100%;
-  }
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
 }
 
 .vc-nav-item:hover {
-  background: var(--vc-surface-low);
-  color: var(--vc-on-surface);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.vc-nav-item:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: -3px;
 }
 
 .vc-nav-item[aria-current="page"] {
-  background: var(--vc-secondary-container);
-  color: var(--vc-on-secondary-container);
+  background: var(--soi-global-navy);
+  color: #ffffff;
+  border-bottom-color: var(--soi-crimson);
 }
 
 .vc-nav-left {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .vc-nav-left .material-symbols-outlined {
-  font-size: 20px;
+  font-size: 19px;
 }
 
 .vc-badge-num {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 8px;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
   border-radius: var(--vc-radius-full);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
 .vc-badge-num.primary {
-  background: var(--vc-primary);
-  color: var(--vc-on-primary);
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
 }
 
 .vc-badge-num.warning {
-  background: var(--vc-warning-container);
-  color: var(--vc-on-warning-container);
+  background: #fde68a;
+  color: #451a03;
 }
 
 .vc-badge-dot {
@@ -313,55 +463,33 @@ html, body {
   width: 8px;
   height: 8px;
   border-radius: var(--vc-radius-full);
-  background: var(--vc-error);
+  background: var(--soi-crimson);
   flex-shrink: 0;
-}
-
-.vc-nurse-card {
-  display: none;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  border-radius: var(--vc-radius);
-  background: var(--vc-surface-low);
-  border: 1px solid var(--vc-outline-variant);
-}
-
-@media (min-width: 1024px) {
-  .vc-nurse-card {
-    display: flex;
-  }
-}
-
-.vc-nurse-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
 }
 
 .vc-reset-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--vc-radius-sm);
+  width: 34px;
+  height: 34px;
+  border-radius: var(--vc-radius);
   border: 1px solid var(--vc-outline-variant);
   background: var(--vc-surface);
   color: var(--vc-on-surface-variant);
   cursor: pointer;
   padding: 0;
-  transition: background-color 100ms ease-out, color 100ms ease-out;
+  transition: background-color 100ms ease-out, color 100ms ease-out, border-color 100ms ease-out;
 }
 
 .vc-reset-btn:hover {
-  background: var(--vc-surface-container);
-  color: var(--vc-primary);
+  background: var(--vc-surface-low);
+  border-color: var(--soi-civic-blue);
+  color: var(--soi-civic-blue);
 }
 
 .vc-reset-btn .material-symbols-outlined {
-  font-size: 16px;
+  font-size: 18px;
 }
 
 /* Main Workspace Column */
@@ -372,15 +500,19 @@ html, body {
   flex-direction: column;
 }
 
-.vc-topbar {
-  background: var(--vc-surface);
+.vc-topbar,
+.soi-page-header {
+  background: #ffffff;
   border-bottom: 1px solid var(--vc-outline-variant);
-  padding: 16px 24px;
+  padding: 18px 0 16px;
+}
+
+.soi-page-header-inner {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px 20px;
 }
 
 .vc-topbar-title-group {
@@ -389,13 +521,24 @@ html, body {
   gap: 4px;
 }
 
+/* Signature veterans.illinois.gov crimson accent bar above H1 */
+.soi-crimson-rule {
+  display: block;
+  width: 56px;
+  height: 4px;
+  background: var(--soi-crimson);
+  margin-bottom: 4px;
+  border-radius: 1px;
+}
+
 .vc-topbar-title-group h1 {
   margin: 0;
   font-family: var(--vc-font-headline);
-  font-weight: 700;
-  font-size: 20px;
-  line-height: 26px;
-  color: var(--vc-on-surface);
+  font-weight: 800;
+  font-size: 24px;
+  line-height: 30px;
+  color: var(--soi-civic-blue);
+  letter-spacing: -0.015em;
 }
 
 .vc-topbar-title-group p {
@@ -415,12 +558,117 @@ html, body {
 .vc-main {
   flex: 1;
   width: 100%;
-  max-width: 1280px;
+  max-width: 1320px;
   margin: 0 auto;
-  padding: 24px 24px 96px;
+  padding: 24px 24px 72px;
   display: flex;
   flex-direction: column;
   gap: 24px;
+}
+
+/* Official State of Illinois / IDVA Two-Tier Civic Footer */
+.soi-footer {
+  margin-top: auto;
+}
+
+.soi-agency-footer {
+  background: #eaf1f7;
+  border-top: 4px solid var(--soi-crimson);
+  color: var(--vc-on-surface);
+  padding: 28px 0;
+}
+
+.soi-agency-footer-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+
+@media (min-width: 900px) {
+  .soi-agency-footer-grid {
+    grid-template-columns: 1.35fr 1fr 1.1fr;
+    gap: 32px;
+  }
+}
+
+.soi-footer-seal-col {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.soi-footer-seal {
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.soi-footer-agency-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13.5px;
+}
+
+.soi-footer-agency-info strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--soi-global-navy);
+}
+
+.soi-footer-col h3 {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--soi-civic-blue);
+}
+
+.soi-footer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--vc-on-surface-variant);
+}
+
+.soi-global-footer {
+  background: var(--soi-global-navy);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 12.5px;
+  padding: 14px 0;
+}
+
+.soi-global-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.soi-global-footer-left,
+.soi-global-footer-right {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.soi-global-footer a {
+  color: rgba(255, 255, 255, 0.92);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.soi-global-footer a:hover {
+  color: #ffffff;
+  text-decoration: underline;
 }
 
 /* ==========================================================================
@@ -861,16 +1109,16 @@ html, body {
 }
 
 .vc-table thead tr {
-  background: var(--vc-surface-low);
-  border-bottom: 1px solid var(--vc-outline-variant);
+  background: #eaf1f7;
+  border-bottom: 2px solid var(--soi-civic-blue);
 }
 
 .vc-table th {
-  padding: 10px 16px;
+  padding: 11px 16px;
   font-size: 12px;
   line-height: 16px;
-  font-weight: 600;
-  color: var(--vc-on-surface-variant);
+  font-weight: 700;
+  color: var(--soi-global-navy);
   white-space: nowrap;
 }
 
@@ -2152,7 +2400,7 @@ html, body {
   cursor: grabbing;
 }
 
-.vc-nurse-card.role-rn { border-left-color: #002855; }
+.vc-nurse-card.role-rn { border-left-color: #005180; }
 .vc-nurse-card.role-lpn { border-left-color: #0284c7; }
 .vc-nurse-card.role-cna { border-left-color: #0f766e; }
 
@@ -2192,7 +2440,7 @@ html, body {
   color: var(--vc-on-surface);
 }
 
-.vc-role-chip.rn { background: #dbeafe; color: #002855; }
+.vc-role-chip.rn { background: #e6f0f7; color: #003E62; }
 .vc-role-chip.lpn { background: #e0f2fe; color: #0369a1; }
 .vc-role-chip.cna { background: #ccfbf1; color: #0f766e; }
 
@@ -2342,7 +2590,7 @@ html, body {
 }
 
 .vc-resident-avatar.usmc { background: #fee2e2; color: #991b1b; }
-.vc-resident-avatar.navy { background: #dbeafe; color: #002855; }
+.vc-resident-avatar.navy { background: #e6f0f7; color: #003E62; }
 .vc-resident-avatar.army { background: #dcfce7; color: #166534; }
 .vc-resident-avatar.usaf { background: #e0f2fe; color: #0369a1; }
 
@@ -2438,7 +2686,7 @@ html, body {
   font-size: 12px;
 }
 
-.vc-user-avatar.navy { background: #002855; color: #ffffff; }
+.vc-user-avatar.navy { background: #005180; color: #ffffff; }
 .vc-user-avatar.usmc { background: #991b1b; color: #ffffff; }
 .vc-user-avatar.army { background: #166534; color: #ffffff; }
 .vc-user-avatar.usaf { background: #0369a1; color: #ffffff; }
@@ -2556,11 +2804,12 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 20px 22px;
-  border-radius: var(--vc-radius-lg);
-  background: linear-gradient(135deg, #002855 0%, #0b3c75 100%);
+  padding: 20px 24px;
+  border-radius: var(--vc-radius-md);
+  background: linear-gradient(135deg, #003E62 0%, #005180 100%);
+  border-top: 4px solid var(--soi-crimson);
   color: #ffffff;
-  box-shadow: 0 8px 24px rgba(0, 40, 85, 0.14);
+  box-shadow: 0 6px 20px rgba(0, 62, 98, 0.14);
 }
 
 .vc-checkin-hero.checked-in {
