@@ -427,6 +427,7 @@ class ValorCareService:
             or "admissions_applications" not in loaded
             or "home_waitlist_baselines" not in loaded
             or "facility_schedule" not in loaded
+            or "week_days" not in (loaded.get("facility_schedule") or {})
         ):
             return self.reset_workspace()
         return loaded
@@ -568,9 +569,7 @@ class ValorCareService:
 
     def _compute_badges(self, state: dict[str, Any]) -> dict[str, Any]:
         residents = state["residents"]
-        base_resident_count = 9  # Seed residents in valorcare_demo_data.json
-        extra_admitted = max(len(residents) - base_resident_count, 0)
-        census_total = 24 + extra_admitted
+        census_total = len(residents)
         unread_sbars = sum(1 for r in residents if not r["sbar"].get("reviewed"))
         due_meds = sum(
             1
@@ -3269,29 +3268,103 @@ class ValorCareService:
         shift_period = str(payload.get("shift_period") or "Day").strip().title()
         hours_map = {"Day": "07:00–15:00", "Evening": "15:00–23:00", "Night": "23:00–07:00"}
         hours = hours_map.get(shift_period, "07:00–15:00")
+        day_key = str(payload.get("day_key") or sched.get("today_day_key") or "wed").strip().lower()
+        day_lookup = {d["key"]: d["label"] for d in (sched.get("week_days") or [])}
+        if day_key not in day_lookup:
+            day_key = "wed"
         role = str(payload.get("role") or "RN").strip().upper()
         staff_name = str(payload.get("staff_name") or "").strip()
         is_open = not staff_name or staff_name.lower().startswith("open")
         status = "open_float" if is_open else str(payload.get("status") or "scheduled").strip().lower()
 
         new_shift = {
-            "id": f"shf-{home['id'][:3]}-{len(shifts) + 1}",
+            "id": f"shf-{home['id'][:3]}-{day_key}-{len(shifts) + 1}",
             "home_id": home["id"],
             "home_short_name": home["short_name"],
             "wing": str(payload.get("wing") or home.get("default_wing") or "Main Wing").strip(),
+            "day_key": day_key,
+            "date_label": day_lookup.get(day_key, "Wed, Jan 13"),
             "shift_period": shift_period,
             "hours": hours,
             "role": role,
             "staff_name": staff_name if not is_open else "Open Float Slot",
             "assignment": str(payload.get("assignment") or f"{role} Floor Coverage").strip(),
             "status": status,
-            "note": str(payload.get("note") or ("Float coverage requested" if is_open else "Added to active roster")).strip(),
+            "note": str(payload.get("note") or ("Float coverage requested" if is_open else "Added to calendar roster")).strip(),
         }
         shifts.insert(0, new_shift)
         if is_open:
             self._recalculate_home_shift_health(state, home["id"], delta_pct=-1.2)
         self._save_state(state)
         return {"ok": True, "shift": new_shift}
+
+    def move_staff_shift(
+        self,
+        shift_id: str,
+        day_key: str | None = None,
+        shift_period: str | None = None,
+        home_id: str | None = None,
+        wing: str | None = None,
+        staff_name: str | None = None,
+    ) -> dict[str, Any]:
+        """Move a nurse/CNA shift card to another day, shift period, wing, or facility on the calendar."""
+        state = self._load_state()
+        sched = state.setdefault("facility_schedule", {})
+        shifts = sched.setdefault("staff_shifts", [])
+        shift = next((s for s in shifts if s["id"] == shift_id), None)
+        if not shift:
+            raise KeyError(f"Unknown shift_id: {shift_id}")
+
+        hours_map = {"Day": "07:00–15:00", "Evening": "15:00–23:00", "Night": "23:00–07:00"}
+        day_lookup = {d["key"]: d["label"] for d in (sched.get("week_days") or [])}
+
+        if day_key:
+            dk = day_key.strip().lower()
+            if dk not in day_lookup:
+                raise ValueError(f"Invalid day_key: {day_key}")
+            shift["day_key"] = dk
+            shift["date_label"] = day_lookup[dk]
+
+        if shift_period:
+            sp = shift_period.strip().title()
+            if sp not in hours_map:
+                raise ValueError(f"Invalid shift_period: {shift_period}")
+            shift["shift_period"] = sp
+            shift["hours"] = hours_map[sp]
+
+        if home_id:
+            hid = home_id.strip().lower()
+            target_home = next((h for h in state["homes"] if h["id"] == hid), None)
+            if target_home:
+                shift["home_id"] = target_home["id"]
+                shift["home_short_name"] = target_home["short_name"]
+                if not wing:
+                    shift["wing"] = target_home.get("default_wing") or shift["wing"]
+
+        if wing and wing.strip():
+            shift["wing"] = wing.strip()
+
+        if staff_name is not None and staff_name.strip():
+            shift["staff_name"] = staff_name.strip()
+            if shift.get("status") in ("open_calloff", "open_float"):
+                shift["status"] = "covered_float"
+                self._recalculate_home_shift_health(state, shift["home_id"], delta_pct=2.0)
+
+        shift["note"] = f"Moved on calendar → {shift['date_label']} • {shift['shift_period']} ({shift['wing']})"
+        state["operational_feed"].insert(
+            0,
+            {
+                "id": f"feed-move-{len(state['operational_feed']) + 1}",
+                "home_tag": f"{shift['home_id'].upper()} • ROSTER UPDATED",
+                "tone": "secondary",
+                "message": (
+                    f"{shift['staff_name']} moved to {shift['date_label']} {shift['shift_period']} Shift "
+                    f"({shift['home_short_name']} — {shift['wing']})."
+                ),
+            },
+        )
+        self._save_state(state)
+        return {"ok": True, "shift": shift}
 
     def update_activity_status(self, activity_id: str, status: str) -> dict[str, Any]:
         """Update status of a daily resident therapy, VA appointment, dining, or activity session."""

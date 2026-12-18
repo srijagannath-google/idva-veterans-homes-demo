@@ -1033,6 +1033,7 @@ def valorcare_shift_status(req: ValorCareShiftStatusRequest) -> dict[str, Any]:
 class ValorCareShiftAddRequest(BaseModel):
     home_id: str = "quincy"
     wing: str = ""
+    day_key: str = "wed"
     shift_period: str = "Day"
     role: str = "RN"
     staff_name: str = ""
@@ -1044,6 +1045,34 @@ class ValorCareShiftAddRequest(BaseModel):
 def valorcare_shift_add(req: ValorCareShiftAddRequest) -> dict[str, Any]:
     vc = _vc()
     res = vc.add_staff_shift(req.model_dump())
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareShiftMoveRequest(BaseModel):
+    shift_id: str
+    day_key: str | None = None
+    shift_period: str | None = None
+    home_id: str | None = None
+    wing: str | None = None
+    staff_name: str | None = None
+
+
+@app.post("/api/valorcare/schedule/shifts/move")
+def valorcare_shift_move(req: ValorCareShiftMoveRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.move_staff_shift(
+            shift_id=req.shift_id,
+            day_key=req.day_key,
+            shift_period=req.shift_period,
+            home_id=req.home_id,
+            wing=req.wing,
+            staff_name=req.staff_name,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {**res, "state": vc.get_full_state()}
 
 

@@ -29,6 +29,7 @@
     censusTagFilter: "all",
     censusSearch: "",
     selectedResidentId: "miller",
+    censusDetailModalResidentId: null,
     handoffFilter: "all",
     handoffSearch: "",
     handoffMicActive: false,
@@ -54,6 +55,10 @@
     execRole: "DIRECTOR",
     scheduleTab: "shifts",
     scheduleHomeFilter: "all",
+    scheduleCalendarView: "week",
+    scheduleSelectedDay: "wed",
+    scheduleSelectedHomeId: "quincy",
+    scheduleSelectedShiftId: null,
     scheduleShiftPeriod: "all",
     scheduleOpenOnly: false,
     scheduleActivityCat: "all",
@@ -3328,11 +3333,12 @@
   }
 
   // =========================================================================
-  // SCREEN 3: Veteran Resident List (Census)
+  // SCREEN 3: Veteran Resident List (Census) + Full Veteran Profile Details Modal
   // =========================================================================
   function renderCensusScreen(main) {
     const homes = state.data.homes;
     const allResidents = state.data.residents;
+    const sw = state.data.statewide_summary;
 
     const byHome = allResidents.filter((r) => state.censusHomeFilter === "all" || r.home_id === state.censusHomeFilter);
     const filtered = byHome.filter(function (r) {
@@ -3346,25 +3352,56 @@
 
     const fallCount = byHome.filter((r) => (r.tags || []).includes("fall")).length;
     const newCount = byHome.filter((r) => (r.tags || []).includes("new")).length;
+    const activeHomeObj = state.censusHomeFilter === "all" ? null : getHomeById(state.censusHomeFilter);
 
     let selected = filtered.find((r) => r.id === state.selectedResidentId) || filtered[0] || allResidents[0];
     if (selected) state.selectedResidentId = selected.id;
 
-    const homeSelect = el(
-      "select",
-      {
-        class: "vc-select",
-        style: "width:auto;",
-        "aria-label": "Select IDVA Home",
-        onChange: function (e) { state.censusHomeFilter = e.target.value; renderScreen(); },
-      },
-      [
-        el("option", { value: "all", selected: state.censusHomeFilter === "all", text: "All 5 Homes (" + state.data.statewide_summary.occupied + ")" }),
-        ...homes.map((h) => el("option", { value: h.id, selected: state.censusHomeFilter === h.id, text: h.full_name + " (" + h.occupied + ")" })),
-      ]
+    // 1. Accurate Census Summary Strip (Distinguishes Statewide Facility Beds vs. Active Detailed Floor Roster)
+    main.appendChild(
+      el("section", { class: "vc-grid-4", "aria-label": "Census summary metrics" }, [
+        el("div", { class: "vc-card", style: "gap:6px;" }, [
+          el("span", { class: "font-label text-label-md text-muted", text: activeHomeObj ? activeHomeObj.short_name + " Occupancy" : "Statewide 5-Home Occupancy" }),
+          el("div", { class: "vc-row-between" }, [
+            el("span", {
+              class: "font-headline text-headline-lg text-on-surface tabular-nums",
+              text: activeHomeObj ? (activeHomeObj.occupied + " / " + activeHomeObj.capacity) : (sw.occupied + " / " + sw.capacity),
+            }),
+            pill(
+              activeHomeObj
+                ? Math.round((activeHomeObj.occupied / activeHomeObj.capacity) * 100) + "% Beds"
+                : sw.occupancy_pct + "% Beds",
+              "secondary"
+            ),
+          ]),
+        ]),
+        el("div", { class: "vc-card", style: "gap:6px;" }, [
+          el("span", { class: "font-label text-label-md text-muted", text: "Active Roster Profiles" }),
+          el("div", { class: "vc-row-between" }, [
+            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: String(byHome.length) }),
+            pill(state.censusHomeFilter === "all" ? "All 5 Homes" : activeHomeObj.short_name.replace(" Home", ""), "primary"),
+          ]),
+        ]),
+        el("div", { class: "vc-card", style: "gap:6px;" }, [
+          el("span", { class: "font-label text-label-md text-muted", text: "Fall-Risk Watch" }),
+          el("div", { class: "vc-row-between" }, [
+            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: String(fallCount) }),
+            pill("Active Precautions", fallCount > 0 ? "warning" : "success"),
+          ]),
+        ]),
+        el("div", { class: "vc-card", style: "gap:6px;" }, [
+          el("span", { class: "font-label text-label-md text-muted", text: "Recent Admissions" }),
+          el("div", { class: "vc-row-between" }, [
+            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: String(newCount) }),
+            pill("Orientation Active", "tertiary"),
+          ]),
+        ]),
+      ])
     );
 
     const searchInput = el("input", {
+      id: "census-search-input",
+      name: "census_search",
       type: "search",
       class: "vc-input",
       value: state.censusSearch,
@@ -3373,68 +3410,148 @@
       onInput: function (e) { state.censusSearch = e.target.value; renderScreen(); },
     });
 
+    const homeFilterChips = [
+      el("button", {
+        type: "button",
+        class: "vc-chip" + (state.censusHomeFilter === "all" ? " active" : ""),
+        text: "All 5 Homes (" + allResidents.length + ")",
+        onClick: function () { state.censusHomeFilter = "all"; renderScreen(); },
+      }),
+    ].concat(
+      homes.map(function (h) {
+        const cnt = allResidents.filter((r) => r.home_id === h.id).length;
+        return el("button", {
+          type: "button",
+          class: "vc-chip" + (state.censusHomeFilter === h.id ? " active" : ""),
+          text: h.short_name.replace(" Home", "") + " (" + cnt + ")",
+          onClick: function () { state.censusHomeFilter = h.id; renderScreen(); },
+        });
+      })
+    );
+
     main.appendChild(
-      el("section", { class: "vc-card vc-row-between", "aria-label": "Census filters" }, [
-        el("div", { class: "vc-row" }, [
-          homeSelect,
-          el("button", { type: "button", class: "vc-chip" + (state.censusTagFilter === "all" ? " active" : ""), text: "All (" + byHome.length + ")", onClick: function () { state.censusTagFilter = "all"; renderScreen(); } }),
+      el("section", { class: "vc-card", "aria-label": "Census filters" }, [
+        el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:10px;" }, [
+          el("div", { class: "vc-row", style: "gap:6px;" }, homeFilterChips),
+          el("div", { class: "vc-search-wrap" }, [icon("search"), searchInput]),
+        ]),
+        el("div", { class: "vc-row", style: "gap:6px;" }, [
+          el("button", { type: "button", class: "vc-chip" + (state.censusTagFilter === "all" ? " active" : ""), text: "All Veterans (" + byHome.length + ")", onClick: function () { state.censusTagFilter = "all"; renderScreen(); } }),
           el("button", { type: "button", class: "vc-chip" + (state.censusTagFilter === "fall" ? " active" : ""), text: "Fall Risk (" + fallCount + ")", onClick: function () { state.censusTagFilter = "fall"; renderScreen(); } }),
           el("button", { type: "button", class: "vc-chip" + (state.censusTagFilter === "new" ? " active" : ""), text: "New Admission (" + newCount + ")", onClick: function () { state.censusTagFilter = "new"; renderScreen(); } }),
         ]),
-        el("div", { class: "vc-search-wrap" }, [icon("search"), searchInput]),
       ])
     );
 
     const tbody = el(
       "tbody",
       null,
-      filtered.map(function (r) {
-        const isSel = selected && r.id === selected.id;
-        const statusColor =
-          r.status_tone === "error" ? "text-error"
-          : r.status_tone === "warning" ? "text-warning"
-          : r.status_tone === "success" ? "text-success"
-          : r.status_tone === "primary" ? "text-primary" : "text-on-surface";
-
-        return el(
-          "tr",
-          {
-            class: "clickable" + (isSel ? " selected" : ""),
-            "aria-selected": String(isSel),
-            onClick: function () { state.selectedResidentId = r.id; renderScreen(); },
-          },
-          [
-            el("td", null, [
-              el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
-                el("span", { class: "font-title text-title-md text-on-surface", text: r.name }),
-                el("span", { class: "font-mono text-mono-sm text-muted", text: "Rm " + r.room + " • " + r.branch }),
-              ]),
+      filtered.length === 0
+        ? [
+            el("tr", null, [
+              el("td", { colspan: "5", class: "font-body text-body-md text-muted", style: "text-align:center; padding:24px;", text: "No veterans match the current filter." }),
             ]),
-            el("td", null, [
-              el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
-                el("span", { class: "font-body text-body-md text-on-surface", text: r.wing }),
-                el("span", { class: "font-label text-label-sm text-muted", text: r.primary_dx }),
-              ]),
-            ]),
-            el("td", null, [
-              el("div", { class: "vc-row", style: "gap:4px;" }, (r.precautions || []).slice(0, 2).map((p) => pill(p.label, p.tone, p.icon))),
-            ]),
-            el("td", { class: "font-mono text-mono-sm " + statusColor, text: r.status_label }),
           ]
-        );
-      })
+        : filtered.map(function (r) {
+            const isSel = selected && r.id === selected.id;
+            const resHome = getHomeById(r.home_id);
+            const statusColor =
+              r.status_tone === "error" ? "text-error"
+              : r.status_tone === "warning" ? "text-warning"
+              : r.status_tone === "success" ? "text-success"
+              : r.status_tone === "primary" ? "text-primary" : "text-on-surface";
+
+            return el(
+              "tr",
+              {
+                class: "clickable" + (isSel ? " selected" : ""),
+                "aria-selected": String(isSel),
+                onClick: function () {
+                  state.selectedResidentId = r.id;
+                  renderScreen();
+                },
+                onDblclick: function () {
+                  state.selectedResidentId = r.id;
+                  state.censusDetailModalResidentId = r.id;
+                  renderScreen();
+                },
+              },
+              [
+                el("td", null, [
+                  el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+                    el("span", { class: "font-title text-title-md text-on-surface", text: r.name }),
+                    el("span", { class: "font-mono text-mono-sm text-muted", text: (resHome ? resHome.short_name.replace(" Home", "") + " • " : "") + "Rm " + r.room + " • " + r.branch }),
+                  ]),
+                ]),
+                el("td", null, [
+                  el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+                    el("span", { class: "font-body text-body-md text-on-surface", text: r.wing }),
+                    el("span", { class: "font-label text-label-sm text-muted", text: r.primary_dx }),
+                  ]),
+                ]),
+                el("td", null, [
+                  el("div", { class: "vc-row", style: "gap:4px;" }, (r.precautions || []).slice(0, 2).map((p) => pill(p.label, p.tone, p.icon))),
+                ]),
+                el("td", { class: "font-mono text-mono-sm " + statusColor, text: r.status_label }),
+                el("td", { class: "align-right" }, [
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      class: "vc-btn vc-btn-outline vc-btn-sm",
+                      onClick: function (ev) {
+                        ev.stopPropagation();
+                        state.selectedResidentId = r.id;
+                        state.censusDetailModalResidentId = r.id;
+                        renderScreen();
+                      },
+                    },
+                    [icon("visibility"), el("span", { text: "Details" })]
+                  ),
+                ]),
+              ]
+            );
+          })
     );
 
+    const selHome = selected ? getHomeById(selected.home_id) : null;
     const sideCard = selected
       ? el("aside", { class: "vc-card vc-span-4", "aria-label": "Selected veteran details" }, [
           el("div", { class: "vc-card-header" }, [
             el("div", { class: "vc-stack-xs" }, [
-              el("span", { class: "font-mono text-mono-sm text-primary", text: "ROOM " + selected.room + " • " + selected.branch.toUpperCase() }),
+              el("span", { class: "font-mono text-mono-sm text-primary", text: (selHome ? selHome.short_name.replace(" Home", "").toUpperCase() + " • " : "") + "RM " + selected.room }),
               el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: selected.name }),
+              el("span", { class: "font-body text-body-sm text-muted", text: selected.service_era + " • Age " + selected.age }),
             ]),
             pill(selected.code_status, "secondary"),
           ]),
+          el("div", { class: "vc-mini-kpi-grid" }, [
+            el("div", { class: "vc-mini-kpi" }, [
+              el("span", { class: "font-label text-label-sm text-muted", text: "BP" }),
+              el("div", { class: "font-mono text-title-md text-on-surface tabular-nums", text: selected.vitals.bp }),
+            ]),
+            el("div", { class: "vc-mini-kpi" }, [
+              el("span", { class: "font-label text-label-sm text-muted", text: "HR" }),
+              el("div", { class: "font-mono text-title-md text-on-surface tabular-nums", text: selected.vitals.hr }),
+            ]),
+            el("div", { class: "vc-mini-kpi" }, [
+              el("span", { class: "font-label text-label-sm text-muted", text: "SpO2" }),
+              el("div", { class: "font-mono text-title-md text-on-surface tabular-nums", text: selected.vitals.spo2 }),
+            ]),
+            el("div", { class: "vc-mini-kpi" }, [
+              el("span", { class: "font-label text-label-sm text-muted", text: "PAIN" }),
+              el("div", { class: "font-mono text-title-md text-on-surface tabular-nums", text: selected.vitals.pain }),
+            ]),
+          ]),
           el("div", { class: "vc-stack-sm" }, [
+            el("div", { class: "vc-kv-row" }, [
+              el("span", { class: "font-label text-label-md text-muted", text: "Allergies" }),
+              pill(selected.allergy, selected.allergy_tone || "neutral"),
+            ]),
+            el("div", { class: "vc-kv-row" }, [
+              el("span", { class: "font-label text-label-md text-muted", text: "Primary Diagnosis" }),
+              el("span", { class: "font-body text-body-md text-on-surface", style: "text-align:right;", text: selected.primary_dx }),
+            ]),
             el("div", { class: "vc-kv-row" }, [
               el("span", { class: "font-label text-label-md text-muted", text: "Primary Nurse" }),
               el("span", { class: "font-body text-body-md text-on-surface", text: selected.primary_nurse }),
@@ -3451,12 +3568,19 @@
           el("div", { class: "vc-stack-sm", style: "padding-top:10px; border-top:1px solid var(--vc-outline-variant);" }, [
             el(
               "button",
-              { type: "button", class: "vc-btn vc-btn-primary", onClick: function () { navigateTo("handoff", { residentId: selected.id }); } },
-              [icon("clinical_notes"), el("span", { text: "Open Nurse Shift Handoff" })]
+              {
+                type: "button",
+                class: "vc-btn vc-btn-primary",
+                onClick: function () {
+                  state.censusDetailModalResidentId = selected.id;
+                  renderScreen();
+                },
+              },
+              [icon("badge"), el("span", { text: "Open Full Veteran Profile" })]
             ),
             el("div", { class: "vc-grid-2", style: "gap:8px;" }, [
-              el("button", { type: "button", class: "vc-btn vc-btn-secondary", text: "eMAR Pass", onClick: function () { navigateTo("emar", { residentId: selected.id }); } }),
-              el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "Log Rounding", onClick: function () { navigateTo("rounding", { residentId: selected.id }); } }),
+              el("button", { type: "button", class: "vc-btn vc-btn-secondary", text: "Shift Handoff", onClick: function () { navigateTo("handoff", { residentId: selected.id }); } }),
+              el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "eMAR / Rounding", onClick: function () { navigateTo("rounding", { residentId: selected.id }); } }),
             ]),
           ]),
         ])
@@ -3473,6 +3597,7 @@
                   el("th", { text: "Wing & Primary Dx" }),
                   el("th", { text: "Safety" }),
                   el("th", { text: "Status" }),
+                  el("th", { class: "align-right", text: "Profile" }),
                 ]),
               ]),
               tbody,
@@ -3482,6 +3607,171 @@
         sideCard,
       ])
     );
+
+    // Full Veteran Clinical & Service Profile Modal
+    if (state.censusDetailModalResidentId) {
+      const detailRes = getResidentById(state.censusDetailModalResidentId);
+      if (detailRes) {
+        const dHome = getHomeById(detailRes.home_id);
+        const meds = detailRes.medications || [];
+        const closeDetailModal = function () {
+          state.censusDetailModalResidentId = null;
+          renderScreen();
+        };
+
+        main.appendChild(
+          el(
+            "div",
+            {
+              class: "vc-modal-backdrop",
+              role: "dialog",
+              "aria-modal": "true",
+              "aria-label": "Veteran clinical profile details",
+              onClick: function (ev) { if (ev.target === ev.currentTarget) closeDetailModal(); },
+            },
+            [
+              el("div", { class: "vc-modal-sheet" }, [
+                el("header", { class: "vc-modal-head" }, [
+                  el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+                    el("span", {
+                      class: "font-mono text-mono-sm",
+                      style: "color:rgba(255,255,255,0.85);",
+                      text: (dHome ? dHome.full_name + " • " : "") + detailRes.wing + " — Rm " + detailRes.room,
+                    }),
+                    el("h2", { class: "font-headline text-headline-md", style: "margin:0; color:#ffffff;", text: detailRes.name + ' ("' + detailRes.preferred_name + '")' }),
+                    el("span", { class: "font-body text-body-sm", style: "color:rgba(255,255,255,0.88);", text: detailRes.service_era + " • DOB " + detailRes.dob + " (Age " + detailRes.age + ")" }),
+                  ]),
+                  el("div", { class: "vc-row" }, [
+                    pill(detailRes.code_status, "tertiary"),
+                    el(
+                      "button",
+                      { type: "button", class: "vc-btn vc-btn-secondary vc-btn-sm", onClick: closeDetailModal },
+                      [icon("close"), el("span", { text: "Close" })]
+                    ),
+                  ]),
+                ]),
+                el("div", { class: "vc-modal-body" }, [
+                  // Vitals 4-up
+                  el("div", { class: "vc-grid-4", style: "gap:10px;" }, [
+                    el("div", { class: "vc-mini-kpi" }, [
+                      el("span", { class: "font-label text-label-sm text-muted", text: "BLOOD PRESSURE" }),
+                      el("div", { class: "font-mono text-title-lg text-on-surface tabular-nums", text: detailRes.vitals.bp }),
+                      el("span", { class: "font-mono text-mono-sm text-muted", text: "At " + detailRes.vitals.recorded_at }),
+                    ]),
+                    el("div", { class: "vc-mini-kpi" }, [
+                      el("span", { class: "font-label text-label-sm text-muted", text: "HEART RATE" }),
+                      el("div", { class: "font-mono text-title-lg text-on-surface tabular-nums", text: detailRes.vitals.hr }),
+                      el("span", { class: "font-mono text-mono-sm text-muted", text: "Pre-Med: " + detailRes.vitals.pre_med_status }),
+                    ]),
+                    el("div", { class: "vc-mini-kpi" }, [
+                      el("span", { class: "font-label text-label-sm text-muted", text: "OXYGEN (SpO2)" }),
+                      el("div", { class: "font-mono text-title-lg text-on-surface tabular-nums", text: detailRes.vitals.spo2 }),
+                      el("span", { class: "font-mono text-mono-sm text-muted", text: "Temp " + detailRes.vitals.temp }),
+                    ]),
+                    el("div", { class: "vc-mini-kpi" }, [
+                      el("span", { class: "font-label text-label-sm text-muted", text: "PAIN LEVEL" }),
+                      el("div", { class: "font-mono text-title-lg text-on-surface tabular-nums", text: detailRes.vitals.pain }),
+                      el("span", { class: "font-mono text-mono-sm text-muted", text: "Status: " + detailRes.status_label }),
+                    ]),
+                  ]),
+
+                  // Clinical & Contact Grid
+                  el("div", { class: "vc-grid-2", style: "gap:14px;" }, [
+                    el("div", { class: "vc-card-low vc-stack-sm" }, [
+                      el("span", { class: "font-label text-label-md text-primary", text: "CARE TEAM & FAMILY REPRESENTATIVE" }),
+                      el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Primary Nurse" }), el("strong", { class: "font-body text-body-md text-on-surface", text: detailRes.primary_nurse })]),
+                      el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Family / POA" }), el("strong", { class: "font-body text-body-md text-on-surface", style: "text-align:right;", text: detailRes.poa })]),
+                      el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Primary Diagnosis" }), el("strong", { class: "font-body text-body-md text-on-surface", style: "text-align:right;", text: detailRes.primary_dx })]),
+                      el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Mobility & Diet" }), el("span", { class: "font-body text-body-sm text-on-surface", style: "text-align:right;", text: detailRes.mobility_diet })]),
+                    ]),
+                    el("div", { class: "vc-card-low vc-stack-sm" }, [
+                      el("span", { class: "font-label text-label-md text-primary", text: "ALLERGIES & SAFETY PRECAUTIONS" }),
+                      el("div", { class: "vc-row", style: "gap:6px;" }, [
+                        pill("Allergy: " + detailRes.allergy, detailRes.allergy_tone || "neutral", detailRes.allergy_tone === "error" ? "warning" : "check_circle"),
+                        ...(detailRes.precautions || []).map((p) => pill(p.label, p.tone, p.icon)),
+                      ]),
+                      el("span", { class: "font-body text-body-sm text-muted", text: "Swallow / Med Note: " + detailRes.swallow_note }),
+                      el("span", { class: "font-body text-body-sm text-on-surface", text: "Latest Check-In: " + detailRes.rounding.summary }),
+                    ]),
+                  ]),
+
+                  // Latest Shift SBAR Note
+                  el("div", { class: "vc-card-low vc-stack-xs" }, [
+                    el("div", { class: "vc-row-between" }, [
+                      el("span", { class: "font-label text-label-md text-primary", text: "LATEST NURSING SHIFT SUMMARY (SBAR)" }),
+                      pill(detailRes.sbar.reviewed ? "Reviewed" : detailRes.sbar.unread_label, detailRes.sbar.reviewed ? "success" : "warning"),
+                    ]),
+                    el("p", { class: "font-body text-body-md text-on-surface", style: "margin:0;", text: "Situation: " + detailRes.sbar.s }),
+                    el("p", { class: "font-body text-body-sm text-muted", style: "margin:0;", text: "Background: " + detailRes.sbar.b }),
+                    el("p", { class: "font-body text-body-sm text-muted", style: "margin:0;", text: "Plan: " + detailRes.sbar.r }),
+                  ]),
+
+                  // Active Medications
+                  el("div", { class: "vc-card-low vc-stack-sm" }, [
+                    el("div", { class: "vc-row-between" }, [
+                      el("span", { class: "font-label text-label-md text-primary", text: "ACTIVE MEDICATIONS (eMAR)" }),
+                      pill(meds.length + " Scheduled", "secondary"),
+                    ]),
+                    meds.length === 0
+                      ? el("p", { class: "font-body text-body-sm text-muted", style: "margin:0;", text: "No pending morning medication orders on the current pass." })
+                      : el(
+                          "div",
+                          { class: "vc-stack-xs" },
+                          meds.map(function (m) {
+                            return el("div", { class: "vc-binder-row" }, [
+                              el("div", { class: "vc-stack-xs", style: "gap:1px;" }, [
+                                el("strong", { class: "font-title text-title-md text-on-surface", style: "font-size:13px;", text: m.name }),
+                                el("span", { class: "font-mono text-mono-sm text-muted", text: m.schedule }),
+                              ]),
+                              pill(m.status_text || m.status, m.status === "given" ? "success" : m.status === "held" ? "error" : "warning"),
+                            ]);
+                          })
+                        ),
+                  ]),
+                ]),
+                el("footer", { class: "vc-modal-foot" }, [
+                  el("div", { class: "vc-row" }, [
+                    el("button", {
+                      type: "button",
+                      class: "vc-btn vc-btn-primary vc-btn-sm",
+                      text: "Open Shift Handoff",
+                      onClick: function () {
+                        state.censusDetailModalResidentId = null;
+                        navigateTo("handoff", { residentId: detailRes.id });
+                      },
+                    }),
+                    el("button", {
+                      type: "button",
+                      class: "vc-btn vc-btn-secondary vc-btn-sm",
+                      text: "Open Med Pass (eMAR)",
+                      onClick: function () {
+                        state.censusDetailModalResidentId = null;
+                        navigateTo("emar", { residentId: detailRes.id });
+                      },
+                    }),
+                    el("button", {
+                      type: "button",
+                      class: "vc-btn vc-btn-outline vc-btn-sm",
+                      text: "Start Bedside Check-In",
+                      onClick: function () {
+                        state.censusDetailModalResidentId = null;
+                        navigateTo("rounding", { residentId: detailRes.id });
+                      },
+                    }),
+                  ]),
+                  el("button", {
+                    type: "button",
+                    class: "vc-btn vc-btn-outline vc-btn-sm",
+                    text: "Close",
+                    onClick: closeDetailModal,
+                  }),
+                ]),
+              ]),
+            ]
+          )
+        );
+      }
+    }
   }
 
   // =========================================================================
@@ -4134,10 +4424,32 @@
       resetRoundingDraftFor(activeRes);
     }
 
-    const leftQueue = el("section", { class: "vc-stack vc-span-4", "aria-label": "Rounding priority queue" }, [
+    // Clear Plain-English Care Rounding Explainer Banner so executives & staff immediately understand the workflow
+    main.appendChild(
+      el("section", { class: "vc-explainer-banner", "aria-label": "What is Care Rounding" }, [
+        el("div", { class: "vc-stack-xs", style: "flex:1; min-width:280px; gap:4px;" }, [
+          el("div", { class: "vc-row", style: "gap:6px;" }, [
+            icon("info", "text-primary"),
+            el("strong", { class: "font-title text-title-md text-on-surface", text: "What is Care Rounding? — Scheduled 2-Hour Bedside Safety Check-Ins" }),
+          ]),
+          el("p", {
+            class: "font-body text-body-sm text-on-surface",
+            style: "margin:0;",
+            text: "Every 2 hours, nurses and CNAs check on higher-need veterans to reposition residents (preventing pressure injuries), capture vitals, confirm pain & hydration, and keep families updated.",
+          }),
+        ]),
+        el("div", { class: "vc-step-pills" }, [
+          el("span", { class: "vc-step-pill", text: "1. Pick Veteran Due" }),
+          el("span", { class: "vc-step-pill", text: "2. Speak or Tap Safety Checks" }),
+          el("span", { class: "vc-step-pill", text: "3. Save & Auto-Schedule Next Visit" }),
+        ]),
+      ])
+    );
+
+    const leftQueue = el("section", { class: "vc-stack vc-span-4", "aria-label": "Bedside check-in priority queue" }, [
       el("div", { class: "vc-row-between" }, [
-        el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Rounding Queue" }),
-        el("span", { class: "font-mono text-mono-sm text-muted", text: "By Urgency" }),
+        el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Due for Check-In" }),
+        el("span", { class: "font-mono text-mono-sm text-muted", text: "Most Urgent First" }),
       ]),
       el(
         "div",
@@ -4145,6 +4457,10 @@
         queue.map(function (r) {
           const isSel = r.id === activeRes.id;
           const bIcon = r.rounding.badge_tone === "error" ? "schedule" : r.rounding.badge_tone === "warning" ? "vital_signs" : "check_circle";
+          const friendlyBadge =
+            r.rounding.badge_text === "Turn Overdue"
+              ? "2-Hr Turn Overdue"
+              : r.rounding.badge_text;
           return el(
             "button",
             {
@@ -4158,11 +4474,11 @@
             },
             [
               el("div", { class: "vc-row-between", style: "width:100%;" }, [
-                el("span", { class: "font-mono text-mono-sm text-primary", text: r.room + " • " + r.branch }),
-                pill(r.rounding.badge_text, r.rounding.badge_tone, bIcon),
+                el("span", { class: "font-mono text-mono-sm text-primary", text: "Rm " + r.room + " • " + r.branch }),
+                pill(friendlyBadge, r.rounding.badge_tone, bIcon),
               ]),
               el("span", { class: "font-title text-title-lg text-on-surface", text: r.name }),
-              el("span", { class: "font-body text-body-md text-muted", text: r.rounding.summary }),
+              el("span", { class: "font-body text-body-sm text-muted", text: "Why due: " + r.rounding.summary }),
             ]
           );
         })
@@ -4894,7 +5210,7 @@
     );
 
     if (state.scheduleTab === "shifts") {
-      renderScheduleShiftsTab(main, shifts, floats, homes, homeChips);
+      renderScheduleShiftsTab(main, shifts, floats, homes, sched);
     } else if (state.scheduleTab === "activities") {
       renderScheduleActivitiesTab(main, activities, homes, homeChips);
     } else {
@@ -4902,49 +5218,236 @@
     }
   }
 
-  function renderScheduleShiftsTab(main, shifts, floats, homes, homeChips) {
-    const filtered = shifts.filter(function (s) {
-      if (state.scheduleHomeFilter !== "all" && s.home_id !== state.scheduleHomeFilter) return false;
-      if (state.scheduleShiftPeriod !== "all" && s.shift_period !== state.scheduleShiftPeriod) return false;
-      if (state.scheduleOpenOnly && s.status !== "open_calloff" && s.status !== "open_float") return false;
-      return true;
-    });
+  function renderScheduleShiftsTab(main, shifts, floats, homes, sched) {
+    const weekDays = (sched && sched.week_days) || [
+      { key: "mon", short: "Mon", day_num: "11", label: "Mon, Jan 11", is_today: false },
+      { key: "tue", short: "Tue", day_num: "12", label: "Tue, Jan 12", is_today: false },
+      { key: "wed", short: "Wed", day_num: "13", label: "Wed, Jan 13", is_today: true },
+      { key: "thu", short: "Thu", day_num: "14", label: "Thu, Jan 14", is_today: false },
+      { key: "fri", short: "Fri", day_num: "15", label: "Fri, Jan 15", is_today: false },
+      { key: "sat", short: "Sat", day_num: "16", label: "Sat, Jan 16", is_today: false },
+      { key: "sun", short: "Sun", day_num: "17", label: "Sun, Jan 17", is_today: false },
+    ];
+    const periods = [
+      { key: "Day", label: "Day Shift", hours: "07:00–15:00" },
+      { key: "Evening", label: "Evening Shift", hours: "15:00–23:00" },
+      { key: "Night", label: "Night Shift", hours: "23:00–07:00" },
+    ];
 
-    const shiftStatusMeta = {
-      on_duty: { label: "On Duty", tone: "success", icon: "check_circle" },
-      scheduled: { label: "Scheduled", tone: "secondary", icon: "schedule" },
-      covered_float: { label: "Covered — Float", tone: "success", icon: "verified" },
-      open_float: { label: "Open — Float Needed", tone: "warning", icon: "warning" },
-      open_calloff: { label: "Open — Call-Off", tone: "error", icon: "notification_important" },
-    };
+    const selectedHomeId = state.scheduleSelectedHomeId || "quincy";
+    const selectedHome = getHomeById(selectedHomeId) || homes[0];
+    const homeShifts = shifts.filter(function (s) { return s.home_id === selectedHomeId; });
 
-    const periodBtns = ["all", "Day", "Evening", "Night"].map(function (p) {
+    async function handleMoveShift(shiftId, targetDayKey, targetPeriod) {
+      const moving = shifts.find(function (s) { return s.id === shiftId; });
+      if (!moving) return;
+      if ((moving.day_key || "wed") === targetDayKey && moving.shift_period === targetPeriod) return;
+      const resp = await apiPost("/api/valorcare/schedule/shifts/move", {
+        shift_id: shiftId,
+        day_key: targetDayKey,
+        shift_period: targetPeriod,
+      });
+      if (resp.ok && resp.data.state) {
+        state.data = resp.data.state;
+        state.scheduleSelectedShiftId = null;
+        updateRailAndTopbar();
+        renderScreen();
+        const dayObj = weekDays.find(function (d) { return d.key === targetDayKey; });
+        showToast("Moved " + moving.staff_name + " → " + (dayObj ? dayObj.label : targetDayKey) + " • " + targetPeriod + " Shift.");
+      }
+    }
+
+    async function handleDropFloatOnOpen(floatId, shiftId) {
+      const fl = floats.find(function (f) { return f.id === floatId; });
+      if (!fl) return;
+      const resp = await apiPost("/api/valorcare/schedule/shifts/assign", {
+        shift_id: shiftId,
+        float_id: fl.id,
+        staff_name: fl.name,
+      });
+      if (resp.ok && resp.data.state) {
+        state.data = resp.data.state;
+        state.scheduleBackfillShiftId = null;
+        updateRailAndTopbar();
+        renderScreen();
+        showToast(fl.name + " assigned to open shift.");
+      }
+    }
+
+    function buildNurseCard(sh, compact) {
+      const isOpen = sh.status === "open_calloff" || sh.status === "open_float";
+      const isCallOff = sh.status === "open_calloff";
+      const isSelected = state.scheduleSelectedShiftId === sh.id || state.scheduleBackfillShiftId === sh.id;
+      const roleCls = "role-" + String(sh.role || "rn").toLowerCase();
+      const roleChipCls = String(sh.role || "rn").toLowerCase();
+      const cardCls =
+        "vc-nurse-card " +
+        roleCls +
+        (isCallOff ? " open-calloff" : isOpen ? " open-slot" : "") +
+        (isSelected ? " selected-card" : "");
+
+      const card = el(
+        "div",
+        {
+          class: cardCls,
+          role: "button",
+          tabindex: "0",
+          draggable: !isOpen ? "true" : "false",
+          title: isOpen
+            ? "Click to assign a float clinician to this open shift"
+            : "Drag onto any day/shift to move, or click to edit",
+          onClick: function () {
+            state.scheduleAddFormOpen = false;
+            if (isOpen) {
+              state.scheduleBackfillShiftId = state.scheduleBackfillShiftId === sh.id ? null : sh.id;
+              state.scheduleSelectedShiftId = null;
+            } else {
+              state.scheduleSelectedShiftId = state.scheduleSelectedShiftId === sh.id ? null : sh.id;
+              state.scheduleBackfillShiftId = null;
+            }
+            renderScreen();
+          },
+        },
+        [
+          el("div", { class: "vc-nurse-card-top" }, [
+            el("strong", {
+              class: "font-title " + (isOpen ? "text-error" : "text-on-surface"),
+              style: "font-size:12.5px; line-height:1.25;",
+              text: isOpen ? (isCallOff ? "Call-Off (" + sh.role + ")" : "Open " + sh.role + " Slot") : sh.staff_name,
+            }),
+            el("span", { class: "vc-role-chip " + roleChipCls, text: sh.role }),
+          ]),
+          el("span", {
+            class: "font-body text-muted",
+            style: "font-size:11.5px; line-height:1.25;",
+            text: sh.wing.replace(" (Skilled)", "").replace(" (Private)", "").replace(" (Precaution)", ""),
+          }),
+          !compact
+            ? el("span", { class: "font-body text-body-sm text-on-surface", style: "margin-top:2px;", text: sh.assignment })
+            : null,
+          isOpen
+            ? el("span", {
+                class: "font-label text-primary",
+                style: "font-size:11px; margin-top:2px;",
+                text: "+ Click to Fill Shift",
+              })
+            : (!compact
+                ? el("div", { class: "vc-row-between", style: "margin-top:4px;" }, [
+                    pill(sh.status === "on_duty" ? "On Duty" : sh.status === "covered_float" ? "Float Covered" : "Scheduled", sh.status === "on_duty" || sh.status === "covered_float" ? "success" : "secondary"),
+                    el("span", { class: "font-mono text-mono-sm text-muted", text: "Drag or Click to Move" }),
+                  ])
+                : null),
+        ]
+      );
+
+      if (!isOpen) {
+        card.addEventListener("dragstart", function (ev) {
+          ev.dataTransfer.setData("text/plain", "shift:" + sh.id);
+          ev.dataTransfer.effectAllowed = "move";
+        });
+      } else {
+        card.addEventListener("dragover", function (ev) {
+          ev.preventDefault();
+        });
+        card.addEventListener("drop", function (ev) {
+          ev.preventDefault();
+          const payload = ev.dataTransfer.getData("text/plain") || "";
+          if (payload.startsWith("float:")) {
+            ev.stopPropagation();
+            handleDropFloatOnOpen(payload.slice(6), sh.id);
+          }
+        });
+      }
+      return card;
+    }
+
+    function wireDropZone(node, targetDayKey, targetPeriod) {
+      node.addEventListener("dragover", function (ev) {
+        ev.preventDefault();
+        node.classList.add("drag-over");
+      });
+      node.addEventListener("dragleave", function () {
+        node.classList.remove("drag-over");
+      });
+      node.addEventListener("drop", function (ev) {
+        ev.preventDefault();
+        node.classList.remove("drag-over");
+        const payload = ev.dataTransfer.getData("text/plain") || "";
+        if (payload.startsWith("shift:")) {
+          handleMoveShift(payload.slice(6), targetDayKey, targetPeriod);
+        } else if (payload.startsWith("float:")) {
+          const openTarget = homeShifts.find(function (s) {
+            return (s.day_key || "wed") === targetDayKey &&
+              s.shift_period === targetPeriod &&
+              (s.status === "open_calloff" || s.status === "open_float");
+          });
+          if (openTarget) {
+            handleDropFloatOnOpen(payload.slice(6), openTarget.id);
+          } else {
+            const fl = floats.find(function (f) { return f.id === payload.slice(6); });
+            if (fl) {
+              apiPost("/api/valorcare/schedule/shifts/add", {
+                home_id: selectedHomeId,
+                day_key: targetDayKey,
+                shift_period: targetPeriod,
+                role: fl.role,
+                staff_name: fl.name,
+                wing: selectedHome ? selectedHome.default_wing : "Main Wing",
+                assignment: "Float Coverage Assigned",
+              }).then(function (resp) {
+                if (resp.ok && resp.data.state) {
+                  state.data = resp.data.state;
+                  updateRailAndTopbar();
+                  renderScreen();
+                  showToast("Scheduled " + fl.name + " on " + targetPeriod + " Shift.");
+                }
+              });
+            }
+          }
+        }
+      });
+    }
+
+    // 1. Calm Calendar Toolbar: One Home at a Time + Week/Day Toggle + Add Shift
+    const homePickerChips = homes.map(function (h) {
+      const openCnt = shifts.filter(function (s) {
+        return s.home_id === h.id && (s.status === "open_calloff" || s.status === "open_float");
+      }).length;
+      const lbl = h.short_name.replace(" Home", "") + (openCnt > 0 ? " (" + openCnt + " Open)" : "");
       return el("button", {
         type: "button",
-        class: "vc-chip" + (state.scheduleShiftPeriod === p ? " active" : ""),
-        text: p === "all" ? "All Shifts" : p,
+        class: "vc-chip" + (selectedHomeId === h.id ? " active" : ""),
+        text: lbl,
         onClick: function () {
-          state.scheduleShiftPeriod = p;
+          state.scheduleSelectedHomeId = h.id;
+          state.scheduleSelectedShiftId = null;
+          state.scheduleBackfillShiftId = null;
           renderScreen();
         },
       });
     });
 
-    // Toolbar Card
     main.appendChild(
       el("section", { class: "vc-card" }, [
         el("div", { class: "vc-sched-toolbar" }, [
-          el("div", { class: "vc-row", style: "gap:6px;" }, homeChips),
+          el("div", { class: "vc-row", style: "gap:6px;" }, homePickerChips),
           el("div", { class: "vc-row", style: "gap:8px;" }, [
-            el("button", {
-              type: "button",
-              class: "vc-chip" + (state.scheduleOpenOnly ? " active" : ""),
-              text: state.scheduleOpenOnly ? "Showing Open Shifts Only" : "Open Shifts Only",
-              onClick: function () {
-                state.scheduleOpenOnly = !state.scheduleOpenOnly;
-                renderScreen();
-              },
-            }),
+            el("div", { class: "vc-seg-tabs", role: "group", "aria-label": "Calendar view mode" }, [
+              el("button", {
+                type: "button",
+                class: "vc-seg-tab",
+                "aria-selected": String(state.scheduleCalendarView === "week"),
+                text: "Week View",
+                onClick: function () { state.scheduleCalendarView = "week"; renderScreen(); },
+              }),
+              el("button", {
+                type: "button",
+                class: "vc-seg-tab",
+                "aria-selected": String(state.scheduleCalendarView === "day"),
+                text: "Day View",
+                onClick: function () { state.scheduleCalendarView = "day"; renderScreen(); },
+              }),
+            ]),
             el(
               "button",
               {
@@ -4953,6 +5456,7 @@
                 onClick: function () {
                   state.scheduleAddFormOpen = !state.scheduleAddFormOpen;
                   state.scheduleBackfillShiftId = null;
+                  state.scheduleSelectedShiftId = null;
                   renderScreen();
                 },
               },
@@ -4960,64 +5464,64 @@
             ),
           ]),
         ]),
-        el("div", { class: "vc-row", style: "gap:6px;" }, periodBtns),
+        el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+          el("span", {
+            class: "font-body text-body-sm text-muted",
+            text: (selectedHome ? selectedHome.full_name : "Quincy Veterans' Home") + " • " + (sched.week_label || "Week of Jan 11 – Jan 17, 2027") + " — Drag any nurse card to another day or shift, or click a card to move or fill.",
+          }),
+          el("div", { class: "vc-row", style: "gap:6px;" }, [
+            el("span", { class: "vc-role-chip rn", text: "RN" }),
+            el("span", { class: "vc-role-chip lpn", text: "LPN" }),
+            el("span", { class: "vc-role-chip cna", text: "CNA" }),
+          ]),
+        ]),
       ])
     );
 
-    // Optional Add Shift Inline Form
+    // 2. Inline Add Shift Card (when open)
     if (state.scheduleAddFormOpen) {
-      const homeSel = el(
+      const daySel = el(
         "select",
-        { class: "vc-select", "aria-label": "Facility home" },
-        homes.map(function (h) {
-          return el("option", { value: h.id, selected: state.scheduleHomeFilter === h.id, text: h.short_name });
+        { id: "vc-add-shift-day", name: "shift_day", class: "vc-select", "aria-label": "Calendar day" },
+        weekDays.map(function (d) {
+          return el("option", { value: d.key, selected: d.key === state.scheduleSelectedDay, text: d.label });
         })
       );
-      const periodSel = el("select", { class: "vc-select", "aria-label": "Shift period" }, [
+      const periodSel = el("select", { id: "vc-add-shift-period", name: "shift_period", class: "vc-select", "aria-label": "Shift period" }, [
         el("option", { value: "Day", text: "Day (07:00–15:00)" }),
         el("option", { value: "Evening", text: "Evening (15:00–23:00)" }),
         el("option", { value: "Night", text: "Night (23:00–07:00)" }),
       ]);
-      const roleSel = el("select", { class: "vc-select", "aria-label": "Clinical role" }, [
+      const roleSel = el("select", { id: "vc-add-shift-role", name: "shift_role", class: "vc-select", "aria-label": "Clinical role" }, [
         el("option", { value: "RN", text: "RN — Registered Nurse" }),
         el("option", { value: "LPN", text: "LPN — Licensed Practical Nurse" }),
         el("option", { value: "CNA", text: "CNA — Certified Nursing Assistant" }),
       ]);
-      const wingInp = el("input", { type: "text", class: "vc-input", placeholder: "Wing (e.g., Oak Ridge Wing)" });
-      const staffInp = el("input", { type: "text", class: "vc-input", placeholder: "Clinician name (leave blank for Open Float)" });
-      const assignInp = el("input", { type: "text", class: "vc-input", placeholder: "Assignment (e.g., High-Acuity Med Pass)" });
+      const wingInp = el("input", { id: "vc-add-shift-wing", name: "shift_wing", type: "text", class: "vc-input", value: selectedHome ? selectedHome.default_wing : "", placeholder: "Wing (e.g., Oak Ridge Wing)" });
+      const staffInp = el("input", { id: "vc-add-shift-staff", name: "shift_staff", type: "text", class: "vc-input", placeholder: "Nurse / CNA name (blank = Open Slot)" });
+      const assignInp = el("input", { id: "vc-add-shift-assign", name: "shift_assignment", type: "text", class: "vc-input", placeholder: "Assignment (e.g., Skilled Floor Coverage)" });
 
       main.appendChild(
         el("section", { class: "vc-card" }, [
-          el("div", { class: "vc-row-between" }, [
-            el("h3", { class: "font-title text-title-md text-on-surface", style: "margin:0;", text: "Add Shift Coverage Slot" }),
-            pill("Updates Live Roster", "secondary"),
-          ]),
+          el("h3", { class: "font-title text-title-md text-on-surface", style: "margin:0;", text: "Add Shift Card — " + (selectedHome ? selectedHome.short_name : "") }),
           el("div", { class: "vc-sched-form-grid" }, [
-            el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "ILLINOIS VETERANS' HOME" }), homeSel]),
+            el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "DAY" }), daySel]),
             el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "SHIFT" }), periodSel]),
             el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "ROLE" }), roleSel]),
-            el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "WING / UNIT" }), wingInp]),
-            el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "ASSIGNED STAFF (OPTIONAL)" }), staffInp]),
-            el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "ASSIGNMENT NOTE" }), assignInp]),
+            el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "WING" }), wingInp]),
+            el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "CLINICIAN (OPTIONAL)" }), staffInp]),
+            el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "ASSIGNMENT" }), assignInp]),
           ]),
           el("div", { class: "vc-row", style: "justify-content:flex-end;" }, [
-            el("button", {
-              type: "button",
-              class: "vc-btn vc-btn-outline vc-btn-sm",
-              text: "Cancel",
-              onClick: function () {
-                state.scheduleAddFormOpen = false;
-                renderScreen();
-              },
-            }),
+            el("button", { type: "button", class: "vc-btn vc-btn-outline vc-btn-sm", text: "Cancel", onClick: function () { state.scheduleAddFormOpen = false; renderScreen(); } }),
             el("button", {
               type: "button",
               class: "vc-btn vc-btn-primary vc-btn-sm",
-              text: "Save Shift to Roster",
+              text: "Add to Calendar",
               onClick: async function () {
                 const resp = await apiPost("/api/valorcare/schedule/shifts/add", {
-                  home_id: homeSel.value,
+                  home_id: selectedHomeId,
+                  day_key: daySel.value,
                   shift_period: periodSel.value,
                   role: roleSel.value,
                   wing: wingInp.value.trim(),
@@ -5029,7 +5533,7 @@
                   state.scheduleAddFormOpen = false;
                   updateRailAndTopbar();
                   renderScreen();
-                  showToast("Shift added to facility roster.");
+                  showToast("Shift card added to calendar.");
                 }
               },
             }),
@@ -5038,16 +5542,104 @@
       );
     }
 
-    // Inline Float Backfill Drawer when user clicks "Assign Float" on an open shift
+    // 3. Click-to-Move / Edit Inspector when a filled Nurse Card is clicked
+    if (state.scheduleSelectedShiftId) {
+      const picked = shifts.find(function (s) { return s.id === state.scheduleSelectedShiftId; });
+      if (picked) {
+        const mvDay = el(
+          "select",
+          { id: "vc-move-day", name: "move_day", class: "vc-select", "aria-label": "Move to day" },
+          weekDays.map(function (d) {
+            return el("option", { value: d.key, selected: d.key === (picked.day_key || "wed"), text: d.label });
+          })
+        );
+        const mvPeriod = el(
+          "select",
+          { id: "vc-move-period", name: "move_period", class: "vc-select", "aria-label": "Move to shift" },
+          periods.map(function (p) {
+            return el("option", { value: p.key, selected: p.key === picked.shift_period, text: p.label + " (" + p.hours + ")" });
+          })
+        );
+        const mvHome = el(
+          "select",
+          { id: "vc-move-home", name: "move_home", class: "vc-select", "aria-label": "Move to facility" },
+          homes.map(function (h) {
+            return el("option", { value: h.id, selected: h.id === picked.home_id, text: h.short_name });
+          })
+        );
+        const mvStaff = el("input", { id: "vc-move-staff", name: "move_staff", type: "text", class: "vc-input", value: picked.staff_name });
+
+        main.appendChild(
+          el("section", { class: "vc-move-inspector", "aria-label": "Move or edit nurse shift" }, [
+            el("div", { class: "vc-row-between" }, [
+              el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+                el("span", { class: "font-label text-label-sm text-primary", text: "MOVE OR REASSIGN NURSE CARD" }),
+                el("strong", { class: "font-title text-title-md text-on-surface", text: picked.staff_name + " (" + picked.role + ") • " + picked.wing }),
+              ]),
+              el("button", { type: "button", class: "vc-btn vc-btn-outline vc-btn-sm", text: "Close", onClick: function () { state.scheduleSelectedShiftId = null; renderScreen(); } }),
+            ]),
+            el("div", { class: "vc-sched-form-grid" }, [
+              el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "MOVE TO DAY" }), mvDay]),
+              el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "MOVE TO SHIFT" }), mvPeriod]),
+              el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "FACILITY" }), mvHome]),
+              el("label", { class: "vc-stack-xs" }, [el("span", { class: "font-label text-label-sm text-muted", text: "CLINICIAN NAME" }), mvStaff]),
+            ]),
+            el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+              el("button", {
+                type: "button",
+                class: "vc-btn vc-btn-outline vc-btn-sm",
+                text: "Log Call-Off (Mark Open)",
+                onClick: async function () {
+                  const resp = await apiPost("/api/valorcare/schedule/shifts/status", {
+                    shift_id: picked.id,
+                    status: "open_calloff",
+                    note: "Call-off logged — float backfill requested",
+                  });
+                  if (resp.ok && resp.data.state) {
+                    state.data = resp.data.state;
+                    state.scheduleSelectedShiftId = null;
+                    updateRailAndTopbar();
+                    renderScreen();
+                    showToast("Shift marked Open — Call-Off.");
+                  }
+                },
+              }),
+              el("button", {
+                type: "button",
+                class: "vc-btn vc-btn-primary vc-btn-sm",
+                text: "Save Move / Reassignment",
+                onClick: async function () {
+                  const resp = await apiPost("/api/valorcare/schedule/shifts/move", {
+                    shift_id: picked.id,
+                    day_key: mvDay.value,
+                    shift_period: mvPeriod.value,
+                    home_id: mvHome.value,
+                    staff_name: mvStaff.value.trim(),
+                  });
+                  if (resp.ok && resp.data.state) {
+                    state.data = resp.data.state;
+                    state.scheduleSelectedHomeId = mvHome.value;
+                    state.scheduleSelectedShiftId = null;
+                    updateRailAndTopbar();
+                    renderScreen();
+                    showToast("Updated shift on calendar.");
+                  }
+                },
+              }),
+            ]),
+          ])
+        );
+      }
+    }
+
+    // 4. Open Shift Float Backfill Drawer when an Open Slot card is clicked
     if (state.scheduleBackfillShiftId) {
       const targetShift = shifts.find(function (s) { return s.id === state.scheduleBackfillShiftId; });
       if (targetShift) {
         const readyFloats = floats
           .filter(function (f) { return !f.assigned_shift_id; })
           .sort(function (a, b) {
-            const am = a.role === targetShift.role ? 0 : 1;
-            const bm = b.role === targetShift.role ? 0 : 1;
-            return am - bm;
+            return (a.role === targetShift.role ? 0 : 1) - (b.role === targetShift.role ? 0 : 1);
           });
         const customNameInp = el("input", {
           id: "vc-backfill-custom-name",
@@ -5062,22 +5654,14 @@
           el("section", { class: "vc-backfill-panel", "aria-label": "Assign float coverage" }, [
             el("div", { class: "vc-row-between" }, [
               el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
-                el("span", { class: "font-label text-label-sm text-primary", text: "BACKFILL OPEN SHIFT" }),
+                el("span", { class: "font-label text-label-sm text-primary", text: "FILL OPEN SHIFT SLOT" }),
                 el("h3", {
                   class: "font-title text-title-md text-on-surface",
                   style: "margin:0;",
-                  text: targetShift.home_short_name + " • " + targetShift.wing + " (" + targetShift.shift_period + " " + targetShift.hours + " • " + targetShift.role + ")",
+                  text: (targetShift.date_label || "Wed, Jan 13") + " • " + targetShift.shift_period + " Shift • " + targetShift.wing + " (" + targetShift.role + ")",
                 }),
               ]),
-              el("button", {
-                type: "button",
-                class: "vc-btn vc-btn-outline vc-btn-sm",
-                text: "Close",
-                onClick: function () {
-                  state.scheduleBackfillShiftId = null;
-                  renderScreen();
-                },
-              }),
+              el("button", { type: "button", class: "vc-btn vc-btn-outline vc-btn-sm", text: "Close", onClick: function () { state.scheduleBackfillShiftId = null; renderScreen(); } }),
             ]),
             readyFloats.length > 0
               ? el(
@@ -5086,13 +5670,12 @@
                   readyFloats.map(function (fl) {
                     const roleMatch = fl.role === targetShift.role;
                     return el("div", { class: "vc-float-card" }, [
-                      el("div", { class: "vc-stack-xs", style: "gap:4px;" }, [
+                      el("div", { class: "vc-stack-xs", style: "gap:3px;" }, [
                         el("div", { class: "vc-row-between" }, [
                           el("strong", { class: "font-title text-title-md text-on-surface", text: fl.name }),
                           pill(fl.role + (roleMatch ? " • Best Match" : ""), roleMatch ? "success" : "neutral"),
                         ]),
                         el("span", { class: "font-body text-body-sm text-muted", text: fl.home_base }),
-                        el("span", { class: "font-mono text-mono-sm text-on-surface", text: fl.certifications }),
                         el("span", { class: "font-body text-body-sm text-primary", text: fl.availability }),
                       ]),
                       el(
@@ -5100,20 +5683,7 @@
                         {
                           type: "button",
                           class: "vc-btn " + (roleMatch ? "vc-btn-primary" : "vc-btn-outline") + " vc-btn-sm",
-                          onClick: async function () {
-                            const resp = await apiPost("/api/valorcare/schedule/shifts/assign", {
-                              shift_id: targetShift.id,
-                              float_id: fl.id,
-                              staff_name: fl.name,
-                            });
-                            if (resp.ok && resp.data.state) {
-                              state.data = resp.data.state;
-                              state.scheduleBackfillShiftId = null;
-                              updateRailAndTopbar();
-                              renderScreen();
-                              showToast(fl.name + " assigned to " + targetShift.home_short_name + " (" + targetShift.shift_period + ").");
-                            }
-                          },
+                          onClick: function () { handleDropFloatOnOpen(fl.id, targetShift.id); },
                         },
                         [icon("how_to_reg"), el("span", { text: "Assign " + fl.name })]
                       ),
@@ -5129,20 +5699,14 @@
                 text: "Confirm Custom Assignment",
                 onClick: async function () {
                   const nm = customNameInp.value.trim();
-                  if (!nm) {
-                    showToast("Enter a clinician name to confirm.");
-                    return;
-                  }
-                  const resp = await apiPost("/api/valorcare/schedule/shifts/assign", {
-                    shift_id: targetShift.id,
-                    staff_name: nm,
-                  });
+                  if (!nm) { showToast("Enter a clinician name to confirm."); return; }
+                  const resp = await apiPost("/api/valorcare/schedule/shifts/assign", { shift_id: targetShift.id, staff_name: nm });
                   if (resp.ok && resp.data.state) {
                     state.data = resp.data.state;
                     state.scheduleBackfillShiftId = null;
                     updateRailAndTopbar();
                     renderScreen();
-                    showToast(nm + " assigned to " + targetShift.home_short_name + ".");
+                    showToast(nm + " assigned to open shift.");
                   }
                 },
               }),
@@ -5152,129 +5716,153 @@
       }
     }
 
-    // Master Staff Shift Roster Table
-    main.appendChild(
-      el("section", { class: "vc-card", style: "padding:0; overflow:hidden;" }, [
-        el("div", { class: "vc-table-wrap" }, [
-          el("table", { class: "vc-table", "aria-label": "Staff shift roster" }, [
-            el("thead", null, [
-              el("tr", null, [
-                el("th", { text: "Shift & Hours" }),
-                el("th", { text: "Facility & Wing" }),
-                el("th", { text: "Role" }),
-                el("th", { text: "Assigned Clinician & Coverage" }),
-                el("th", { text: "Status" }),
-                el("th", { class: "align-right", text: "Action" }),
-              ]),
-            ]),
-            el(
-              "tbody",
-              null,
-              filtered.length === 0
-                ? [
-                    el("tr", null, [
-                      el("td", {
-                        colspan: "6",
-                        class: "font-body text-body-md text-muted",
-                        style: "text-align:center; padding:24px;",
-                        text: "No shifts match the current filter.",
-                      }),
-                    ]),
-                  ]
-                : filtered.map(function (sh) {
-                    const meta = shiftStatusMeta[sh.status] || shiftStatusMeta.scheduled;
-                    const isOpen = sh.status === "open_calloff" || sh.status === "open_float";
-                    return el("tr", { class: isOpen ? "vc-shift-open-row" : "" }, [
-                      el("td", null, [
-                        el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
-                          el("strong", { class: "font-title text-title-md text-on-surface", text: sh.shift_period + " Shift" }),
-                          el("span", { class: "font-mono text-mono-sm text-muted tabular-nums", text: sh.hours }),
-                        ]),
-                      ]),
-                      el("td", null, [
-                        el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
-                          el("strong", { class: "font-body text-body-md text-on-surface", text: sh.home_short_name }),
-                          el("span", { class: "font-body text-body-sm text-muted", text: sh.wing }),
-                        ]),
-                      ]),
-                      el("td", null, [pill(sh.role, sh.role === "RN" ? "primary" : sh.role === "LPN" ? "secondary" : "neutral")]),
-                      el("td", null, [
-                        el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
-                          el("strong", {
-                            class: "font-title text-title-md " + (isOpen ? "text-error" : "text-on-surface"),
-                            text: sh.staff_name,
-                          }),
-                          el("span", { class: "font-body text-body-sm text-on-surface", text: sh.assignment }),
-                          sh.note ? el("span", { class: "font-body text-body-sm text-muted", text: sh.note }) : null,
-                        ]),
-                      ]),
-                      el("td", null, [pill(meta.label, meta.tone, meta.icon)]),
-                      el("td", { class: "align-right" }, [
-                        isOpen
-                          ? el(
-                              "button",
-                              {
-                                type: "button",
-                                class: "vc-btn vc-btn-primary vc-btn-sm",
-                                onClick: function () {
-                                  state.scheduleBackfillShiftId = sh.id;
-                                  state.scheduleAddFormOpen = false;
-                                  renderScreen();
-                                },
-                              },
-                              [icon("person_add"), el("span", { text: "Assign Float" })]
-                            )
-                          : el("button", {
-                              type: "button",
-                              class: "vc-btn vc-btn-outline vc-btn-sm",
-                              text: "Log Call-Off",
-                              onClick: async function () {
-                                const resp = await apiPost("/api/valorcare/schedule/shifts/status", {
-                                  shift_id: sh.id,
-                                  status: "open_calloff",
-                                  note: "Call-off reported — float pool requested",
-                                });
-                                if (resp.ok && resp.data.state) {
-                                  state.data = resp.data.state;
-                                  updateRailAndTopbar();
-                                  renderScreen();
-                                  showToast("Call-off logged; open shift flagged for backfill.");
-                                }
-                              },
-                            }),
-                      ]),
-                    ]);
-                  })
-            ),
-          ]),
-        ]),
-      ])
-    );
+    // 5. CALENDAR VIEW — WEEK GRID OR DAY BOARD WITH DRAGGABLE NURSE CARDS
+    if (state.scheduleCalendarView === "week") {
+      const gridCells = [el("div", { class: "vc-cal-corner", text: "Shift" })];
 
-    // Regional Float Pool Snapshot Footer Card
+      weekDays.forEach(function (d) {
+        const dayOpen = homeShifts.filter(function (s) {
+          return (s.day_key || "wed") === d.key && (s.status === "open_calloff" || s.status === "open_float");
+        }).length;
+        gridCells.push(
+          el(
+            "button",
+            {
+              type: "button",
+              class: "vc-cal-day-head" + (d.is_today ? " today" : ""),
+              title: "Click to switch to Day View for " + d.label,
+              onClick: function () {
+                state.scheduleSelectedDay = d.key;
+                state.scheduleCalendarView = "day";
+                renderScreen();
+              },
+            },
+            [
+              el("div", { class: "vc-row-between", style: "width:100%;" }, [
+                el("span", { class: "font-label text-label-sm " + (d.is_today ? "text-primary" : "text-muted"), text: d.short.toUpperCase() }),
+                d.is_today ? pill("Today", "primary") : (dayOpen > 0 ? pill(dayOpen + " Open", "warning") : null),
+              ]),
+              el("strong", { class: "font-title text-title-md text-on-surface tabular-nums", text: "Jan " + d.day_num }),
+            ]
+          )
+        );
+      });
+
+      periods.forEach(function (per) {
+        gridCells.push(
+          el("div", { class: "vc-cal-row-head" }, [
+            el("strong", { class: "font-title text-title-sm text-on-surface", text: per.label }),
+            el("span", { class: "font-mono text-mono-sm text-muted tabular-nums", text: per.hours }),
+          ])
+        );
+        weekDays.forEach(function (d) {
+          const cellShifts = homeShifts.filter(function (s) {
+            return (s.day_key || "wed") === d.key && s.shift_period === per.key;
+          });
+          const cell = el(
+            "div",
+            { class: "vc-cal-cell" + (d.is_today ? " today-col" : "") },
+            cellShifts.length > 0
+              ? cellShifts.map(function (sh) { return buildNurseCard(sh, true); })
+              : [el("span", { class: "font-body text-muted", style: "font-size:11px; opacity:0.55; margin:auto;", text: "Drop card here" })]
+          );
+          wireDropZone(cell, d.key, per.key);
+          gridCells.push(cell);
+        });
+      });
+
+      main.appendChild(
+        el("section", { class: "vc-cal-wrap", "aria-label": "Weekly nurse shift calendar" }, [
+          el("div", { class: "vc-cal-week" }, gridCells),
+        ])
+      );
+    } else {
+      // DAY VIEW — Clean 7-Day Selector Bar + 3 Spacious Shift Columns (Day / Evening / Night)
+      const activeDayObj = weekDays.find(function (d) { return d.key === state.scheduleSelectedDay; }) || weekDays[2];
+      main.appendChild(
+        el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+          el(
+            "div",
+            { class: "vc-row", style: "gap:6px;" },
+            weekDays.map(function (d) {
+              return el("button", {
+                type: "button",
+                class: "vc-chip" + (d.key === activeDayObj.key ? " active" : ""),
+                text: d.short + " " + d.day_num + (d.is_today ? " • Today" : ""),
+                onClick: function () { state.scheduleSelectedDay = d.key; renderScreen(); },
+              });
+            })
+          ),
+          el("span", { class: "font-title text-title-md text-on-surface", text: activeDayObj.label + " • " + (selectedHome ? selectedHome.short_name : "") }),
+        ])
+      );
+
+      main.appendChild(
+        el(
+          "section",
+          { class: "vc-day-board", "aria-label": "Daily nurse shift board" },
+          periods.map(function (per) {
+            const colShifts = homeShifts.filter(function (s) {
+              return (s.day_key || "wed") === activeDayObj.key && s.shift_period === per.key;
+            });
+            const col = el("div", { class: "vc-day-col" }, [
+              el("div", { class: "vc-row-between" }, [
+                el("div", { class: "vc-stack-xs", style: "gap:1px;" }, [
+                  el("strong", { class: "font-title text-title-md text-on-surface", text: per.label }),
+                  el("span", { class: "font-mono text-mono-sm text-muted tabular-nums", text: per.hours }),
+                ]),
+                pill(colShifts.length + (colShifts.length === 1 ? " Staff" : " Staff"), "neutral"),
+              ]),
+              ...(colShifts.length > 0
+                ? colShifts.map(function (sh) { return buildNurseCard(sh, false); })
+                : [el("p", { class: "font-body text-body-sm text-muted", style: "margin:auto; text-align:center;", text: "Drag a nurse card here to assign to " + per.label })]),
+            ]);
+            wireDropZone(col, activeDayObj.key, per.key);
+            return col;
+          })
+        )
+      );
+    }
+
+    // 6. Compact Draggable Regional Float Pool Bar (Drag any float straight onto the calendar!)
+    const availFloats = floats.filter(function (f) { return !f.assigned_shift_id; });
     main.appendChild(
       el("section", { class: "vc-card" }, [
         el("div", { class: "vc-row-between" }, [
           el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
-            el("h3", { class: "font-title text-title-md text-on-surface", style: "margin:0;", text: "Regional Float & On-Call Pool" }),
-            el("p", { class: "font-body text-body-sm text-muted", style: "margin:0;", text: "Pre-credentialed IDVA relief clinicians available across all 5 state homes without agency surge overtime." }),
+            el("h3", { class: "font-title text-title-md text-on-surface", style: "margin:0;", text: "Available Regional Float Pool — Drag onto Calendar to Assign" }),
+            el("p", { class: "font-body text-body-sm text-muted", style: "margin:0;", text: "Drag any float nurse or CNA card directly onto an open shift slot or calendar cell." }),
           ]),
-          pill(floats.filter(function (f) { return !f.assigned_shift_id; }).length + " Available", "secondary"),
+          pill(availFloats.length + " Ready", "secondary"),
         ]),
         el(
           "div",
           { class: "vc-float-grid" },
           floats.map(function (fl) {
             const assigned = Boolean(fl.assigned_shift_id);
-            return el("div", { class: "vc-float-card" + (assigned ? " assigned" : "") }, [
-              el("div", { class: "vc-row-between" }, [
-                el("strong", { class: "font-title text-title-md text-on-surface", text: fl.name }),
-                pill(assigned ? "Assigned" : fl.role, assigned ? "success" : "secondary"),
-              ]),
-              el("span", { class: "font-body text-body-sm text-muted", text: fl.home_base }),
-              el("span", { class: "font-mono text-mono-sm text-on-surface", text: fl.certifications }),
-              el("span", { class: "font-body text-body-sm text-primary", text: assigned ? "Deployed to open shift" : fl.availability }),
-            ]);
+            const flCard = el(
+              "div",
+              {
+                class: "vc-float-card" + (assigned ? " assigned" : ""),
+                draggable: !assigned ? "true" : "false",
+                style: !assigned ? "cursor:grab;" : "",
+              },
+              [
+                el("div", { class: "vc-row-between" }, [
+                  el("strong", { class: "font-title text-title-md text-on-surface", text: fl.name }),
+                  pill(assigned ? "Assigned" : fl.role, assigned ? "success" : "secondary"),
+                ]),
+                el("span", { class: "font-body text-body-sm text-muted", text: fl.home_base }),
+                el("span", { class: "font-body text-body-sm text-primary", text: assigned ? "Deployed to shift" : fl.availability }),
+              ]
+            );
+            if (!assigned) {
+              flCard.addEventListener("dragstart", function (ev) {
+                ev.dataTransfer.setData("text/plain", "float:" + fl.id);
+                ev.dataTransfer.effectAllowed = "copyMove";
+              });
+            }
+            return flCard;
           })
         ),
       ])
@@ -6039,6 +6627,11 @@
         state.wristbandVerified = false;
         state.scheduleTab = "shifts";
         state.scheduleHomeFilter = "all";
+        state.scheduleCalendarView = "week";
+        state.scheduleSelectedDay = "wed";
+        state.scheduleSelectedHomeId = "quincy";
+        state.scheduleSelectedShiftId = null;
+        state.censusDetailModalResidentId = null;
         state.scheduleShiftPeriod = "all";
         state.scheduleOpenOnly = false;
         state.scheduleActivityCat = "all";

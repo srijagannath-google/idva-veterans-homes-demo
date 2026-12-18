@@ -198,9 +198,9 @@ def test_replay_service_honest_missing_capture_and_sha256_tamper_detection(isola
 def test_valorcare_end_to_end_seven_screen_flow_and_ui_hygiene(isolated_replay_env: Path) -> None:
     studio_client = TestClient(studio_app)
 
-    # 1. Initial ValorCare state loads cleanly
+    # 1. Initial ValorCare state loads cleanly (13 detailed veterans across all 5 homes)
     s0 = studio_client.get("/api/valorcare/state").json()
-    assert s0["badges"]["census_count"] == 24
+    assert s0["badges"]["census_count"] == 13
     assert s0["badges"]["overdue_turn_count"] == 1
     initial_meds_due = s0["badges"]["meds_due_count"]
     quincy_occ_0 = next(h["occupied"] for h in s0["homes"] if h["id"] == "quincy")
@@ -258,7 +258,7 @@ def test_valorcare_end_to_end_seven_screen_flow_and_ui_hygiene(isolated_replay_e
     )
     assert admit.status_code == 200
     s1 = admit.json()["state"]
-    assert s1["badges"]["census_count"] == 25
+    assert s1["badges"]["census_count"] == 14
     assert s1["badges"]["meds_due_count"] == initial_meds_due + 3
     assert any(r["id"] == "navarro" for r in s1["residents"])
     assert next(h["occupied"] for h in s1["homes"] if h["id"] == "quincy") == quincy_occ_0 + 1
@@ -349,7 +349,7 @@ def test_valorcare_end_to_end_seven_screen_flow_and_ui_hygiene(isolated_replay_e
     # 8. Reset restores exact initial ValorCare state
     studio_client.post("/api/demo/reset")
     s_reset = studio_client.get("/api/valorcare/state").json()
-    assert s_reset["badges"]["census_count"] == 24
+    assert s_reset["badges"]["census_count"] == 13
     assert s_reset["badges"]["overdue_turn_count"] == 1
     assert s_reset["benefit_alert"]["billing_status"] == "ACTIVE_NEEDS_PAUSE"
 
@@ -516,7 +516,7 @@ def test_multi_home_auto_packaging_queue_waitlist_and_sibling_auto_withdrawal(
     assert set(r4_data["auto_withdrawn_ids"]) == {l_id, m_id}
     final_state = r4_data["state"]
     assert any(r["id"] == "navarro" for r in final_state["residents"])
-    assert final_state["badges"]["census_count"] == 25
+    assert final_state["badges"]["census_count"] == 14
     sib_lasalle = next(a for a in final_state["admissions_applications"] if a["id"] == l_id)
     assert sib_lasalle["stage"] == "WITHDRAWN_ADMITTED_ELSEWHERE"
 
@@ -702,6 +702,7 @@ def test_unified_facility_schedule_shifts_activities_visits_and_reset(isolated_r
         "/api/valorcare/schedule/shifts/add",
         json={
             "home_id": "lasalle",
+            "day_key": "thu",
             "wing": "Memory Care — Wing A",
             "shift_period": "Evening",
             "role": "RN",
@@ -711,6 +712,16 @@ def test_unified_facility_schedule_shifts_activities_visits_and_reset(isolated_r
     )
     assert add_sh.status_code == 200
     assert any(s["staff_name"] == "M. Torres, RN" for s in add_sh.json()["state"]["facility_schedule"]["staff_shifts"])
+
+    # 3b. Move a nurse shift card to another day & shift period on the calendar
+    moved = studio_client.post(
+        "/api/valorcare/schedule/shifts/move",
+        json={"shift_id": "shf-qui-day-rn", "day_key": "thu", "shift_period": "Evening"},
+    )
+    assert moved.status_code == 200
+    moved_sh = next(s for s in moved.json()["state"]["facility_schedule"]["staff_shifts"] if s["id"] == "shf-qui-day-rn")
+    assert moved_sh["day_key"] == "thu"
+    assert moved_sh["shift_period"] == "Evening"
 
     # 4. Complete an activity & schedule a new resident PT session
     act_done = studio_client.post(
