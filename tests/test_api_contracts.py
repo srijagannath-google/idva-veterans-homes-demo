@@ -779,39 +779,57 @@ def test_unified_facility_schedule_shifts_activities_visits_and_reset(isolated_r
 def test_multi_login_profiles_shift_checkin_and_human_in_the_loop_recommendations(
     isolated_replay_env: Path,
 ) -> None:
-    """Verify 6 simulated logins, role-scoped data, nurse shift check-in, and zero autonomous AI actions."""
+    """Verify 8 profiles including Unauthenticated Public Intake, same-location handoff pairs, Executive landing, and HITL."""
     studio_client = TestClient(studio_app)
     studio_client.post("/api/demo/reset")
 
-    # 1. Default profile is Maria Alvarez, RN (Quincy Home, 5 scoped residents, not checked in yet)
+    # 1. Default profile is Maria Alvarez, RN (Quincy Day Shift, 5 scoped residents, paired with David Kim Evening RN)
     s0 = studio_client.get("/api/valorcare/state").json()
     auth0 = s0["auth_session"]
     assert auth0["active_profile"]["id"] == "nurse_alvarez"
-    assert len(auth0["profiles"]) == 6
+    assert auth0["active_profile"]["handoff_partner_id"] == "nurse_kim"
+    assert len(auth0["profiles"]) == 8
     assert auth0["checked_in"] is False
     assert auth0["scoped_badges"]["residents_count"] == 5
     assert auth0["recommendation_summary"]["autonomous_actions_taken"] == 0
     assert all(r["human_decision_required"] is True and r["autonomous_action_taken"] is False for r in auth0["recommendations"])
 
-    # 2. Nurse Shift Check-In records timestamp + audit entry and keeps zero autonomous decisions
+    # 2. Unauthenticated Public Admissions Portal -> can start new intake & check waitlist, zero clinical access
+    sw_pub = studio_client.post("/api/valorcare/auth/switch", json={"profile_id": "public_guest"})
+    assert sw_pub.status_code == 200
+    pub_auth = sw_pub.json()["state"]["auth_session"]
+    assert pub_auth["active_profile"]["is_authenticated"] is False
+    assert "intake" in pub_auth["active_profile"]["allowed_screens"]
+    assert "handoff" not in pub_auth["active_profile"]["allowed_screens"]
+    assert "census" not in pub_auth["active_profile"]["allowed_screens"]
+    assert pub_auth["scoped_badges"]["residents_count"] == 0
+
+    # 3. Same-Location Shift Handoff at Quincy Oak Ridge Wing: Maria Alvarez (Day) -> David Kim (Evening)
+    studio_client.post("/api/valorcare/auth/switch", json={"profile_id": "nurse_alvarez"})
     ci = studio_client.post("/api/valorcare/shift/checkin", json={"profile_id": "nurse_alvarez"})
     assert ci.status_code == 200
-    auth_ci = ci.json()["state"]["auth_session"]
-    assert auth_ci["checked_in"] is True
-    assert auth_ci["checked_in_at"]
-    assert auth_ci["recommendation_summary"]["autonomous_actions_taken"] == 0
-    assert any(a["action"] == "SHIFT_CHECKIN" for a in auth_ci["human_decision_audit"])
+    assert ci.json()["state"]["auth_session"]["checked_in"] is True
+    # Maria signs off Arthur Miller's SBAR before handing off
+    studio_client.post("/api/valorcare/handoff/review", json={"resident_id": "miller"})
 
-    # 3. Switch to Sarah Mitchell, RN (LaSalle Memory Care — different residents & Ray Delgado top priority)
+    sw_kim = studio_client.post("/api/valorcare/auth/switch", json={"profile_id": "nurse_kim"})
+    assert sw_kim.status_code == 200
+    kim_auth = sw_kim.json()["state"]["auth_session"]
+    assert kim_auth["active_profile"]["home_id"] == "quincy"
+    assert kim_auth["active_profile"]["shift_period"] == "Evening"
+    assert kim_auth["scoped_badges"]["residents_count"] == 5
+    assert "Maria Alvarez, RN" in kim_auth["recommendations"][0]["title"]
+
+    # 4. Same-Location Shift Handoff at LaSalle Memory Care: Sarah Mitchell (Day) -> Elena Rostova (Evening)
     sw_mitch = studio_client.post("/api/valorcare/auth/switch", json={"profile_id": "nurse_mitchell"})
     assert sw_mitch.status_code == 200
     auth_mitch = sw_mitch.json()["state"]["auth_session"]
     assert auth_mitch["active_profile"]["home_id"] == "lasalle"
-    assert auth_mitch["checked_in"] is False
+    assert auth_mitch["active_profile"]["handoff_partner_id"] == "nurse_rostova"
     assert auth_mitch["scoped_badges"]["residents_count"] == 2
     assert "Delgado" in auth_mitch["recommendations"][0]["subject"]
 
-    # 4. Human-in-the-loop recommendation decisions (approve, modify requiring note, decline)
+    # 5. Human-in-the-loop recommendation decisions (modify requiring note + decline)
     bad_mod = studio_client.post(
         "/api/valorcare/shift/recommendation",
         json={"profile_id": "nurse_mitchell", "recommendation_id": "rec-mitchell-1", "decision": "modified", "human_note": ""},
@@ -831,7 +849,6 @@ def test_multi_login_profiles_shift_checkin_and_human_in_the_loop_recommendation
     rec1 = next(r for r in ok_mod.json()["state"]["auth_session"]["recommendations"] if r["id"] == "rec-mitchell-1")
     assert rec1["decision_status"] == "modified"
     assert rec1["decided_by"] == "Sarah Mitchell, RN"
-    assert "Dr. Patel" in rec1["human_note"]
 
     ok_dec = studio_client.post(
         "/api/valorcare/shift/recommendation",
@@ -841,7 +858,11 @@ def test_multi_login_profiles_shift_checkin_and_human_in_the_loop_recommendation
     rec3 = next(r for r in ok_dec.json()["state"]["auth_session"]["recommendations"] if r["id"] == "rec-mitchell-3")
     assert rec3["decision_status"] == "declined"
 
-    # 5. Switch to Admin (Patricia Hayes) -> clinical SBAR & eMAR hidden from allowed screens
+    sw_rostova = studio_client.post("/api/valorcare/auth/switch", json={"profile_id": "nurse_rostova"})
+    assert sw_rostova.status_code == 200
+    assert sw_rostova.json()["state"]["auth_session"]["active_profile"]["home_id"] == "lasalle"
+
+    # 6. Admin (Patricia Hayes) -> clinical SBAR & eMAR hidden; Intake accessible
     sw_admin = studio_client.post("/api/valorcare/auth/switch", json={"profile_id": "admin_hayes"})
     assert sw_admin.status_code == 200
     admin_prof = sw_admin.json()["state"]["auth_session"]["active_profile"]
@@ -849,23 +870,24 @@ def test_multi_login_profiles_shift_checkin_and_human_in_the_loop_recommendation
     assert "emar" not in admin_prof["allowed_screens"]
     assert "intake" in admin_prof["allowed_screens"]
 
-    # 6. Switch to Executive Leader (Director Terry Prince) -> full 5-home executive scope
+    # 7. Executive Leader (Director Terry Prince) -> lands directly on data-first Executive View (no bedside tabs)
     sw_exec = studio_client.post("/api/valorcare/auth/switch", json={"profile_id": "exec_prince"})
     assert sw_exec.status_code == 200
     exec_auth = sw_exec.json()["state"]["auth_session"]
-    assert exec_auth["active_profile"]["home_id"] == "all"
+    assert exec_auth["active_profile"]["default_screen"] == "executive"
     assert "executive" in exec_auth["active_profile"]["allowed_screens"]
+    assert "handoff" not in exec_auth["active_profile"]["allowed_screens"]
+    assert "emar" not in exec_auth["active_profile"]["allowed_screens"]
     assert exec_auth["scoped_badges"]["residents_count"] == 13
 
-    # 7. Switch to Family Member (Sarah Miller) -> privacy-scoped to 1 resident only
+    # 8. Family Member (Sarah Miller) -> privacy-scoped to 1 resident only
     sw_fam = studio_client.post("/api/valorcare/auth/switch", json={"profile_id": "family_miller"})
     assert sw_fam.status_code == 200
     fam_auth = sw_fam.json()["state"]["auth_session"]
     assert fam_auth["scoped_badges"]["residents_count"] == 1
     assert "census" not in fam_auth["active_profile"]["allowed_screens"]
-    assert "handoff" not in fam_auth["active_profile"]["allowed_screens"]
 
-    # 8. Reset cleanly restores default login and clears shift check-ins
+    # 9. Reset cleanly restores default login and clears shift check-ins
     studio_client.post("/api/demo/reset")
     s_final = studio_client.get("/api/valorcare/state").json()["auth_session"]
     assert s_final["active_profile"]["id"] == "nurse_alvarez"

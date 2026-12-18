@@ -1,6 +1,7 @@
-"""Simulated multi-role login profiles, Nurse Shift Check-In, and Human-in-the-Loop AI recommendations.
+"""Simulated multi-role login profiles (including Unauthenticated Public Admissions & Same-Location Shift Handoff Pairs),
+Nurse Shift Check-In, and Human-in-the-Loop AI recommendations.
 
-Every recommendation generated here is strictly advisory ("Recommendation Only — Human Decision Required").
+Every recommendation generated here is strictly advisory ("Advisory Only — Human Decision Required").
 No clinical order, medication hold, billing notice, staffing change, or family call is ever executed
 automatically without explicit staff approval logged with clinician name, role, and timestamp.
 """
@@ -13,66 +14,132 @@ from typing import Any
 DEFAULT_PROFILE_ID = "nurse_alvarez"
 
 DEMO_LOGIN_PROFILES: list[dict[str, Any]] = [
+    # -----------------------------------------------------------------------
+    # 1. Public / Unauthenticated Veteran & Family Admissions Portal
+    # -----------------------------------------------------------------------
+    {
+        "id": "public_guest",
+        "name": "Veteran / Family Applicant",
+        "short_name": "Public Portal",
+        "initials": "IL",
+        "avatar_tone": "teal",
+        "is_authenticated": False,
+        "role_group": "public",
+        "role_label": "Public Access (No Login)",
+        "rbac_role": "FAMILY_POA",
+        "home_id": "all",
+        "home_name": "Illinois Veterans' Homes — Public Portal",
+        "home_short": "Public",
+        "unit_label": "Apply Online • No Account Required",
+        "shift_label": "Open 24/7 • EN • ES • PL • TL",
+        "allowed_screens": ["home", "intake", "schedule"],
+        "default_screen": "home",
+        "scope_summary": "Unauthenticated public view — any veteran or family member can start a new multi-home application, check waitlist position, or view visiting hours",
+    },
+    # -----------------------------------------------------------------------
+    # 2. Same-Location Shift Handoff Pair #1 — Quincy Home (Oak Ridge Wing)
+    # -----------------------------------------------------------------------
     {
         "id": "nurse_alvarez",
         "name": "Maria Alvarez, RN",
         "short_name": "M. Alvarez, RN",
         "initials": "MA",
         "avatar_tone": "navy",
+        "is_authenticated": True,
         "role_group": "nurse",
-        "role_label": "Charge Nurse (RN)",
+        "role_label": "Day Charge Nurse (RN)",
         "rbac_role": "NURSE",
         "home_id": "quincy",
         "home_name": "Quincy Veterans' Home",
         "home_short": "Quincy",
         "unit_label": "Oak Ridge Wing & Skilled Rehab",
+        "shift_period": "Day",
         "shift_label": "Day Shift • 07:00–15:00",
+        "handoff_partner_id": "nurse_kim",
+        "handoff_partner_label": "Hand Off to Evening RN (David Kim, RN)",
         "allowed_screens": ["home", "census", "handoff", "emar", "schedule", "intake"],
         "default_screen": "home",
-        "scope_summary": "Quincy Oak Ridge Wing & Skilled Rehab (5 assigned residents)",
+        "scope_summary": "Quincy Oak Ridge Wing — Day Shift (07:00–15:00) • 5 assigned residents • Hands off to David Kim, RN",
     },
+    {
+        "id": "nurse_kim",
+        "name": "David Kim, RN",
+        "short_name": "D. Kim, RN",
+        "initials": "DK",
+        "avatar_tone": "usaf",
+        "is_authenticated": True,
+        "role_group": "nurse",
+        "role_label": "Evening Charge Nurse (RN)",
+        "rbac_role": "NURSE",
+        "home_id": "quincy",
+        "home_name": "Quincy Veterans' Home",
+        "home_short": "Quincy",
+        "unit_label": "Oak Ridge Wing & Skilled Rehab",
+        "shift_period": "Evening",
+        "shift_label": "Evening Shift • 15:00–23:00",
+        "handoff_partner_id": "nurse_alvarez",
+        "handoff_partner_label": "Switch to Day RN (Maria Alvarez, RN)",
+        "allowed_screens": ["home", "census", "handoff", "emar", "schedule", "intake"],
+        "default_screen": "home",
+        "scope_summary": "Quincy Oak Ridge Wing — Evening Shift (15:00–23:00) • Receives live Day-Shift handoff from Maria Alvarez, RN",
+    },
+    # -----------------------------------------------------------------------
+    # 3. Same-Location Shift Handoff Pair #2 — LaSalle Home (Memory Care Wing A)
+    # -----------------------------------------------------------------------
     {
         "id": "nurse_mitchell",
         "name": "Sarah Mitchell, RN",
         "short_name": "S. Mitchell, RN",
         "initials": "SM",
         "avatar_tone": "usmc",
+        "is_authenticated": True,
         "role_group": "nurse",
-        "role_label": "Memory Care Nurse (RN)",
+        "role_label": "Day Memory Care RN",
         "rbac_role": "NURSE",
         "home_id": "lasalle",
         "home_name": "LaSalle Veterans' Home",
         "home_short": "LaSalle",
         "unit_label": "Memory Care — Wing A",
+        "shift_period": "Day",
         "shift_label": "Day Shift • 07:00–15:00",
+        "handoff_partner_id": "nurse_rostova",
+        "handoff_partner_label": "Hand Off to Evening Nurse (Elena Rostova, LPN)",
         "allowed_screens": ["home", "census", "handoff", "emar", "schedule", "intake"],
         "default_screen": "home",
-        "scope_summary": "LaSalle Memory Care Wing A & Illinois Valley Wing (2 assigned residents)",
+        "scope_summary": "LaSalle Memory Care Wing A — Day Shift (07:00–15:00) • Ray Delgado conflict & weight watch • Hands off to Elena Rostova, LPN",
     },
     {
-        "id": "nurse_vance",
-        "name": "Marcus Vance, LPN",
-        "short_name": "M. Vance, LPN",
-        "initials": "MV",
+        "id": "nurse_rostova",
+        "name": "Elena Rostova, LPN",
+        "short_name": "E. Rostova, LPN",
+        "initials": "ER",
         "avatar_tone": "army",
+        "is_authenticated": True,
         "role_group": "nurse",
-        "role_label": "Floor Nurse (LPN)",
+        "role_label": "Evening Memory Care LPN",
         "rbac_role": "NURSE",
-        "home_id": "manteno",
-        "home_name": "Manteno Veterans' Home",
-        "home_short": "Manteno",
-        "unit_label": "Prairie Wing A & B",
-        "shift_label": "Day Shift • 07:00–15:00",
+        "home_id": "lasalle",
+        "home_name": "LaSalle Veterans' Home",
+        "home_short": "LaSalle",
+        "unit_label": "Memory Care — Wing A",
+        "shift_period": "Evening",
+        "shift_label": "Evening Shift • 15:00–23:00",
+        "handoff_partner_id": "nurse_mitchell",
+        "handoff_partner_label": "Switch to Day RN (Sarah Mitchell, RN)",
         "allowed_screens": ["home", "census", "handoff", "emar", "schedule"],
         "default_screen": "home",
-        "scope_summary": "Manteno Prairie Wing A & B (2 assigned residents • Droplet Precaution unit)",
+        "scope_summary": "LaSalle Memory Care Wing A — Evening Shift (15:00–23:00) • Receives live Day-Shift handoff on Ray Delgado & Dorothy Keller",
     },
+    # -----------------------------------------------------------------------
+    # 4. Nursing Home Administration
+    # -----------------------------------------------------------------------
     {
         "id": "admin_hayes",
         "name": "Patricia Hayes",
         "short_name": "P. Hayes, Admin",
         "initials": "PH",
         "avatar_tone": "usaf",
+        "is_authenticated": True,
         "role_group": "admin",
         "role_label": "Admissions & Home Admin",
         "rbac_role": "SOCIAL_WORKER",
@@ -83,32 +150,40 @@ DEMO_LOGIN_PROFILES: list[dict[str, Any]] = [
         "shift_label": "Admin Hours • 08:00–16:30",
         "allowed_screens": ["home", "intake", "census", "schedule"],
         "default_screen": "home",
-        "scope_summary": "Multi-home admission packets, waitlists, tours & 38 CFR § 51.41 notices",
+        "scope_summary": "New intakes, multi-home packet queue, waitlists, tours & 38 CFR § 51.41 notices",
     },
+    # -----------------------------------------------------------------------
+    # 5. Executive Leadership (Lands Directly on Data-First Executive Dashboard)
+    # -----------------------------------------------------------------------
     {
         "id": "exec_prince",
         "name": "Director Terry Prince",
         "short_name": "Dir. T. Prince",
         "initials": "TP",
         "avatar_tone": "gold",
+        "is_authenticated": True,
         "role_group": "executive",
-        "role_label": "Statewide Executive Leader",
+        "role_label": "Statewide Executive Director",
         "rbac_role": "DIRECTOR",
         "home_id": "all",
         "home_name": "All 5 Illinois Veterans' Homes",
         "home_short": "Statewide",
         "unit_label": "IDVA Executive Leadership",
-        "shift_label": "5-Home Statewide Oversight",
-        "allowed_screens": ["home", "executive", "intake", "census", "schedule", "handoff", "emar"],
-        "default_screen": "home",
-        "scope_summary": "All 5 homes (742/810 occupancy), staffing coverage, VA survey & billing governance",
+        "shift_label": "5-Home Data & Executive Oversight",
+        "allowed_screens": ["executive", "schedule", "intake", "census"],
+        "default_screen": "executive",
+        "scope_summary": "Data-first Executive Dashboard: 5-home occupancy (742/810), staffing charts, VA survey & billing governance",
     },
+    # -----------------------------------------------------------------------
+    # 6. Signed-In Veteran Family Member (Privacy-Scoped)
+    # -----------------------------------------------------------------------
     {
         "id": "family_miller",
         "name": "Sarah Miller",
         "short_name": "Sarah Miller",
         "initials": "SF",
         "avatar_tone": "teal",
+        "is_authenticated": True,
         "role_group": "family",
         "role_label": "Veteran Family Member",
         "rbac_role": "FAMILY_POA",
@@ -120,7 +195,7 @@ DEMO_LOGIN_PROFILES: list[dict[str, Any]] = [
         "allowed_screens": ["home", "schedule", "intake"],
         "default_screen": "home",
         "family_resident_id": "miller",
-        "scope_summary": "Privacy-scoped view for Arthur Miller's care updates, visits & activities only",
+        "scope_summary": "Privacy-scoped view for Arthur Miller's morning care updates, visits & family application tracking",
     },
 ]
 
@@ -225,7 +300,7 @@ def _build_recommendations_for_profile(
             clinical_facts=(
                 "Q2H pressure-relief turn overdue since 07:15 following right hip arthroplasty. "
                 f"Latest vitals: BP {oconnor.get('vitals', {}).get('bp', '122/74')}, "
-                f"SpO2 {oconnor.get('vitals', {}).get('spo2', '98%')}, pain {oconnor.get('vitals', {}).get('pain', '3/10')}."
+                f"SpO2 {oconnor.get('vitals', {}).get('spo2', '98%')}, pain {oconnor.get('vitals', {}).get('pain', '2 / 10')}."
             ),
             ai_recommendation=(
                 "Visit Room 212-B first before routine morning rounds: reposition to left side, inspect "
@@ -306,21 +381,113 @@ def _build_recommendations_for_profile(
             rank=4,
             priority="PRIORITY",
             category="Unit Readiness & Aspiration Safety",
-            title="Dysphagia Tray Check & Evening Shift Float Review",
-            subject=f"Robert Kowalski (Rm 206-B) & Quincy Schedule ({open_quincy} open shift)",
+            title="Dysphagia Tray Check & Evening Shift Handoff Prep",
+            subject=f"Robert Kowalski (Rm 206-B) & Quincy Unit ({open_quincy} open shift)",
             clinical_facts=(
                 f"Robert Kowalski ({kowalski.get('primary_dx', 'CVA Dysphagia')}) requires nectar-thick liquids "
-                f"at breakfast. Quincy currently has {open_quincy} open shift(s) on today's schedule."
+                f"at meals. Quincy currently has {open_quincy} open shift(s) on today's schedule."
             ),
             ai_recommendation=(
-                "Verify nectar-thick liquid bedside signage at Room 206-B prior to 08:00 breakfast service and "
-                "review Regional Float Pool candidates for any open Quincy evening slot."
+                "Verify nectar-thick liquid bedside signage at Room 206-B before meal tray delivery and finalize "
+                "your SBAR notes ahead of the 15:00 handoff to Evening Charge Nurse David Kim, RN."
             ),
-            rationale="Prevents aspiration events and keeps evening RN/CNA ratios above state minimum.",
+            rationale="Prevents aspiration events and keeps the 15:00 Day-to-Evening handoff seamless.",
             action_target={
-                "screen": "schedule",
-                "schedule_home_filter": "quincy",
-                "cta": "Open Quincy Schedule",
+                "screen": "handoff",
+                "resident_id": "kowalski",
+                "cta": "Open Shift Handoff",
+            },
+        )
+
+    elif pid == "nurse_kim":
+        # Incoming Evening Charge Nurse at the EXACT SAME Quincy Oak Ridge Wing — reflects LIVE Day-Shift state!
+        quincy_res = [r for r in state.get("residents", []) if r.get("home_id") == "quincy"]
+        reviewed_day = sum(1 for r in quincy_res if r.get("sbar", {}).get("reviewed"))
+        unread_day = len(quincy_res) - reviewed_day
+        miller = rmap.get("miller", {})
+        washington = rmap.get("washington", {})
+        oconnor = rmap.get("oconnor", {})
+        miller_due = sum(
+            1 for m in miller.get("medications", []) if str(m.get("status") or "").lower() in ("due", "prn_check")
+        )
+        oc_done = bool(oconnor.get("rounding", {}).get("badge_tone") == "success")
+
+        _add(
+            rec_id="rec-kim-1",
+            rank=1,
+            priority="URGENT" if unread_day > 0 else "HIGH",
+            category="Day → Evening Shift Handoff (Quincy Oak Ridge)",
+            title=f"Incoming Handoff from Maria Alvarez, RN ({reviewed_day}/{len(quincy_res)} SBARs Reviewed)",
+            subject="Quincy Oak Ridge Wing & Skilled Rehab • 15:00 Shift Change",
+            clinical_facts=(
+                f"Day Charge Nurse Maria Alvarez, RN reviewed {reviewed_day} of {len(quincy_res)} Quincy SBARs "
+                f"({unread_day} still open for evening review). Latest Arthur Miller situation: "
+                f"{miller.get('sbar', {}).get('s', 'Monitoring bilateral ankle edema and morning diuretic response.')}"
+            ),
+            ai_recommendation=(
+                "Walk the 5 Quincy Oak Ridge SBAR cards first with outgoing RN Maria Alvarez, verifying any "
+                "new dictated notes on Arthur Miller (Rm 204-A) and Eleanor Washington (Rm 209-A) before starting 16:00 rounds."
+            ),
+            rationale="Guarantees zero dropped clinical details across the 15:00 Day-to-Evening transition.",
+            action_target={
+                "screen": "handoff",
+                "resident_id": "miller",
+                "cta": "Review Quincy SBARs",
+            },
+            already_resolved=unread_day == 0,
+            resolved_note="All Quincy SBAR handoffs reviewed." if unread_day == 0 else "",
+        )
+
+        _add(
+            rec_id="rec-kim-2",
+            rank=2,
+            priority="HIGH",
+            category="Evening Respiratory & O2 Follow-Up",
+            title="16:00 SpO2 Recheck & Evening BP Follow-Up",
+            subject="Eleanor Washington • Rm 209-A (Oak Ridge Wing)",
+            clinical_facts=(
+                f"Latest recorded vitals from Day Shift: BP {washington.get('vitals', {}).get('bp', '148/90')}, "
+                f"SpO2 {washington.get('vitals', {}).get('spo2', '92%')} on 2L NC. "
+                f"Day SBAR status: {'Reviewed ✓' if washington.get('sbar', {}).get('reviewed') else 'Pending RN sign-off'}."
+            ),
+            ai_recommendation=(
+                "Perform a 16:00 pulse oximetry and blood pressure recheck at Room 209-A and confirm whether "
+                "daytime respiratory therapy or Dr. Patel follow-up orders were entered."
+            ),
+            rationale="Tracks evening oxygen stability in COPD before night hours.",
+            action_target={
+                "screen": "rounding",
+                "resident_id": "washington",
+                "resident_modal_tab": "checkin",
+                "cta": "Open Bedside Vitals",
+            },
+        )
+
+        _add(
+            rec_id="rec-kim-3",
+            rank=3,
+            priority="HIGH",
+            category="Post-Diuretic & Evening Med Pass Follow-Up",
+            title="Evening Fluid Response & Med Pass Verification",
+            subject="Arthur Miller (Rm 204-A) & Thomas O'Connor (Rm 212-B)",
+            clinical_facts=(
+                f"Arthur Miller has {miller_due} remaining scheduled med(s) in queue; "
+                + (
+                    "Thomas O'Connor's daytime turn & skin check was COMPLETED by Day Shift."
+                    if oc_done
+                    else "Thomas O'Connor's Q2H hip turn was NOT yet marked complete on Day Shift — check Room 212-B immediately."
+                )
+            ),
+            ai_recommendation=(
+                "Assess Arthur Miller's ankle edema and urine output following daytime Furosemide, and "
+                "keep Thomas O'Connor on his scheduled Q2H evening repositioning cadence."
+            ),
+            rationale="Closes the loop on daytime medications and post-op turning schedule.",
+            action_target={
+                "screen": "emar" if miller_due > 0 else "rounding",
+                "resident_id": "miller" if miller_due > 0 else "oconnor",
+                "resident_modal_tab": "checkin",
+                "cta": "Open Med Pass (eMAR)" if miller_due > 0 else "Open Bedside Check-In",
             },
         )
 
@@ -401,82 +568,86 @@ def _build_recommendations_for_profile(
             },
         )
 
-    elif pid == "nurse_vance":
-        patterson = rmap.get("patterson", {})
-        henderson = rmap.get("henderson", {})
-        open_manteno = sum(
-            1
-            for s in state.get("facility_schedule", {}).get("staff_shifts", [])
-            if s.get("home_id") == "manteno" and str(s.get("status") or "").lower().startswith("open")
-        )
+    elif pid == "nurse_rostova":
+        # Incoming Evening Nurse at LaSalle Memory Care Wing A — picks up Sarah Mitchell's Day Shift handoff!
+        delgado = rmap.get("delgado", {})
+        keller = rmap.get("keller", {})
+        delgado_signed = bool(delgado.get("sbar", {}).get("reviewed"))
+
         _add(
-            rec_id="rec-vance-1",
+            rec_id="rec-rostova-1",
             rank=1,
             priority="URGENT",
-            category="Infection Control & P.A. 100-0632 Watch",
-            title="Droplet Precaution Check & Wing B Respiratory Assessment",
-            subject=f"Walter Patterson • Rm {patterson.get('room', '314-B')} (Prairie Wing)",
+            category="Day → Evening Shift Handoff (LaSalle Memory Care)",
+            title=(
+                "Ray Delgado Evening Orthostatic BP & Bedtime Med Watch"
+                if delgado_signed
+                else "URGENT: Day Shift SBAR Conflict Still Unsigned for Ray Delgado"
+            ),
+            subject='Raymond "Ray" Delgado • Rm 214-A (Handoff from Sarah Mitchell, RN)',
             clinical_facts=(
-                f"Active droplet precaution (COPD • SpO2 {patterson.get('vitals', {}).get('spo2', '94%')}, "
-                f"BP {patterson.get('vitals', {}).get('bp', '130/76')}). Wing B has 2 respiratory watch cases "
-                "under Illinois P.A. 100-0632 24-hour reporting surveillance."
+                (
+                    "Day RN Sarah Mitchell SIGNED the Tamsulosin/Carvedilol conflict SBAR and notified Dr. Patel. "
+                    f"Latest BP: {delgado.get('vitals', {}).get('bp', '102/64')}, HR {delgado.get('vitals', {}).get('hr', '88 bpm')}."
+                )
+                if delgado_signed
+                else "Day Shift 24-hour Tamsulosin/Carvedilol orthostatic BP conflict (-34 mmHg) has NOT yet been signed off. Review SBAR immediately with outgoing RN Sarah Mitchell."
             ),
             ai_recommendation=(
-                "Verify full PPE caddy outside Room 314-B, obtain morning SpO2 & breath sounds, and confirm "
-                "infection-control log entry before 09:00 nursing huddle."
+                "Obtain sitting and standing BP prior to evening medications, verify MD hold order status on "
+                "Tamsulosin/Carvedilol, and keep 2-person assist & bed alarm active through evening hours."
             ),
-            rationale="Protects vulnerable residents on Prairie Wing and keeps state notification audit-ready.",
+            rationale="Evening dosing window carries highest risk of nocturnal orthostatic falls in memory care.",
             action_target={
-                "screen": "rounding",
-                "resident_id": "patterson",
-                "resident_modal_tab": "checkin",
-                "cta": "Open Bedside Check-In",
+                "screen": "handoff",
+                "resident_id": "delgado",
+                "cta": "Review Delgado SBAR",
             },
         )
 
         _add(
-            rec_id="rec-vance-2",
+            rec_id="rec-rostova-2",
             rank=2,
             priority="HIGH",
-            category="Off-Site VA Clinic Transport Prep",
-            title="13:30 Hines VA Cardiology Shuttle & Diabetic Meal Plan",
-            subject=f"Robert Henderson • Rm {henderson.get('room', '308-A')} (Prairie Wing A)",
+            category="Evening Nutrition & Family Follow-Up",
+            title="Dinner Intake Monitoring & Carmen Delgado Call Status",
+            subject='Raymond "Ray" Delgado • Weight Watch (-5.3% / 28d)',
             clinical_facts=(
-                "Scheduled for 13:30 VA transport to Hines VA Cardiology Clinic (CAD, Type 2 DM). "
-                f"Morning vitals stable: BP {henderson.get('vitals', {}).get('bp', '132/78')}, SpO2 {henderson.get('vitals', {}).get('spo2', '96%')}."
+                "Tracking 161.0 lb confirmed re-weigh (-9.0 lb / 28 days) with dietitian fortified meal plan "
+                "(prefers chicken soup & black coffee; right-ear hearing aid)."
             ),
             ai_recommendation=(
-                "Check pre-lunch blood glucose at 11:30, prepare printed medication reconciliation & clinic "
-                "transfer sheet by 12:30, and confirm transport escort handoff."
+                "Record percentage of dinner meal and oral fluids consumed at 18:00 and confirm whether wife "
+                "Carmen Delgado received her bilingual Spanish update today."
             ),
-            rationale="Prevents hypoglycemia during transport and gives VA cardiologist current med list.",
+            rationale="Ensures evening intake matches nutrition plan and keeps family aligned.",
             action_target={
                 "screen": "rounding",
-                "resident_id": "henderson",
-                "resident_modal_tab": "overview",
-                "cta": "Open Resident Profile",
+                "resident_id": "delgado",
+                "resident_modal_tab": "family",
+                "cta": "Open Weight & Family Tab",
             },
         )
 
         _add(
-            rec_id="rec-vance-3",
+            rec_id="rec-rostova-3",
             rank=3,
             priority="PRIORITY",
-            category="Unit Shift Coverage",
-            title=f"Review Manteno Schedule Coverage ({open_manteno} Open Shift)",
-            subject="Manteno Veterans' Home • Prairie Wing",
+            category="Evening Safety Check",
+            title="Evening Vitals & Nighttime Fall Precautions",
+            subject=f"Dorothy Keller • Rm {keller.get('room', '205-A')} (Illinois Valley Wing)",
             clinical_facts=(
-                f"Manteno currently shows {open_manteno} open shift(s) requiring coverage on the current weekly roster."
+                f"Stable on Day Shift (BP {keller.get('vitals', {}).get('bp', '126/74')}, SpO2 {keller.get('vitals', {}).get('spo2', '97%')})."
             ),
             ai_recommendation=(
-                "Review available Regional Float Pool staff on the Manteno calendar and propose a coverage "
-                "assignment for Charge Nurse / Scheduler confirmation."
+                "Complete routine evening vitals check and confirm call light & low bed lock before 21:00 quiet hours."
             ),
-            rationale="Avoids overtime fatigue and maintains safe Prairie Wing nurse-to-resident ratios.",
+            rationale="Standard preventive safety round for atrial fibrillation & anticoagulant monitoring.",
             action_target={
-                "screen": "schedule",
-                "schedule_home_filter": "manteno",
-                "cta": "Open Manteno Schedule",
+                "screen": "rounding",
+                "resident_id": "keller",
+                "resident_modal_tab": "checkin",
+                "cta": "Open Bedside Vitals",
             },
         )
 
@@ -499,7 +670,7 @@ def _build_recommendations_for_profile(
             ),
             ai_recommendation=(
                 "Verify DD-214 & VA Form 10-10EZ attachments on pending submissions, confirm family receipt of "
-                "open bed offers, and let human Admissions Coordinator advance each stage manually."
+                "open bed offers, and advance eligible applications in the Home Admissions Queue."
             ),
             rationale="Speeds veteran move-ins while ensuring statutory eligibility verification before admission.",
             action_target={
@@ -518,11 +689,11 @@ def _build_recommendations_for_profile(
             subject="Raymond Delgado • VA Rating 70%+ Exemption Review",
             clinical_facts=(
                 "Status: "
-                + ("Billing hold active & written confirmation queued." if bill_paused else "Automated eligibility alert flagged 70%+ VA disability award; awaiting human administrative hold.")
+                + ("Billing hold active & written confirmation queued." if bill_paused else "Eligibility alert flagged 70%+ VA disability award; awaiting administrative hold verification.")
             ),
             ai_recommendation=(
                 "Verify VA award letter on file and route the 38 CFR § 51.41 $0/month maintenance fee hold "
-                "notice to Executive Leadership for final authorization — no billing change is auto-posted."
+                "notice to Director Prince for authorization."
             ),
             rationale="Protects qualifying veteran families from erroneous monthly maintenance charges.",
             action_target={
@@ -585,8 +756,8 @@ def _build_recommendations_for_profile(
             rationale="Preserves maximum federal VA per-diem reimbursement across all 5 state homes.",
             action_target={
                 "screen": "executive",
-                "exec_tab": "overview",
-                "cta": "Open 5-Home Overview",
+                "exec_tab": "analytics",
+                "cta": "View Occupancy Charts",
             },
         )
 
@@ -602,7 +773,7 @@ def _build_recommendations_for_profile(
                 f"shifts filled ({open_shifts} open across Wednesday evening/night slots)."
             ),
             ai_recommendation=(
-                "Review drag-and-drop float recommendations on the 5-Home Schedule and approve cross-home "
+                "Review float coverage recommendations on the 5-Home Schedule and approve cross-home "
                 "float deployment before 14:00 to avoid agency staffing costs."
             ),
             rationale="Maintains 96%+ RN/CNA coverage using internal state float clinicians first.",
@@ -667,7 +838,9 @@ def build_auth_session_payload(
 
     # Compute per-profile scoped badge counts so switching users immediately adapts badges
     residents = state.get("residents", [])
-    if active["home_id"] == "all":
+    if active["role_group"] == "public":
+        scoped_res: list[dict[str, Any]] = []
+    elif active["home_id"] == "all":
         scoped_res = residents
     elif active["role_group"] == "family":
         scoped_res = [r for r in residents if r["id"] == active.get("family_resident_id")]
@@ -716,10 +889,15 @@ def switch_active_profile(state: dict[str, Any], profile_id: str) -> dict[str, A
     prof = get_profile(profile_id)
     auth = ensure_auth_state(state)
     auth["active_profile_id"] = prof["id"]
+    msg = (
+        "Switched to Unauthenticated Public Admissions Portal — no login required."
+        if prof["role_group"] == "public"
+        else f"Signed in as {prof['name']} ({prof['role_label']} • {prof['home_name']})."
+    )
     return {
         "ok": True,
         "profile": prof,
-        "message": f"Signed in as {prof['name']} ({prof['role_label']} • {prof['home_name']}).",
+        "message": msg,
     }
 
 
@@ -728,7 +906,6 @@ def perform_shift_checkin(state: dict[str, Any], profile_id: str | None = None) 
     pid = profile_id or auth["active_profile_id"]
     prof = get_profile(pid)
     now_label = datetime.now().strftime("%H:%M CST")
-    # Preserve consistent shift clock style while reflecting real check-in confirmation
     record = {
         "profile_id": prof["id"],
         "name": prof["name"],
@@ -747,7 +924,7 @@ def perform_shift_checkin(state: dict[str, Any], profile_id: str | None = None) 
             "role": prof["role_label"],
             "action": "SHIFT_CHECKIN",
             "title": f"Checked in for {prof['shift_label']} ({prof['home_name']})",
-            "note": "Pre-rounds AI priorities surfaced for human review — zero autonomous actions taken.",
+            "note": "Pre-rounds priorities surfaced for clinician review.",
         },
     )
     return {
@@ -772,7 +949,6 @@ def record_recommendation_decision(
     prof = get_profile(pid)
     now_label = datetime.now().strftime("%H:%M CST")
 
-    # Auto-mark shift check-in if a nurse reviews a priority directly
     if prof["role_group"] == "nurse" and prof["id"] not in auth["shift_checkins"]:
         auth["shift_checkins"][prof["id"]] = {
             "profile_id": prof["id"],
@@ -815,7 +991,7 @@ def record_recommendation_decision(
             "role": prof["role_label"],
             "action": label_map[norm],
             "title": f"Recommendation {recommendation_id} — {norm.title()}",
-            "note": clean_note or f"Explicit human sign-off recorded by {prof['name']}.",
+            "note": clean_note or f"Explicit staff sign-off recorded by {prof['name']}.",
         },
     )
     return {
