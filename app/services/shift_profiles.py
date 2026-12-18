@@ -32,9 +32,9 @@ DEMO_LOGIN_PROFILES: list[dict[str, Any]] = [
         "home_short": "Public",
         "unit_label": "Apply Online • No Account Required",
         "shift_label": "Open 24/7 • EN • ES • PL • TL",
-        "allowed_screens": ["home", "intake", "schedule"],
+        "allowed_screens": ["home", "intake"],
         "default_screen": "home",
-        "scope_summary": "Unauthenticated public view — any veteran or family member can start a new multi-home application, check waitlist position, or view visiting hours",
+        "scope_summary": "Unauthenticated public view — start a new multi-home application or check your own waitlist status (zero resident charts or schedules exposed)",
     },
     # -----------------------------------------------------------------------
     # 2. Same-Location Shift Handoff Pair #1 — Quincy Home (Oak Ridge Wing)
@@ -217,6 +217,7 @@ def ensure_auth_state(state: dict[str, Any]) -> dict[str, Any]:
             "shift_checkins": {},
             "recommendation_decisions": {},
             "human_decision_audit": [],
+            "guest_application_ids": [],
         },
     )
     if auth.get("active_profile_id") not in PROFILE_BY_ID:
@@ -224,7 +225,138 @@ def ensure_auth_state(state: dict[str, Any]) -> dict[str, Any]:
     auth.setdefault("shift_checkins", {})
     auth.setdefault("recommendation_decisions", {})
     auth.setdefault("human_decision_audit", [])
+    auth.setdefault("guest_application_ids", [])
     return auth
+
+
+def record_guest_applications(state: dict[str, Any], app_ids: list[str]) -> None:
+    """Remember applications submitted during an unauthenticated or family session."""
+    auth = ensure_auth_state(state)
+    pid = auth.get("active_profile_id")
+    if pid in ("public_guest", "family_miller"):
+        known = list(auth.get("guest_application_ids") or [])
+        for aid in app_ids:
+            if aid not in known:
+                known.append(aid)
+        auth["guest_application_ids"] = known
+
+
+def apply_privacy_redaction(payload: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
+    """Enforce backend privacy boundaries so unauthenticated/family API responses leak zero other-veteran PII."""
+    auth = ensure_auth_state(state)
+    active = get_profile(auth["active_profile_id"])
+    role_group = active["role_group"]
+    if role_group not in ("public", "family"):
+        return payload
+
+    guest_app_ids = set(auth.get("guest_application_ids") or [])
+    orig_sched = payload.get("facility_schedule") or {}
+
+    if role_group == "public":
+        # Unauthenticated public mode: ZERO resident PII, ZERO schedules, ZERO internal feeds, ZERO other applicants.
+        payload["residents"] = []
+        payload["operational_feed"] = []
+        payload["admissions_applications"] = [
+            a for a in (payload.get("admissions_applications") or []) if a.get("id") in guest_app_ids
+        ]
+        payload["facility_schedule"] = {
+            "schedule_date": orig_sched.get("schedule_date", ""),
+            "week_days": [],
+            "staff_shifts": [],
+            "available_floats": [],
+            "resident_schedule": [],
+            "visits_and_tours": [],
+        }
+        payload["schedule_summary"] = {
+            "schedule_date": orig_sched.get("schedule_date", ""),
+            "total_shifts": 0,
+            "filled_shifts": 0,
+            "open_shifts": 0,
+            "available_floats_count": 0,
+            "total_activities": 0,
+            "completed_activities": 0,
+            "total_visits": 0,
+            "checked_in_visits": 0,
+        }
+        payload["overlay"] = {}
+        payload["survey_binder"] = {"resident_name": "", "located_count": 0, "total_items": 0, "cfr_note": "", "items": []}
+        payload["benefit_alert"] = {"billing_status": "PUBLIC_VIEW"}
+        payload["weight_alert"] = {}
+        payload["infectious_disease_notice"] = {}
+        payload["badges"] = {
+            **payload.get("badges", {}),
+            "census_count": 0,
+            "unread_sbar_count": 0,
+            "meds_due_count": 0,
+            "overdue_turn_count": 0,
+            "open_shifts_count": 0,
+            "pending_admissions_count": len(payload["admissions_applications"]),
+        }
+        return payload
+
+    # Signed-in Family Member (Sarah Miller — strictly scoped to Arthur Miller + general Quincy community events only)
+    fam_res_id = active.get("family_resident_id") or "miller"
+    fam_home_id = active.get("home_id") or "quincy"
+    owned_residents = [r for r in (payload.get("residents") or []) if r.get("id") == fam_res_id]
+    surname = ""
+    if owned_residents:
+        surname = str(owned_residents[0].get("name", "")).split(",")[0].strip().lower()
+
+    def _is_own_or_community_activity(act: dict[str, Any]) -> bool:
+        if act.get("home_id") != fam_home_id:
+            return False
+        rname = str(act.get("resident_name") or "").lower()
+        if surname and surname in rname:
+            return True
+        # Allow strictly general facility-wide group activities with zero named individuals
+        return any(tok in rname for tok in ("all ", "open ", "residents", "wing", "dining", "chapel"))
+
+    def _is_own_visit(vst: dict[str, Any]) -> bool:
+        blob = (str(vst.get("resident_or_applicant") or "") + " " + str(vst.get("visitor_name") or "")).lower()
+        return bool(surname and surname in blob)
+
+    scoped_acts = [a for a in (orig_sched.get("resident_schedule") or []) if _is_own_or_community_activity(a)]
+    scoped_visits = [v for v in (orig_sched.get("visits_and_tours") or []) if _is_own_visit(v)]
+
+    payload["residents"] = owned_residents
+    payload["operational_feed"] = []
+    payload["admissions_applications"] = [
+        a for a in (payload.get("admissions_applications") or []) if a.get("id") in guest_app_ids
+    ]
+    payload["facility_schedule"] = {
+        "schedule_date": orig_sched.get("schedule_date", ""),
+        "week_days": [],
+        "staff_shifts": [],
+        "available_floats": [],
+        "resident_schedule": scoped_acts,
+        "visits_and_tours": scoped_visits,
+    }
+    payload["schedule_summary"] = {
+        "schedule_date": orig_sched.get("schedule_date", ""),
+        "total_shifts": 0,
+        "filled_shifts": 0,
+        "open_shifts": 0,
+        "available_floats_count": 0,
+        "total_activities": len(scoped_acts),
+        "completed_activities": sum(1 for a in scoped_acts if a.get("status") == "completed"),
+        "total_visits": len(scoped_visits),
+        "checked_in_visits": sum(1 for v in scoped_visits if v.get("status") == "checked_in"),
+    }
+    payload["overlay"] = {}
+    payload["survey_binder"] = {"resident_name": "", "located_count": 0, "total_items": 0, "cfr_note": "", "items": []}
+    payload["benefit_alert"] = {"billing_status": "FAMILY_VIEW"}
+    payload["weight_alert"] = {}
+    payload["infectious_disease_notice"] = {}
+    payload["badges"] = {
+        **payload.get("badges", {}),
+        "census_count": len(owned_residents),
+        "unread_sbar_count": 0,
+        "meds_due_count": 0,
+        "overdue_turn_count": 0,
+        "open_shifts_count": 0,
+        "pending_admissions_count": len(payload["admissions_applications"]),
+    }
+    return payload
 
 
 def _resident_map(state: dict[str, Any]) -> dict[str, dict[str, Any]]:

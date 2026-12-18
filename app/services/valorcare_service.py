@@ -64,8 +64,10 @@ from app.services.rules_engine import (
     validate_sbar_signoff,
 )
 from app.services.shift_profiles import (
+    apply_privacy_redaction,
     build_auth_session_payload,
     perform_shift_checkin,
+    record_guest_applications,
     record_recommendation_decision,
     switch_active_profile,
 )
@@ -762,7 +764,7 @@ class ValorCareService:
             binder_dict=binder_dict,
         )
 
-        return {
+        payload = {
             "shift_info": state["shift_info"],
             "auth_session": auth_session,
             "badges": badges,
@@ -803,6 +805,7 @@ class ValorCareService:
                 "polst_scan_url": "/api/assets/fixtures/polst_original_scan.png",
             },
         }
+        return apply_privacy_redaction(payload, state)
 
     # -----------------------------------------------------------------------
     # Screen 2: Veteran Intake & Admission (Overall + Per-Home Rules Driven)
@@ -2319,6 +2322,7 @@ class ValorCareService:
         home_names_list = ", ".join(get_home_profile(h)["short_name"].replace(" Home", "") for h in selected_homes)
         staging["submitted_multi_home"] = True
         staging["submitted_application_ids"] = [a["id"] for a in created_apps]
+        record_guest_applications(state, [a["id"] for a in created_apps])
         state["operational_feed"].insert(
             0,
             {

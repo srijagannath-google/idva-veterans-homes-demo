@@ -794,15 +794,35 @@ def test_multi_login_profiles_shift_checkin_and_human_in_the_loop_recommendation
     assert auth0["recommendation_summary"]["autonomous_actions_taken"] == 0
     assert all(r["human_decision_required"] is True and r["autonomous_action_taken"] is False for r in auth0["recommendations"])
 
-    # 2. Unauthenticated Public Admissions Portal -> can start new intake & check waitlist, zero clinical access
+    # 2. Unauthenticated Public Admissions Portal -> ZERO resident PII, ZERO schedules, ZERO other applicants
     sw_pub = studio_client.post("/api/valorcare/auth/switch", json={"profile_id": "public_guest"})
     assert sw_pub.status_code == 200
-    pub_auth = sw_pub.json()["state"]["auth_session"]
+    pub_state = sw_pub.json()["state"]
+    pub_auth = pub_state["auth_session"]
     assert pub_auth["active_profile"]["is_authenticated"] is False
-    assert "intake" in pub_auth["active_profile"]["allowed_screens"]
+    assert pub_auth["active_profile"]["allowed_screens"] == ["home", "intake"]
+    assert "schedule" not in pub_auth["active_profile"]["allowed_screens"]
     assert "handoff" not in pub_auth["active_profile"]["allowed_screens"]
     assert "census" not in pub_auth["active_profile"]["allowed_screens"]
     assert pub_auth["scoped_badges"]["residents_count"] == 0
+    assert pub_state["residents"] == []
+    assert pub_state["operational_feed"] == []
+    assert pub_state["admissions_applications"] == []
+    assert pub_state["facility_schedule"]["staff_shifts"] == []
+    assert pub_state["facility_schedule"]["resident_schedule"] == []
+    assert pub_state["facility_schedule"]["visits_and_tours"] == []
+    # Confirm zero veteran names leak anywhere in clinical/schedule/admissions sections of unauthenticated state
+    pub_data_blob = json.dumps(
+        {
+            "residents": pub_state["residents"],
+            "facility_schedule": pub_state["facility_schedule"],
+            "admissions_applications": pub_state["admissions_applications"],
+            "operational_feed": pub_state["operational_feed"],
+            "survey_binder": pub_state["survey_binder"],
+        }
+    )
+    for protected_name in ("Delgado", "Kowalski", "O'Connor", "Washington", "Patterson", "Arthur Miller", "Sullivan"):
+        assert protected_name not in pub_data_blob, f"Unauthenticated PII leak detected: {protected_name}"
 
     # 3. Same-Location Shift Handoff at Quincy Oak Ridge Wing: Maria Alvarez (Day) -> David Kim (Evening)
     studio_client.post("/api/valorcare/auth/switch", json={"profile_id": "nurse_alvarez"})
@@ -880,12 +900,19 @@ def test_multi_login_profiles_shift_checkin_and_human_in_the_loop_recommendation
     assert "emar" not in exec_auth["active_profile"]["allowed_screens"]
     assert exec_auth["scoped_badges"]["residents_count"] == 13
 
-    # 8. Family Member (Sarah Miller) -> privacy-scoped to 1 resident only
+    # 8. Family Member (Sarah Miller) -> strictly privacy-scoped to Arthur Miller only (zero other residents or staff shifts)
     sw_fam = studio_client.post("/api/valorcare/auth/switch", json={"profile_id": "family_miller"})
     assert sw_fam.status_code == 200
-    fam_auth = sw_fam.json()["state"]["auth_session"]
+    fam_state = sw_fam.json()["state"]
+    fam_auth = fam_state["auth_session"]
     assert fam_auth["scoped_badges"]["residents_count"] == 1
+    assert len(fam_state["residents"]) == 1
+    assert fam_state["residents"][0]["id"] == "miller"
+    assert fam_state["facility_schedule"]["staff_shifts"] == []
     assert "census" not in fam_auth["active_profile"]["allowed_screens"]
+    fam_blob = json.dumps({"residents": fam_state["residents"], "facility_schedule": fam_state["facility_schedule"]})
+    for other_vet in ("Delgado", "Kowalski", "O'Connor", "Washington", "Patterson"):
+        assert other_vet not in fam_blob, f"Family cross-resident PII leak detected: {other_vet}"
 
     # 9. Reset cleanly restores default login and clears shift check-ins
     studio_client.post("/api/demo/reset")

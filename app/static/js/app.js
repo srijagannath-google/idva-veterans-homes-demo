@@ -916,6 +916,15 @@
     state.intakeAutoPlaying = false;
     state.handoffMicActive = false;
     state.roundingMicActive = false;
+    const profForNav = getActiveProfile();
+    const allowedForNav = profForNav.allowed_screens || ["home", "intake", "census", "handoff", "emar", "schedule", "executive"];
+    const effectiveScreen = screenName === "rounding" ? "census" : screenName;
+    if (!allowedForNav.includes(effectiveScreen)) {
+      state.screen = profForNav.default_screen || "home";
+      updateRailAndTopbar();
+      renderScreen();
+      return;
+    }
     if (screenName === "rounding") {
       state.screen = "census";
       const targetId = (opts && opts.residentId) || state.roundingResidentId || "oconnor";
@@ -1621,15 +1630,8 @@
               type: "button",
               class: "vc-btn vc-btn-sm",
               style: "background:rgba(255,255,255,0.16); color:#ffffff; border:1px solid rgba(255,255,255,0.28);",
-              text: "Check Waitlist & Application Status",
+              text: "Check My Application & Waitlist Status",
               onClick: function () { navigateTo("intake", { intakeView: "waitlist" }); },
-            }),
-            el("button", {
-              type: "button",
-              class: "vc-btn vc-btn-sm",
-              style: "background:rgba(255,255,255,0.16); color:#ffffff; border:1px solid rgba(255,255,255,0.28);",
-              text: "Visiting Hours & Book a Tour",
-              onClick: function () { navigateTo("schedule", { scheduleTab: "visits" }); },
             }),
             el("button", {
               type: "button",
@@ -1637,6 +1639,11 @@
               style: "background:rgba(255,255,255,0.16); color:#ffffff; border:1px solid rgba(255,255,255,0.28);",
               text: "Ask ValorCare Voice Assistant",
               onClick: function () { openValorCareDrawer("family"); },
+            }),
+            el("span", {
+              class: "vc-pill",
+              style: "background:rgba(220,252,231,0.18); color:#bbf7d0;",
+              text: "Daily Visiting Hours: 08:00–20:00",
             }),
           ]),
         ])
@@ -3789,9 +3796,28 @@
     }
     const activeApplicant = applicantMap[state.trackerApplicantKey];
     if (!activeApplicant) {
+      const prof = getActiveProfile();
+      const isPublic = prof.role_group === "public" || prof.role_group === "family";
       main.appendChild(
-        el("section", { class: "vc-card" }, [
-          el("span", { class: "font-body text-body-md text-muted", text: "No submitted applications yet. Start a New Application Interview to apply to one or more Illinois Veterans' Homes." }),
+        el("section", { class: "vc-card vc-stack-sm" }, [
+          el("strong", {
+            class: "font-title text-title-md text-on-surface",
+            text: isPublic ? "No Applications Submitted in This Session Yet" : "No Submitted Applications Yet",
+          }),
+          el("span", {
+            class: "font-body text-body-md text-muted",
+            text: isPublic
+              ? "To protect veteran privacy, unauthenticated visitors cannot view other veterans' applications or waitlists. Start a new application to generate your personal packets and track your live waitlist position here."
+              : "Start a New Application Interview to apply to one or more Illinois Veterans' Homes.",
+          }),
+          el("div", { class: "vc-row" }, [
+            el("button", {
+              type: "button",
+              class: "vc-btn vc-btn-primary vc-btn-sm",
+              text: "Start New Veteran Application",
+              onClick: function () { state.intakeView = "interview"; renderScreen(); },
+            }),
+          ]),
         ])
       );
       return;
