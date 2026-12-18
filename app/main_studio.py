@@ -943,6 +943,8 @@ class ValorCareAssistantRequest(BaseModel):
     language: str = "en"
     active_home_id: str = "quincy"
     has_attachment: bool = False
+    history: list[dict[str, str]] = []
+    voice_mode: bool = False
 
 
 @app.post("/api/valorcare/assistant/chat")
@@ -954,6 +956,8 @@ def valorcare_assistant_chat(req: ValorCareAssistantRequest) -> dict[str, Any]:
         language=req.language,
         active_home_id=req.active_home_id,
         has_attachment=req.has_attachment,
+        history=req.history,
+        voice_mode=req.voice_mode,
     )
 
 

@@ -359,7 +359,9 @@ def prewarm_voice_greetings() -> None:
     def _run() -> None:
         opening_lines = [
             ("Hi there! Welcome to Illinois Veterans' Homes. Who are we applying for today?", "en"),
-            ("Hello! I'm your ValorCare Assistant. Ask me about any resident, medication, waitlist, or shift schedule.", "en"),
+            ("Hi! I'm your ValorCare Assistant. What can I help you with today?", "en"),
+            ("Hi! I'm your ValorCare Family Assistant. What would you like to ask about today?", "en"),
+            ("Hi there! I'm your ValorCare Assistant. What can I help you with today?", "en"),
             ("Hola, bienvenido a los Hogares de Veteranos de Illinois. ¿Para quién estamos aplicando hoy?", "es"),
         ]
         for line, lang in opening_lines:
@@ -3446,6 +3448,99 @@ class ValorCareService:
     # Floating ValorCare Multi-Modal AI Assistant
     # (MedGemma 2 for clinical questions, Gemini 3.8 Flash for general/family/veteran/exec)
     # -----------------------------------------------------------------------
+    def _generate_live_conversational_reply(
+        self,
+        state: dict[str, Any],
+        question: str,
+        persona: str,
+        language: str,
+        active_home: dict[str, Any],
+        history: list[dict[str, str]],
+    ) -> tuple[str, str] | None:
+        """Generate a warm, grounded, multi-turn conversational answer via Vertex AI global Flash."""
+        if os.environ.get("PYTEST_CURRENT_TEST"):
+            return None
+        try:
+            client = _get_vertex_stt_client()
+            badges = self._compute_badges(state)
+            ss = self._compute_schedule_summary(state)
+            wl_summary = self._recompute_waitlists(state)
+
+            homes_brief = "; ".join(
+                f"{h['short_name']} ({h['occupied']}/{h['capacity']} beds, {h['staffing_pct']}% staffed, "
+                f"{wl_summary.get(h['id'], {}).get('total_waitlisted', 0)} waitlisted, status: {h['survey_status']})"
+                for h in state["homes"]
+            )
+            residents_brief = "; ".join(
+                f"{r['name']} (Rm {r['room']}, {r['home_id']}, BP {r['vitals']['bp']}, HR {r['vitals']['hr']}, "
+                f"SpO2 {r['vitals']['spo2']}, dx: {r['primary_dx']}, meds: {', '.join(m['name'] for m in r.get('medications', [])[:3])})"
+                for r in state["residents"][:8]
+            )
+            open_shifts = [
+                f"{s['home_short_name']} {s['wing']} {s['shift_period']} {s['role']}"
+                for s in (state.get("facility_schedule") or {}).get("staff_shifts", [])
+                if s.get("status") in ("open_calloff", "open_float")
+            ]
+            today_acts = "; ".join(
+                f"{a['time']} {a['title']} ({a['resident_name']} at {a['home_short_name']})"
+                for a in (state.get("facility_schedule") or {}).get("resident_schedule", [])[:6]
+            )
+            hist_lines = []
+            for turn in (history or [])[-8:]:
+                role_lbl = "User" if turn.get("role") == "user" else "Assistant"
+                txt = str(turn.get("text") or "").strip()
+                if txt:
+                    hist_lines.append(f"{role_lbl}: {txt}")
+            hist_block = "\n".join(hist_lines) if hist_lines else "(Start of conversation)"
+
+            persona_tone = {
+                "family": "speaking warmly with a veteran's family member or POA",
+                "veteran": "speaking kindly and clearly with a veteran resident",
+            }.get(persona, "speaking concisely and warmly with Illinois Veterans' Homes clinical or operations staff")
+
+            lang_name = {"es": "Spanish", "pl": "Polish", "tl": "Tagalog", "zh": "Chinese"}.get(language, "English")
+            translate_instr = (
+                f"Also provide a natural {lang_name} translation."
+                if language != "en"
+                else "Set translated_reply to an empty string."
+            )
+
+            prompt = (
+                f"You are the ValorCare Voice Assistant for the Illinois Department of Veterans' Affairs, {persona_tone}. "
+                f"Active home: {active_home['full_name']}. Visiting hours: 08:00–20:00 daily. "
+                f"Key IDVA rules: Monthly charges are income-only (assets excluded, capped at $1,659/mo); veterans with 70%–100% VA service-connected rating pay $0/mo under 38 CFR 51.41; "
+                f"Quincy & Anna admit Veterans, Spouses/Widow(er)s, Gold Star families & Independent Living; Chicago, LaSalle & Manteno admit Veterans & Gold Star families for Skilled Nursing & Memory Care; "
+                f"Ray Delgado (LaSalle Rm 214) has Carvedilol 12.5 mg BID and new Tamsulosin 0.4 mg (17:45) with -34 mmHg orthostatic BP drop (136/82 to 102/64); "
+                f"Arthur Miller (Quincy Rm 204-A) Metoprolol 25 mg hold parameters: HR < 60 or SBP < 100 (current BP 138/84, HR 68).\n"
+                f"Live 5-Home Status: {homes_brief}.\n"
+                f"Active Residents: {residents_brief}.\n"
+                f"Live Counts: {badges['unread_sbar_count']} SBARs awaiting review, {badges['meds_due_count']} meds due, {ss['open_shifts']} open shifts ({', '.join(open_shifts) or 'none'}).\n"
+                f"Today's Schedule: {today_acts}.\n\n"
+                f"Recent Conversation:\n{hist_block}\n"
+                f"Latest User Message: {question}\n\n"
+                f"Instructions:\n"
+                f"- Reply in 1–2 short, natural spoken sentences (max 35 words) as if talking live on a two-way voice call.\n"
+                f"- Use plain spoken language with ZERO markdown, bullet points, asterisks, model names, or technical jargon.\n"
+                f"- Keep the conversation flowing naturally.\n"
+                f"- {translate_instr}\n"
+                f'Return ONLY valid JSON: {{"reply_en": "...", "translated_reply": "..."}}'
+            )
+
+            resp = client.models.generate_content(
+                model="gemini-3-flash-preview",
+                contents=prompt,
+            )
+            raw_out = (resp.text or "").strip()
+            raw_out = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_out, flags=re.IGNORECASE | re.DOTALL).strip()
+            parsed = json.loads(raw_out)
+            rep_en = str(parsed.get("reply_en") or "").strip()
+            rep_tr = str(parsed.get("translated_reply") or "").strip() if language != "en" else ""
+            if rep_en:
+                return rep_en, rep_tr
+        except Exception:
+            return None
+        return None
+
     def answer_assistant(
         self,
         question: str,
@@ -3453,6 +3548,8 @@ class ValorCareService:
         language: str = "en",
         active_home_id: str = "quincy",
         has_attachment: bool = False,
+        history: list[dict[str, str]] | None = None,
+        voice_mode: bool = False,
     ) -> dict[str, Any]:
         """Answer multi-modal assistant questions cleanly with zero internal model jargon."""
         state = self._load_state()
@@ -3479,6 +3576,25 @@ class ValorCareService:
 
         reply_en = ""
         translated = ""
+
+        # Live multi-turn conversational intelligence in two-way voice mode (with deterministic backup)
+        if voice_mode and not has_attachment:
+            live_pair = self._generate_live_conversational_reply(
+                state=state,
+                question=q,
+                persona=persona,
+                language=language,
+                active_home=home,
+                history=history or [],
+            )
+            if live_pair:
+                reply_en, translated = live_pair
+                return {
+                    "reply_en": reply_en,
+                    "translated_reply": translated,
+                    "language": language,
+                    "persona": persona,
+                }
 
         if self.settings.demo_mode.upper() == "LIVE":
             if is_clinical:

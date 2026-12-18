@@ -644,7 +644,14 @@ def test_two_way_live_voice_intake_guide_greeting_and_conversational_replies(
 
     hello_resp = studio_client.post(
         "/api/valorcare/assistant/chat",
-        json={"question": "help", "persona": "staff", "language": "en", "active_home_id": "quincy"},
+        json={
+            "question": "help",
+            "persona": "staff",
+            "language": "en",
+            "active_home_id": "quincy",
+            "history": [{"role": "assistant", "text": "Hi! I'm your ValorCare Assistant. What can I help you with today?"}],
+            "voice_mode": True,
+        },
     )
     assert hello_resp.status_code == 200
     assert "Hello!" in hello_resp.json()["reply_en"]

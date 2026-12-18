@@ -62,6 +62,8 @@
     scheduleAddFormOpen: false,
     vcHasAttachment: false,
     vcMicActive: false,
+    vcSessionActive: false,
+    vcHistory: [],
   };
 
   let toastTimer = null;
@@ -5792,6 +5794,141 @@
   }
 
   let drawerSending = false;
+  let drawerPausedForTurn = false;
+  let drawerReconnectTimer = null;
+
+  function setDrawerLiveStatus(text, tone) {
+    const statusEl = document.getElementById("vc-live-status");
+    if (!statusEl) return;
+    if (!text) {
+      statusEl.hidden = true;
+      statusEl.textContent = "";
+      return;
+    }
+    statusEl.hidden = false;
+    statusEl.className = "vc-pill " + (tone || "success");
+    statusEl.textContent = text;
+  }
+
+  function setDrawerMicButtonState(active) {
+    const micBtn = document.getElementById("vc-mic-btn");
+    const micIcon = document.getElementById("vc-mic-icon");
+    const micLbl = document.getElementById("vc-mic-label");
+    const inp = document.getElementById("vc-input");
+    if (micBtn) {
+      micBtn.classList.toggle("vc-btn-error", Boolean(active));
+      micBtn.classList.toggle("vc-btn-primary", !active);
+    }
+    if (micIcon) micIcon.textContent = active ? "call_end" : "mic";
+    if (micLbl) micLbl.textContent = active ? "End Voice Call" : "Live Voice";
+    if (inp && !active) inp.placeholder = "Ask a question...";
+  }
+
+  function endDrawerTwoWayCall() {
+    state.vcSessionActive = false;
+    state.vcMicActive = false;
+    drawerPausedForTurn = false;
+    if (drawerReconnectTimer) {
+      clearTimeout(drawerReconnectTimer);
+      drawerReconnectTimer = null;
+    }
+    stopLiveMic();
+    stopSpeaking();
+    setDrawerLiveStatus("", "neutral");
+    setDrawerMicButtonState(false);
+  }
+
+  function listenDrawerNextTurn() {
+    const drawer = document.getElementById("valorcare-chat-drawer");
+    const langSel = document.getElementById("vc-lang");
+    const inp = document.getElementById("vc-input");
+    if (!state.vcSessionActive || !drawer || drawer.hidden || drawerPausedForTurn) return;
+    if (drawerReconnectTimer) {
+      clearTimeout(drawerReconnectTimer);
+      drawerReconnectTimer = null;
+    }
+    state.vcMicActive = true;
+    setDrawerMicButtonState(true);
+    setDrawerLiveStatus("Live call open — listening… speak naturally", "success");
+    if (inp) {
+      inp.value = "";
+      inp.placeholder = "Listening… speak naturally (call stays open)";
+    }
+    const sampleQ =
+      state.screen === "executive"
+        ? "Which Illinois Veterans Home needs float staffing today?"
+        : "What are the hold parameters for Metoprolol 25 mg?";
+
+    const started = startLiveMic(
+      langSel ? langSel.value : "en",
+      function (liveText) {
+        if (!state.vcSessionActive || drawer.hidden) return;
+        if (inp) inp.value = liveText;
+        if (liveText && liveText !== "Transcribing voice…") {
+          setDrawerLiveStatus('Heard: "' + liveText.slice(0, 60) + '"', "secondary");
+        }
+      },
+      function (finalText, errCode) {
+        state.vcMicActive = false;
+        if (!state.vcSessionActive || drawer.hidden || drawerPausedForTurn) return;
+        if (errCode === "not-allowed" || errCode === "audio-capture") {
+          endDrawerTwoWayCall();
+          return;
+        }
+        const best = (finalText || (inp && inp.value) || "").trim();
+        if (best && best !== "Transcribing voice…") {
+          drawerPausedForTurn = true;
+          sendDrawerChat({ questionOverride: best, speakReply: true, continueLoop: true });
+          return;
+        }
+        // Browser silence timeout — automatically keep two-way voice call open!
+        drawerReconnectTimer = setTimeout(function () {
+          if (state.vcSessionActive && !drawer.hidden && !drawerPausedForTurn) {
+            listenDrawerNextTurn();
+          }
+        }, 250);
+      },
+      sampleQ,
+      { continuous: true, keepOpen: true, autoStopSilenceMs: 1200, enableAudioBackup: true }
+    );
+    if (!started) {
+      endDrawerTwoWayCall();
+    }
+  }
+
+  async function startDrawerTwoWayCall() {
+    const drawer = document.getElementById("valorcare-chat-drawer");
+    const personaSel = document.getElementById("vc-persona");
+    const langSel = document.getElementById("vc-lang");
+    const replyEl = document.getElementById("vc-reply");
+    if (!drawer || drawer.hidden) return;
+
+    unlockVoicePlayback();
+    stopLiveMic();
+    stopSpeaking();
+    state.vcSessionActive = true;
+    state.vcMicActive = false;
+    state.vcHistory = [];
+    drawerPausedForTurn = true;
+    setDrawerMicButtonState(true);
+    setDrawerLiveStatus("Speaking…", "tertiary");
+
+    const persona = personaSel ? personaSel.value : "staff";
+    const lang = langSel ? langSel.value : "en";
+    const greetings = {
+      staff: "Hi! I'm your ValorCare Assistant. What can I help you with today?",
+      family: "Hi! I'm your ValorCare Family Assistant. What would you like to ask about today?",
+      veteran: "Hi there! I'm your ValorCare Assistant. What can I help you with today?",
+    };
+    const greeting = greetings[persona] || greetings.staff;
+    if (replyEl) replyEl.textContent = greeting;
+    state.vcHistory.push({ role: "assistant", text: greeting });
+
+    await speakUtteranceAsync(greeting, lang === "en" ? "en" : lang, { requireDrawerOpen: true });
+    if (!state.vcSessionActive || drawer.hidden) return;
+    drawerPausedForTurn = false;
+    listenDrawerNextTurn();
+  }
 
   async function sendDrawerChat(opts) {
     const drawer = document.getElementById("valorcare-chat-drawer");
@@ -5809,10 +5946,18 @@
       overrideQ ||
       (inp && inp.value.trim()) ||
       (state.vcHasAttachment ? "Review attached clinical document" : "");
-    if (!question || question === "Transcribing voice…") return;
+    if (!question || question === "Transcribing voice…") {
+      if (opts && opts.continueLoop && state.vcSessionActive && drawer && !drawer.hidden) {
+        drawerPausedForTurn = false;
+        listenDrawerNextTurn();
+      }
+      return;
+    }
 
     drawerSending = true;
     const lang = langSel ? langSel.value : "en";
+    const isVoiceTurn = Boolean(state.vcSessionActive || (opts && opts.speakReply));
+    if (isVoiceTurn) setDrawerLiveStatus("Thinking…", "secondary");
     if (replyEl) replyEl.textContent = 'Heard "' + question + '" — answering…';
     try {
       const resp = await apiPost("/api/valorcare/assistant/chat", {
@@ -5821,10 +5966,16 @@
         language: lang,
         active_home_id: state.activeHomeId,
         has_attachment: state.vcHasAttachment,
+        history: (state.vcHistory || []).slice(-8),
+        voice_mode: isVoiceTurn,
       });
 
       if (drawer && drawer.hidden) return;
       if (resp.ok) {
+        state.vcHistory.push({ role: "user", text: question });
+        state.vcHistory.push({ role: "assistant", text: resp.data.reply_en });
+        if (state.vcHistory.length > 16) state.vcHistory = state.vcHistory.slice(-16);
+
         if (replyEl) replyEl.textContent = resp.data.reply_en;
         if (trEl) {
           if (resp.data.translated_reply) {
@@ -5837,18 +5988,23 @@
         }
         if (inp) {
           inp.value = "";
-          inp.placeholder = "Ask a question...";
+          inp.placeholder = state.vcSessionActive ? "Listening… speak naturally (call stays open)" : "Ask a question...";
         }
         state.vcHasAttachment = false;
         if (attachTag) attachTag.hidden = true;
-        if (opts && opts.speakReply) {
+        if (isVoiceTurn) {
           const spokenOut =
             lang !== "en" && resp.data.translated_reply ? resp.data.translated_reply : resp.data.reply_en;
-          speakUtterance(spokenOut, lang, { requireDrawerOpen: true });
+          setDrawerLiveStatus("Speaking…", "tertiary");
+          await speakUtteranceAsync(spokenOut, lang, { requireDrawerOpen: true });
         }
       }
     } finally {
       drawerSending = false;
+      if (((opts && opts.continueLoop) || state.vcSessionActive) && state.vcSessionActive && drawer && !drawer.hidden) {
+        drawerPausedForTurn = false;
+        listenDrawerNextTurn();
+      }
     }
   }
 
@@ -5865,6 +6021,8 @@
       resetBtn.addEventListener("click", async function () {
         stopLiveMic();
         stopSpeaking();
+        endDrawerTwoWayCall();
+        state.vcHistory = [];
         await apiPost("/api/demo/reset", {});
         state.intakeView = "interview";
         state.intakeSessionActive = false;
@@ -5896,24 +6054,11 @@
     const drawer = document.getElementById("valorcare-chat-drawer");
     const closeBtn = document.getElementById("vc-drawer-close");
     const micBtn = document.getElementById("vc-mic-btn");
-    const micLbl = document.getElementById("vc-mic-label");
     const inp = document.getElementById("vc-input");
 
-    const resetDrawerMicUi = function () {
-      state.vcMicActive = false;
-      if (micLbl) micLbl.textContent = "Voice";
-      if (micBtn) {
-        micBtn.classList.remove("vc-btn-error");
-        micBtn.classList.add("vc-btn-primary");
-      }
-      if (inp) inp.placeholder = "Ask a question...";
-    };
-
     const closeDrawerCleanly = function () {
+      endDrawerTwoWayCall();
       if (drawer) drawer.hidden = true;
-      stopLiveMic();
-      stopSpeaking();
-      resetDrawerMicUi();
     };
 
     if (fab && drawer) {
@@ -5942,52 +6087,14 @@
       });
     }
 
-    if (micBtn && micLbl && inp) {
+    if (micBtn) {
       micBtn.addEventListener("click", function () {
-        unlockVoicePlayback();
-        stopSpeaking();
-        if (state.vcMicActive) {
-          const alreadyTyped = inp.value.trim();
-          if (alreadyTyped && alreadyTyped !== "Transcribing voice…") {
-            stopLiveMic();
-            resetDrawerMicUi();
-            sendDrawerChat({ questionOverride: alreadyTyped, speakReply: true });
-            return;
-          }
-          if (!finishLiveMic()) {
-            resetDrawerMicUi();
-          }
+        if (state.vcSessionActive) {
+          endDrawerTwoWayCall();
+          showToast("Live voice call ended.");
           return;
         }
-        state.vcMicActive = true;
-        micLbl.textContent = "Stop & Send";
-        micBtn.classList.remove("vc-btn-primary");
-        micBtn.classList.add("vc-btn-error");
-        inp.value = "";
-        inp.placeholder = "Listening… speak now";
-        const sampleQ =
-          state.screen === "executive"
-            ? "Which Illinois Veterans Home needs float staffing today?"
-            : "What are the hold parameters for Metoprolol 25 mg?";
-        const started = startLiveMic(
-          langSel ? langSel.value : "en",
-          function (liveText) { inp.value = liveText; },
-          function (finalText, errCode) {
-            resetDrawerMicUi();
-            if (drawer && drawer.hidden) return;
-            const best = (finalText || inp.value || "").trim();
-            if (best && best !== "Transcribing voice…") {
-              sendDrawerChat({ questionOverride: best, speakReply: true });
-            } else if (errCode !== "not-allowed" && errCode !== "audio-capture") {
-              showToast("Didn't hear any speech — check your mic permission or type your question.");
-            }
-          },
-          sampleQ,
-          { continuous: false, autoStopSilenceMs: 900, enableAudioBackup: true }
-        );
-        if (!started) {
-          resetDrawerMicUi();
-        }
+        startDrawerTwoWayCall();
       });
     }
 
