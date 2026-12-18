@@ -9,6 +9,7 @@ Serves:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import time
@@ -78,12 +79,33 @@ if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
+def _asset_version(rel_path: str) -> str:
+    p = STATIC_DIR / rel_path
+    if not p.exists():
+        return "1"
+    return hashlib.sha256(p.read_bytes()).hexdigest()[:10]
+
+
+@app.middleware("http")
+async def _prevent_stale_static_cache(request: Any, call_next: Any) -> Any:
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return response
+
+
 @app.get("/", response_class=HTMLResponse)
 def index_page() -> HTMLResponse:
     index_file = STATIC_DIR / "index.html"
     if not index_file.exists():
         return HTMLResponse("<h1>IDVA Voice Studio UI not built yet.</h1>", status_code=503)
-    return HTMLResponse(index_file.read_text(encoding="utf-8"))
+    html = index_file.read_text(encoding="utf-8")
+    css_v = _asset_version("css/cloudstyle.css")
+    js_v = _asset_version("js/app.js")
+    html = html.replace("/static/css/cloudstyle.css?v=20261218b", f"/static/css/cloudstyle.css?v={css_v}")
+    html = html.replace("/static/js/app.js?v=20261218b", f"/static/js/app.js?v={js_v}")
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 @app.get("/healthz")
