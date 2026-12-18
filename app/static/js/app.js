@@ -1689,7 +1689,6 @@
     // -----------------------------------------------------------------------
     if (prof.role_group === "nurse") {
       const checkedIn = !!(auth && auth.checked_in);
-      const urgentRec = recs[0];
       const urgentCnt = recs.filter((r) => r.priority === "URGENT" || r.priority === "HIGH").length;
 
       if (!checkedIn) {
@@ -1723,17 +1722,6 @@
               el("span", { class: "vc-pill", style: "background:rgba(254,226,226,0.22); color:#fecaca;", text: urgentCnt + " Urgent / High Priorities Ready" }),
               el("span", { class: "vc-pill", style: "background:rgba(255,255,255,0.16); color:#ffffff;", text: (scoped.meds_due_count || 0) + " Morning Meds Due" }),
             ]),
-
-            urgentRec
-              ? el("div", { style: "padding:10px 14px; border-radius:10px; background:rgba(255,255,255,0.10); border:1px solid rgba(255,255,255,0.18); display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;" }, [
-                  el("span", {
-                    class: "font-body text-body-sm",
-                    style: "color:#f8fafc;",
-                    text: "Top Flagged Item (#1 " + urgentRec.priority + "): " + urgentRec.title + " — " + urgentRec.subject,
-                  }),
-                  el("span", { class: "font-mono text-mono-sm", style: "color:#fde68a;", text: "Check in above to review AI recommendation & sign off" }),
-                ])
-              : null,
           ])
         );
       } else {
