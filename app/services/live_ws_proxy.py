@@ -54,18 +54,19 @@ def build_live_translate_config(
     """Build Gemini 4 Live Translate LiveConnectConfig with pinned preset voice (Illinois BIPA)."""
     from google.genai import types
 
-    lang = target_language_code.lower()
+    lang = target_language_code.lower().split("-")[0]
+    supported_code = lang if lang in ("es", "pl", "tl", "zh", "en") else "en"
     pinned_voice = (
-        settings.live_translate_voice_es
-        if lang.startswith("es")
-        else settings.live_translate_voice_en
+        settings.live_translate_voice_en
+        if supported_code == "en"
+        else settings.live_translate_voice_es
     )
     return types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         input_audio_transcription=types.AudioTranscriptionConfig(),
         output_audio_transcription=types.AudioTranscriptionConfig(),
         translation_config=types.TranslationConfig(
-            target_language_code="es" if lang.startswith("es") else "en",
+            target_language_code=supported_code,
             echo_target_language=True,
         ),
         speech_config=types.SpeechConfig(
@@ -90,10 +91,10 @@ async def proxy_gemini_live_session(
         await websocket.send_json(
             {
                 "type": "error",
-                "code": "OFFLINE_REPLAY_MODE",
+                "code": "VOICE_SESSION_OFFLINE",
                 "message": (
-                    "Live audio WebSocket requires DEMO_MODE=LIVE with active GEMINI_API_KEY. "
-                    "In Offline Replay mode, use the Play Recorded Golden Capture buttons."
+                    "Interactive voice stream is currently in local preview mode. "
+                    "Use the quick voice actions or text chat to test the workflow."
                 ),
             }
         )

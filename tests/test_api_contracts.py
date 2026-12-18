@@ -193,3 +193,549 @@ def test_replay_service_honest_missing_capture_and_sha256_tamper_detection(isola
     svc = ReplayService(Settings(DEMO_MODE="REPLAY", CAPTURES_DIR=str(isolated_replay_env)))
     with pytest.raises(ReplayIntegrityError):
         svc.load_verified_json("moment03_stt.json")
+
+
+def test_valorcare_end_to_end_seven_screen_flow_and_ui_hygiene(isolated_replay_env: Path) -> None:
+    studio_client = TestClient(studio_app)
+
+    # 1. Initial ValorCare state loads cleanly
+    s0 = studio_client.get("/api/valorcare/state").json()
+    assert s0["badges"]["census_count"] == 24
+    assert s0["badges"]["overdue_turn_count"] == 1
+    initial_meds_due = s0["badges"]["meds_due_count"]
+    quincy_occ_0 = next(h["occupied"] for h in s0["homes"] if h["id"] == "quincy")
+
+    # Strict UI Hygiene: zero model names, internal service jargon, or synthetic disclaimers in UI payloads/assets
+    forbidden_ui_terms = (
+        "gemini",
+        "medgemma",
+        "synthetic",
+        "illustrative",
+        "zero real phi",
+        "docai",
+        "model armor",
+        "cloud dlp",
+        "cloud stt",
+        "sqlite",
+        "a2ui",
+        "golden capture",
+    )
+    ui_surfaces = {
+        "index.html": (DEMO_ROOT / "app/static/index.html").read_text(encoding="utf-8").lower(),
+        "app.js": (DEMO_ROOT / "app/static/js/app.js").read_text(encoding="utf-8").lower(),
+        "valorcare_state": json.dumps(s0).lower(),
+    }
+    for name, body in ui_surfaces.items():
+        for term in forbidden_ui_terms:
+            assert term not in body, f"Forbidden UI leak '{term}' found in {name}"
+
+    # 2. Screen 2 (Intake): Two-way bilingual conversation auto-extracts clinical profile -> Admit Hector Navarro
+    turn_resp = studio_client.post(
+        "/api/valorcare/intake/turn",
+        json={"advance_script": True, "language": "es", "home_id": "quincy"},
+    )
+    assert turn_resp.status_code == 200
+    custom_turn = studio_client.post(
+        "/api/valorcare/intake/turn",
+        json={
+            "speaker": "family",
+            "text": "He is also allergic to Latex and uses a walker with low sodium meals.",
+            "language": "en",
+        },
+    )
+    assert custom_turn.status_code == 200
+    staging_after = custom_turn.json()["state"]["intake_staging"]
+    assert "Latex" in staging_after["allergies"]
+    assert "mobility" in staging_after["extracted_fields"]
+
+    admit = studio_client.post(
+        "/api/valorcare/intake/admit",
+        json={
+            "home_id": "quincy",
+            "full_name": "Navarro, Hector R.",
+            "wing_bed": "Quincy • Oak Ridge Wing — Rm 218-B",
+        },
+    )
+    assert admit.status_code == 200
+    s1 = admit.json()["state"]
+    assert s1["badges"]["census_count"] == 25
+    assert s1["badges"]["meds_due_count"] == initial_meds_due + 3
+    assert any(r["id"] == "navarro" for r in s1["residents"])
+    assert next(h["occupied"] for h in s1["homes"] if h["id"] == "quincy") == quincy_occ_0 + 1
+
+    # 3. Screen 4 (Shift Handoff): Dictate & enforce Ray Delgado conflict sign-off gate
+    dict_resp = studio_client.post(
+        "/api/valorcare/handoff/dictate",
+        json={"resident_id": "delgado", "transcript_text": ""},
+    )
+    assert dict_resp.status_code == 200
+    assert dict_resp.json()["conflict"]["conflict_detected"] is True
+
+    bad_sign = studio_client.post(
+        "/api/valorcare/handoff/review",
+        json={"resident_id": "delgado", "rn_assessment": ""},
+    )
+    assert bad_sign.status_code == 422
+
+    good_sign = studio_client.post(
+        "/api/valorcare/handoff/review",
+        json={
+            "resident_id": "delgado",
+            "rn_assessment": "High fall risk post-Tamsulosin + orthostatic drop.",
+            "rn_recommendation": "Assisted ambulation; MD notified.",
+            "provider_notified_name": "Dr. M. Patel",
+            "provider_notified_time": "20:36 CST",
+            "conflict_acknowledged": True,
+        },
+    )
+    assert good_sign.status_code == 200
+    assert good_sign.json()["state"]["survey_binder"]["located_count"] == 7
+
+    # 4. Screen 5 (Med Pass eMAR): Administer Metoprolol for Arthur Miller -> decrements due count
+    med_resp = studio_client.post(
+        "/api/valorcare/emar/action",
+        json={"resident_id": "miller", "med_id": "med-miller-1", "action": "administer"},
+    )
+    assert med_resp.status_code == 200
+    assert med_resp.json()["state"]["badges"]["meds_due_count"] == initial_meds_due + 2
+
+    # 5. Screen 6 (Care Rounding): Dictate vitals & save Thomas O'Connor's overdue Q2H turn
+    rd_dict = studio_client.post(
+        "/api/valorcare/rounding/dictate",
+        json={
+            "resident_id": "oconnor",
+            "transcript_text": "Turned left side, sacral skin intact, BP 120/72, HR 70 bpm, SpO2 98%, pain 2/10.",
+        },
+    )
+    assert rd_dict.status_code == 200
+    assert rd_dict.json()["bp"] == "120/72"
+
+    rd_save = studio_client.post(
+        "/api/valorcare/rounding/save",
+        json={
+            "resident_id": "oconnor",
+            "bp": "120/72",
+            "hr": "70 bpm",
+            "spo2": "98%",
+            "pain": "2 / 10",
+            "active_chips": ["Turned Left Side", "Sacral Skin Intact"],
+        },
+    )
+    assert rd_save.status_code == 200
+    assert rd_save.json()["state"]["badges"]["overdue_turn_count"] == 0
+
+    # 6. Screen 7 (Executive): RBAC blocks Director billing pause; Business Office succeeds
+    dir_pause = studio_client.post("/api/valorcare/executive/pause-bill", json={"role": "DIRECTOR"})
+    assert dir_pause.status_code == 403
+    biz_pause = studio_client.post("/api/valorcare/executive/pause-bill", json={"role": "BUSINESS_OFFICE"})
+    assert biz_pause.status_code == 200
+    assert biz_pause.json()["state"]["benefit_alert"]["billing_status"] == "PAUSED_NOTICE_QUEUED"
+
+    # 7. Floating ValorCare Assistant (clinical & multilingual family)
+    chat_clin = studio_client.post(
+        "/api/valorcare/assistant/chat",
+        json={"question": "What are the hold parameters for Metoprolol 25 mg?", "persona": "staff", "language": "en"},
+    )
+    assert chat_clin.status_code == 200
+    assert "60 bpm" in chat_clin.json()["reply_en"]
+
+    chat_fam = studio_client.post(
+        "/api/valorcare/assistant/chat",
+        json={"question": "How is Arthur doing this morning?", "persona": "family", "language": "es"},
+    )
+    assert chat_fam.status_code == 200
+    assert "Traducción (ES)" in chat_fam.json()["translated_reply"]
+
+    # 8. Reset restores exact initial ValorCare state
+    studio_client.post("/api/demo/reset")
+    s_reset = studio_client.get("/api/valorcare/state").json()
+    assert s_reset["badges"]["census_count"] == 24
+    assert s_reset["badges"]["overdue_turn_count"] == 1
+    assert s_reset["benefit_alert"]["billing_status"] == "ACTIVE_NEEDS_PAUSE"
+
+
+def test_valorcare_intake_home_rules_configure_and_assistant_faq(isolated_replay_env: Path) -> None:
+    studio_client = TestClient(studio_app)
+
+    # Selecting Chicago + Spouse redirects to Quincy / Anna
+    cfg_redirect = studio_client.post(
+        "/api/valorcare/intake/configure",
+        json={"home_id": "chicago", "applicant_type": "spouse", "care_level": "skilled_nursing"},
+    )
+    assert cfg_redirect.status_code == 200
+    ev = cfg_redirect.json()["rules_evaluation"]
+    assert ev["status"] == "REDIRECT_HOME"
+    assert {s["id"] for s in ev["suggested_homes"]} == {"quincy", "anna"}
+
+    # Switching to Quincy makes Spouse + Independent Living ELIGIBLE
+    cfg_ok = studio_client.post(
+        "/api/valorcare/intake/configure",
+        json={"home_id": "quincy", "applicant_type": "spouse", "care_level": "independent_living"},
+    )
+    assert cfg_ok.status_code == 200
+    assert cfg_ok.json()["rules_evaluation"]["status"] == "ELIGIBLE"
+
+    # Speaking 80% VA disability in intake updates estimated fee to $0/month
+    turn_va = studio_client.post(
+        "/api/valorcare/intake/turn",
+        json={
+            "speaker": "family",
+            "text": "He is an honorable U.S. Army Vietnam veteran with 80% VA service-connected disability and Medicare Part A and B.",
+            "language": "en",
+            "home_id": "chicago",
+            "applicant_type": "veteran",
+            "care_level": "skilled_nursing",
+        },
+    )
+    assert turn_va.status_code == 200
+    assert "$0/month" in turn_va.json()["rules_evaluation"]["estimated_monthly_fee_note"]
+
+    # Assistant answers official IDVA statewide rules (fees, Prince Home, P.A. 100-0632)
+    fee_ans = studio_client.post(
+        "/api/valorcare/assistant/chat",
+        json={"question": "What is the maximum monthly fee and are assets counted?", "persona": "family", "language": "en"},
+    )
+    assert fee_ans.status_code == 200
+    assert "$1,659" in fee_ans.json()["reply_en"]
+    assert "assets are excluded" in fee_ans.json()["reply_en"].lower()
+
+    prince_ans = studio_client.post(
+        "/api/valorcare/assistant/chat",
+        json={"question": "Is Prince Home open at Manteno?", "persona": "staff", "language": "en"},
+    )
+    assert prince_ans.status_code == 200
+    assert "4AID-VET" in prince_ans.json()["reply_en"]
+
+    # Executive state includes active P.A. 100-0632 24-hour notification for Manteno Wing B
+    s_exec = studio_client.get("/api/valorcare/state").json()
+    assert s_exec["infectious_disease_notice"]["triggered"] is True
+    assert s_exec["infectious_disease_notice"]["sla_hours"] == 24
+
+
+def test_multi_home_auto_packaging_queue_waitlist_and_sibling_auto_withdrawal(
+    isolated_replay_env: Path,
+) -> None:
+    studio_client = TestClient(studio_app)
+
+    # 1. Baseline state ships with seeded multi-home applicants & live waitlist summaries across all 5 homes
+    s0 = studio_client.get("/api/valorcare/state").json()
+    assert len(s0["admissions_applications"]) >= 6
+    assert set(s0["home_waitlist_summary"].keys()) == {"quincy", "lasalle", "manteno", "chicago", "anna"}
+    sullivan_lasalle = next(
+        a for a in s0["admissions_applications"] if a["applicant_key"] == "sullivan" and a["home_id"] == "lasalle"
+    )
+    assert sullivan_lasalle["stage"] == "WAITLISTED"
+    assert sullivan_lasalle["waitlist_position"] == 1
+    assert sullivan_lasalle["waitlist_total"] == 9
+    quincy_wl_before = s0["home_waitlist_summary"]["quincy"]["by_care_level"]["skilled_nursing"]["total_waitlisted"]
+
+    # 2. Statutory enforcement rejects Spouse / Independent Living submission to Chicago/LaSalle/Manteno
+    bad_spouse = studio_client.post(
+        "/api/valorcare/intake/submit-multi-home",
+        json={
+            "selected_homes": ["quincy", "chicago"],
+            "applicant_type": "spouse",
+            "care_level_code": "skilled_nursing",
+        },
+    )
+    assert bad_spouse.status_code == 422
+    assert bad_spouse.json()["ok"] is False
+    assert any(h["home_id"] == "chicago" for h in bad_spouse.json()["ineligible_homes"])
+
+    # 3. Natural conversation mentioning multiple homes auto-updates selected_homes
+    turn_homes = studio_client.post(
+        "/api/valorcare/intake/turn",
+        json={
+            "speaker": "family",
+            "text": "He is an honorable Vietnam veteran with 80% VA disability and we want to apply to Quincy, LaSalle, and Manteno for Skilled Nursing.",
+            "language": "en",
+            "applicant_type": "veteran",
+            "care_level": "skilled_nursing",
+        },
+    )
+    assert turn_homes.status_code == 200
+    assert set(turn_homes.json()["state"]["intake_staging"]["selected_homes"]) == {"quincy", "lasalle", "manteno"}
+
+    # Attach all 3 required pre-review packet docs so completeness gate passes automatically
+    for fname, cat in (
+        ("DD214.pdf", "dd214"),
+        ("HP_90d.pdf", "hp_90d"),
+        ("POA.pdf", "poa_directives"),
+    ):
+        r_doc = studio_client.post(
+            "/api/valorcare/intake/media",
+            json={"filename": fname, "media_type": "pdf", "meta_summary": "Verified", "doc_category": cat},
+        )
+        assert r_doc.status_code == 200
+
+    # 4. Submitting multi-home intake automatically generates 3 independent home-specific packets!
+    sub = studio_client.post(
+        "/api/valorcare/intake/submit-multi-home",
+        json={
+            "selected_homes": ["quincy", "lasalle", "manteno"],
+            "applicant_type": "veteran",
+            "care_level_code": "skilled_nursing",
+        },
+    )
+    assert sub.status_code == 200
+    sub_data = sub.json()
+    assert sub_data["ok"] is True
+    assert sub_data["submitted_count"] == 3
+    by_home = {a["home_id"]: a for a in sub_data["applications"]}
+    assert set(by_home.keys()) == {"quincy", "lasalle", "manteno"}
+    assert "20 ILCS 2805/2.01(d)" in by_home["quincy"]["statutory_pathway"]
+    assert "20 ILCS 2805/2.01(e)" in by_home["lasalle"]["statutory_pathway"]
+    assert "$0/mo" in by_home["quincy"]["estimated_monthly_fee"]
+    assert by_home["quincy"]["stage"] == "ADJUTANT_REVIEW"
+
+    # 5. Facility Queue advances Quincy packet: Adjutant -> ARC -> Waitlisted -> assigns exact waitlist count!
+    q_id = by_home["quincy"]["id"]
+    l_id = by_home["lasalle"]["id"]
+    m_id = by_home["manteno"]["id"]
+
+    r1 = studio_client.post("/api/valorcare/admissions/advance", json={"application_id": q_id, "action": "approve_adjutant"})
+    assert r1.status_code == 200
+    assert r1.json()["application"]["stage"] == "ARC_CLINICAL_REVIEW"
+
+    r2 = studio_client.post("/api/valorcare/admissions/advance", json={"application_id": q_id, "action": "approve_arc_waitlist"})
+    assert r2.status_code == 200
+    q_wait = r2.json()["application"]
+    assert q_wait["stage"] == "WAITLISTED"
+    assert q_wait["waitlist_total"] == quincy_wl_before + 1
+    assert 1 <= q_wait["waitlist_position"] <= q_wait["waitlist_total"]
+
+    # 6. Offer bed at Quincy -> Complete Admission -> adds Hector to Census/eMAR AND closes LaSalle & Manteno packets!
+    r3 = studio_client.post("/api/valorcare/admissions/advance", json={"application_id": q_id, "action": "offer_bed"})
+    assert r3.status_code == 200
+    assert r3.json()["application"]["stage"] == "BED_OFFERED"
+
+    r4 = studio_client.post("/api/valorcare/admissions/advance", json={"application_id": q_id, "action": "complete_admission"})
+    assert r4.status_code == 200
+    r4_data = r4.json()
+    assert r4_data["application"]["stage"] == "ADMITTED"
+    assert set(r4_data["auto_withdrawn_ids"]) == {l_id, m_id}
+    final_state = r4_data["state"]
+    assert any(r["id"] == "navarro" for r in final_state["residents"])
+    assert final_state["badges"]["census_count"] == 25
+    sib_lasalle = next(a for a in final_state["admissions_applications"] if a["id"] == l_id)
+    assert sib_lasalle["stage"] == "WITHDRAWN_ADMITTED_ELSEWHERE"
+
+    # 7. Assistant answers live waitlist position inquiry accurately
+    wl_chat = studio_client.post(
+        "/api/valorcare/assistant/chat",
+        json={"question": "What is Sullivan's waitlist position?", "persona": "family", "language": "en"},
+    )
+    assert wl_chat.status_code == 200
+    assert "#1 of 9" in wl_chat.json()["reply_en"]
+    assert "#2 of 14" in wl_chat.json()["reply_en"]
+
+
+def test_two_way_live_voice_intake_guide_greeting_and_conversational_replies(
+    isolated_replay_env: Path,
+) -> None:
+    studio_client = TestClient(studio_app)
+
+    # 1. Starting a live two-way voice interview immediately returns an audible single-question greeting
+    # and live_extracted_facts starts cleanly empty until facts are spoken
+    s_init = studio_client.get("/api/valorcare/state").json()
+    assert s_init["intake_staging"]["live_extracted_facts"] == []
+
+    start_resp = studio_client.post(
+        "/api/valorcare/intake/turn",
+        json={"start_session": True, "language": "en", "home_id": "quincy"},
+    )
+    assert start_resp.status_code == 200
+    greeting = start_resp.json()["assistant_reply"]
+    assert greeting is not None
+    assert greeting["speaker"] == "guide"
+    assert greeting["step_asked"] == "veteran_name"
+    assert greeting["speak_text"].count("?") == 1
+    assert greeting["speak_lang"] == "en"
+
+    # 2. User answers with name + service + residency + POA -> populates live_extracted_facts & asks ONE next question!
+    reply1 = studio_client.post(
+        "/api/valorcare/intake/turn",
+        json={
+            "text": "My father is Robert Vance, honorable U.S. Army Vietnam veteran, lived in Illinois for 30 years, and I am his daughter and emergency contact.",
+            "language": "en",
+            "auto_respond": True,
+        },
+    )
+    assert reply1.status_code == 200
+    r1_data = reply1.json()
+    assert r1_data["state"]["intake_staging"]["full_name"] == "Vance, Robert"
+    fact_keys_1 = {f["key"] for f in r1_data["state"]["intake_staging"]["live_extracted_facts"]}
+    assert {"veteran_name", "military_service", "il_residency", "poa_contact"}.issubset(fact_keys_1)
+    guide1 = r1_data["assistant_reply"]
+    assert guide1 is not None
+    assert guide1["speaker"] == "guide"
+    assert guide1["step_asked"] == "homes_confirm"
+    assert guide1["speak_text"].count("?") == 1
+
+    # 3. Short natural human "Yes, keep those" advances smoothly to ONE benefits question
+    reply_homes = studio_client.post(
+        "/api/valorcare/intake/turn",
+        json={"text": "Yes, keep those three homes.", "language": "en", "auto_respond": True},
+    )
+    assert reply_homes.status_code == 200
+    assert reply_homes.json()["assistant_reply"]["step_asked"] == "benefits_va"
+    assert reply_homes.json()["assistant_reply"]["speak_text"].count("?") == 1
+
+    # 4. User asks a cost question + provides Medicare & spoken "80 percent" VA rating -> answers cost & extracts cleanly!
+    reply2 = studio_client.post(
+        "/api/valorcare/intake/turn",
+        json={
+            "text": "How much does it cost per month? He has Medicare Part A and B and an 80 percent VA disability rating.",
+            "language": "en",
+            "auto_respond": True,
+        },
+    )
+    assert reply2.status_code == 200
+    r2_data = reply2.json()
+    guide2 = r2_data["assistant_reply"]
+    assert guide2 is not None
+    assert "$1,659" in guide2["speak_text"]
+    assert "$0" in guide2["speak_text"]
+    assert guide2["step_asked"] == "meds_allergies"
+    assert guide2["speak_text"].count("?") == 1
+    facts_by_key_2 = {f["key"]: f for f in r2_data["state"]["intake_staging"]["live_extracted_facts"]}
+    assert "80%" in facts_by_key_2["benefits_va"]["value"]
+    assert "$0/mo" in facts_by_key_2["benefits_va"]["detail"]
+    assert "Rosa Navarro" not in facts_by_key_2["poa_contact"]["value"]
+
+    # 5. Spoken allergy + walker clause extracts cleanly with zero bleed or seed contamination
+    reply3 = studio_client.post(
+        "/api/valorcare/intake/turn",
+        json={
+            "text": "He is allergic to Penicillin, uses a walker, and takes Metformin 500 mg daily.",
+            "language": "en",
+            "auto_respond": True,
+        },
+    )
+    assert reply3.status_code == 200
+    facts_by_key_3 = {f["key"]: f for f in reply3.json()["state"]["intake_staging"]["live_extracted_facts"]}
+    assert facts_by_key_3["meds_allergies"]["value"] == "Allergies: Penicillin"
+    assert "uses a walker" not in facts_by_key_3["meds_allergies"]["value"]
+    assert "Sulfa" not in facts_by_key_3["meds_allergies"]["value"]
+    assert "Metformin 500 mg" in facts_by_key_3["meds_allergies"]["detail"]
+    assert facts_by_key_3["mobility_safety"]["value"] == "Walker Assist"
+    assert "stumble" not in facts_by_key_3["mobility_safety"]["detail"].lower()
+
+    # 6. Real server-side WAV voice synthesis endpoint returns valid RIFF WAVE PCM bytes
+    tts_resp = studio_client.post(
+        "/api/valorcare/voice/tts",
+        json={"text": greeting["speak_text"], "language": "en"},
+    )
+    assert tts_resp.status_code == 200
+    assert tts_resp.headers["content-type"].startswith("audio/wav")
+    assert tts_resp.content[:4] == b"RIFF"
+    assert tts_resp.content[8:12] == b"WAVE"
+    assert len(tts_resp.content) > 10_000
+
+
+def test_unified_facility_schedule_shifts_activities_visits_and_reset(isolated_replay_env: Path) -> None:
+    studio_client = TestClient(studio_app)
+
+    # 1. Baseline schedule metrics & 3 open shifts across Chicago & Manteno
+    s0 = studio_client.get("/api/valorcare/state").json()
+    assert s0["badges"]["open_shifts_count"] == 3
+    assert s0["schedule_summary"]["open_shifts"] == 3
+    assert s0["schedule_summary"]["available_floats_count"] == 5
+    assert len(s0["facility_schedule"]["staff_shifts"]) >= 14
+    assert len(s0["facility_schedule"]["resident_schedule"]) >= 9
+    assert len(s0["facility_schedule"]["visits_and_tours"]) >= 7
+
+    # 2. Assign both Chicago evening Memory Care float CNAs -> clears Chicago warning to Compliant!
+    a1 = studio_client.post(
+        "/api/valorcare/schedule/shifts/assign",
+        json={"shift_id": "shf-chi-eve-cna1", "float_id": "flt-1", "staff_name": "T. Washington, CNA"},
+    )
+    assert a1.status_code == 200
+    assert a1.json()["state"]["badges"]["open_shifts_count"] == 2
+    chi_after_1 = next(h for h in a1.json()["state"]["homes"] if h["id"] == "chicago")
+    assert chi_after_1["survey_status"] == "1 CNA Float Needed"
+
+    a2 = studio_client.post(
+        "/api/valorcare/schedule/shifts/assign",
+        json={"shift_id": "shf-chi-eve-cna2", "float_id": "flt-2", "staff_name": "M. Kowalczyk, CNA"},
+    )
+    assert a2.status_code == 200
+    assert a2.json()["state"]["badges"]["open_shifts_count"] == 1
+    assert a2.json()["state"]["schedule_summary"]["available_floats_count"] == 3
+    chi_after_2 = next(h for h in a2.json()["state"]["homes"] if h["id"] == "chicago")
+    assert chi_after_2["survey_status"] == "Compliant"
+    assert chi_after_2["survey_tone"] == "success"
+
+    # 3. Log a call-off + add a new shift
+    co = studio_client.post(
+        "/api/valorcare/schedule/shifts/status",
+        json={"shift_id": "shf-qui-eve-rn", "status": "open_calloff"},
+    )
+    assert co.status_code == 200
+    assert co.json()["state"]["badges"]["open_shifts_count"] == 2
+
+    add_sh = studio_client.post(
+        "/api/valorcare/schedule/shifts/add",
+        json={
+            "home_id": "lasalle",
+            "wing": "Memory Care — Wing A",
+            "shift_period": "Evening",
+            "role": "RN",
+            "staff_name": "M. Torres, RN",
+            "assignment": "High-Acuity Telemetry Coverage",
+        },
+    )
+    assert add_sh.status_code == 200
+    assert any(s["staff_name"] == "M. Torres, RN" for s in add_sh.json()["state"]["facility_schedule"]["staff_shifts"])
+
+    # 4. Complete an activity & schedule a new resident PT session
+    act_done = studio_client.post(
+        "/api/valorcare/schedule/activities/status",
+        json={"activity_id": "act-2", "status": "completed"},
+    )
+    assert act_done.status_code == 200
+    assert act_done.json()["state"]["schedule_summary"]["completed_activities"] == 2
+
+    act_add = studio_client.post(
+        "/api/valorcare/schedule/activities/add",
+        json={
+            "home_id": "quincy",
+            "time": "14:15",
+            "category": "therapy",
+            "title": "Occupational Therapy ADL Assessment",
+            "resident_name": "Miller, Arthur (Rm 204-A)",
+            "location": "Quincy Rehab Gym",
+        },
+    )
+    assert act_add.status_code == 200
+    assert any("Occupational Therapy" in a["title"] for a in act_add.json()["state"]["facility_schedule"]["resident_schedule"])
+
+    # 5. Check in a tour & book a new family visit
+    vst_in = studio_client.post(
+        "/api/valorcare/schedule/visits/status",
+        json={"visit_id": "vst-2", "status": "checked_in"},
+    )
+    assert vst_in.status_code == 200
+    assert vst_in.json()["state"]["schedule_summary"]["checked_in_visits"] == 2
+
+    vst_add = studio_client.post(
+        "/api/valorcare/schedule/visits/add",
+        json={
+            "home_id": "lasalle",
+            "date_label": "Today • 16:00 CST",
+            "visit_type": "family_visit",
+            "resident_or_applicant": "Delgado, Raymond (Rm 214)",
+            "visitor_name": "Elena Delgado (Daughter)",
+            "language": "es",
+            "notes": "Evening care check-in",
+        },
+    )
+    assert vst_add.status_code == 200
+    assert any(v["visitor_name"] == "Elena Delgado (Daughter)" for v in vst_add.json()["state"]["facility_schedule"]["visits_and_tours"])
+
+    # 6. Reset cleanly restores exact 3 open shifts & initial schedule baseline
+    reset_resp = studio_client.post("/api/demo/reset")
+    assert reset_resp.status_code == 200
+    s_reset = studio_client.get("/api/valorcare/state").json()
+    assert s_reset["badges"]["open_shifts_count"] == 3
+    assert s_reset["schedule_summary"]["available_floats_count"] == 5

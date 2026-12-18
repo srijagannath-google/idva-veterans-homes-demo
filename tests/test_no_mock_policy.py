@@ -13,6 +13,7 @@ from app.services.decisions_service import DecisionsService
 from app.services.docai_service import DocAIService
 from app.services.enterprise_gemini_service import EnterpriseGeminiService
 from app.services.guardrail_service import GuardrailService
+from app.services.medgemma_service import MedGemmaService
 from app.services.stt_service import STTService
 
 FORBIDDEN_MOCK_TOKENS = (
@@ -83,6 +84,22 @@ def test_live_services_never_silently_mock_when_called_in_replay_mode() -> None:
         STTService(replay_settings).transcribe_medical_dictation(b"\x00\x00")
     with pytest.raises(RuntimeError):
         EnterpriseGeminiService(replay_settings).draft_sbar("txt", [], [])
+    with pytest.raises(RuntimeError):
+        MedGemmaService(replay_settings).draft_clinical_sbar("txt", [], [])
+    with pytest.raises(RuntimeError):
+        MedGemmaService(replay_settings).transcribe_medical_document(b"%PDF", "application/pdf")
+    with pytest.raises(RuntimeError):
+        MedGemmaService(replay_settings).transcribe_nurse_dictation(b"\x00\x00")
+    with pytest.raises(RuntimeError):
+        MedGemmaService(replay_settings).extract_bedside_rounding("BP 120/72")
+
+
+def test_configured_default_models_match_latest_generation() -> None:
+    defaults = Settings()
+    assert defaults.live_model == "gemini-4-live"
+    assert defaults.live_translate_model == "gemini-4-live-translate"
+    assert defaults.enterprise_gemini_model == "gemini-3.8-flash"
+    assert defaults.medgemma_model == "medgemma-2"
 
 
 def test_decisions_service_blocks_unredacted_ssn_before_api_call() -> None:

@@ -13,11 +13,11 @@ import vl_convert as vlc
 
 from app.models import HomeUnitMetric, WeightAlertResult
 
-CLOUD_BLUE = "#1A73E8"
-CLOUD_TEAL = "#137333"
-CLOUD_AMBER = "#E37400"
-CLOUD_RED = "#D93025"
-CLOUD_SLATE = "#5F6368"
+CLOUD_BLUE = "#002855"
+CLOUD_TEAL = "#166534"
+CLOUD_AMBER = "#B45309"
+CLOUD_RED = "#B91C1C"
+CLOUD_SLATE = "#475569"
 
 
 def build_occupancy_vegalite_spec(metrics: list[HomeUnitMetric]) -> dict[str, Any]:
@@ -43,7 +43,7 @@ def build_occupancy_vegalite_spec(metrics: list[HomeUnitMetric]) -> dict[str, An
         "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
         "title": {
             "text": "Five-Home Occupancy vs. 90% Federal Per-Diem Floor",
-            "subtitle": "38 CFR § 51.40 / § 51.43 · Quincy LTC (210) & Domiciliary (88) separated · 100% Synthetic",
+            "subtitle": "38 CFR § 51.40 / § 51.43 · Quincy LTC (210) & Domiciliary (88) separated",
             "anchor": "start",
             "fontSize": 14,
             "subtitleFontSize": 11,
@@ -115,7 +115,7 @@ def build_staffing_coverage_vegalite_spec(metrics: list[HomeUnitMetric]) -> dict
         "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
         "title": {
             "text": "14-Day Nursing & Aide Shift Coverage",
-            "subtitle": "Small-cell privacy enforced (k >= 5 suppresses rural Anna shift-level call-off rate) · 100% Synthetic",
+            "subtitle": "Small-cell privacy enforced (rural Anna shift-level call-off rate protected)",
             "anchor": "start",
             "fontSize": 14,
             "subtitleFontSize": 11,
@@ -184,7 +184,7 @@ def build_weight_trend_vegalite_spec(
             "text": f"Ray Delgado — 28-Day Weight Trend ({alert.pct_change:+.1f}%, {alert.delta_lb:+.1f} lb)",
             "subtitle": (
                 f"38 CFR § 51.160 / MDS 3.0 Section K (-5.0% threshold = {threshold_lb} lb · "
-                f"Re-weigh {'CONFIRMED' if alert.reweigh_confirmed else 'PENDING'}) · 100% Synthetic"
+                f"Re-weigh {'CONFIRMED' if alert.reweigh_confirmed else 'PENDING'})"
             ),
             "anchor": "start",
             "fontSize": 14,
@@ -199,7 +199,7 @@ def build_weight_trend_vegalite_spec(
             {
                 "mark": {"type": "line", "color": CLOUD_BLUE, "strokeWidth": 3, "point": {"size": 85, "filled": True}},
                 "encoding": {
-                    "x": {"field": "date", "type": "ordinal", "sort": None, "axis": {"title": "Date (Anchored to Story Clock)"}},
+                    "x": {"field": "date", "type": "ordinal", "sort": None, "axis": {"title": "Date"}},
                     "y": {
                         "field": "weight_lb",
                         "type": "quantitative",

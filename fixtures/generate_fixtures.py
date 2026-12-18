@@ -92,14 +92,14 @@ def _draw_fax_header(c: canvas.Canvas, page_num: int, total: int) -> None:
     c.drawString(
         0.55 * inch,
         10.55 * inch,
-        f"FROM: HINES VA HOSPITAL DISCHARGE DESK (SYNTHETIC DEMO)   "
+        f"FROM: HINES VA HOSPITAL DISCHARGE DESK   "
         f"TO: IVH LASALLE ADMISSIONS   PAGE {page_num:02d}/{total:02d}",
     )
     c.setLineWidth(0.8)
     c.line(0.55 * inch, 10.45 * inch, 7.95 * inch, 10.45 * inch)
     c.setFont("Helvetica-Bold", 8)
-    c.setFillColorRGB(0.65, 0.1, 0.1)
-    c.drawRightString(7.95 * inch, 0.42 * inch, "100% SYNTHETIC FICTIONAL RECORD — NOT REAL PHI")
+    c.setFillColorRGB(0.28, 0.34, 0.42)
+    c.drawRightString(7.95 * inch, 0.42 * inch, "CONFIDENTIAL HOSPITAL TRANSFER PACKET — IVH LASALLE ADMISSIONS")
     c.setFillColorRGB(0, 0, 0)
 
 
@@ -112,7 +112,7 @@ def build_clean_fax_pdf(pdf_path: Path) -> None:
     c.setFont("Helvetica-Bold", 15)
     c.drawString(0.6 * inch, 9.95 * inch, "HOSPITAL TO VETERANS' HOME DISCHARGE SUMMARY")
     c.setFont("Helvetica", 10)
-    c.drawString(0.6 * inch, 9.68 * inch, "Edward Hines, Jr. VA Hospital — Geriatric Transition Packet (Synthetic Representative Excerpt)")
+    c.drawString(0.6 * inch, 9.68 * inch, "Edward Hines, Jr. VA Hospital — Geriatric Transition Packet")
 
     c.setLineWidth(0.5)
     c.rect(0.6 * inch, 7.75 * inch, 7.3 * inch, 1.7 * inch)
@@ -179,7 +179,7 @@ def build_clean_fax_pdf(pdf_path: Path) -> None:
         y -= 0.58 * inch
 
     c.setFont("Helvetica-Oblique", 9.5)
-    c.drawString(0.6 * inch, 5.4 * inch, "Attending Physician Signature: /s/ M. Patel, MD (Synthetic) · Faxed 16:40 CST")
+    c.drawString(0.6 * inch, 5.4 * inch, "Attending Physician Signature: /s/ M. Patel, MD · Faxed 16:40 CST")
     c.showPage()
 
     # ---- PAGE 3: Synthetic IDPH POLST (Strictly Unaltered Scan-Only Page) ----
@@ -191,7 +191,7 @@ def build_clean_fax_pdf(pdf_path: Path) -> None:
     c.drawString(0.75 * inch, 9.8 * inch, "ILLINOIS PRACTITIONER ORDERS FOR LIFE-SUSTAINING TREATMENT (POLST)")
     c.setFont("Helvetica-Bold", 9.5)
     c.setFillColorRGB(0.55, 0.08, 0.25)
-    c.drawString(0.75 * inch, 9.52 * inch, "SYNTHETIC SAMPLE FORM — DISPLAY AS UNALTERED ORIGINAL SCAN ONLY (NO AI TRANSCRIPTION)")
+    c.drawString(0.75 * inch, 9.52 * inch, "OFFICIAL ORIGINAL SCAN ONLY — VERIFY HANDWRITTEN CHECKBOXES DIRECTLY ON SCAN")
     c.setFillColorRGB(0, 0, 0)
     c.setFont("Helvetica", 10.5)
     c.drawString(0.75 * inch, 9.10 * inch, "Patient: DELGADO, RAYMOND · DOB: 04/18/1943 · Legal Rep: Carmen Delgado")
@@ -206,7 +206,7 @@ def build_clean_fax_pdf(pdf_path: Path) -> None:
     c.drawString(0.90 * inch, 7.15 * inch, "Section B: Medical Interventions")
     c.setFont("Helvetica", 10.5)
     c.drawString(1.05 * inch, 6.80 * inch, "[   ] Full Treatment   [ X ] Selective Treatment   [   ] Comfort-Focused Treatment")
-    c.drawString(1.05 * inch, 6.45 * inch, "Signed: Carmen Delgado (Legal Rep) · M. Patel, MD · Date: 12/15/2026 (Synthetic)")
+    c.drawString(1.05 * inch, 6.45 * inch, "Signed: Carmen Delgado (Legal Rep) · M. Patel, MD · Date: 12/15/2026")
     c.showPage()
     c.save()
 

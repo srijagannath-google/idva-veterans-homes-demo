@@ -14,6 +14,13 @@ from pydantic import BaseModel
 
 from app.config import Settings
 from app.models import SBARDraft, TelemetryRecord
+from app.services.medgemma_service import MedGemmaService
+
+
+class GeneralAssistantReply(BaseModel):
+    answer_en: str
+    translated_reply: str = ""
+    language_code: str = "en"
 
 
 class KnowMeExtraction(BaseModel):
@@ -64,43 +71,51 @@ class EnterpriseGeminiService:
         emar_24h: list[dict[str, Any]],
         vitals_24h: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        """Draft S and B of an SBAR note strictly from RN transcript + 24h eMAR/vitals.
-
-        Preserves every safety observation verbatim and leaves Assessment & Recommendation
-        as explicit RN-entry prompts (never fabricated by AI).
-        """
+        """Delegate clinical SBAR Situation/Background structuring to MedGemma 2."""
         if self.settings.demo_mode.upper() != "LIVE":
             raise RuntimeError("EnterpriseGeminiService.draft_sbar requires DEMO_MODE=LIVE.")
+        return MedGemmaService(self.settings).draft_clinical_sbar(
+            transcript_text=transcript_text,
+            emar_24h=emar_24h,
+            vitals_24h=vitals_24h,
+        )
+
+    def answer_general_query(
+        self,
+        question: str,
+        role: str,
+        language: str,
+        portal_context: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Handle smaller general, operational, family, or veteran assistant queries via Gemini 3.8 Flash."""
+        if self.settings.demo_mode.upper() != "LIVE":
+            raise RuntimeError("EnterpriseGeminiService.answer_general_query requires DEMO_MODE=LIVE.")
 
         from google.genai import types
 
         t0 = time.perf_counter()
         prompt = (
-            "You are a clinical nursing documentation assistant for Illinois Veterans' Homes.\n"
-            "Draft ONLY the Situation and Background sections of an evening RN SBAR note from the "
-            "transcript and 24-hour chart context below.\n"
-            "CRITICAL SAFETY RULES:\n"
-            "1. Preserve every fall-risk or mobility observation verbatim (including phrases like "
-            "'slightly unsteady walking to the restroom').\n"
-            "2. Highlight any mismatch between the transcript and the 24-hour eMAR / orthostatic BP.\n"
-            "3. NEVER fabricate clinical Assessment or clinical Recommendation — put short nurse-entry "
-            "prompts in `assessment_prompt` and `recommendation_prompt`.\n\n"
-            f"RN TRANSCRIPT:\n{transcript_text}\n\n"
-            f"24-HOUR eMAR:\n{json.dumps(emar_24h, indent=2)}\n\n"
-            f"24-HOUR VITALS:\n{json.dumps(vitals_24h, indent=2)}\n"
+            "You are the ValorCare assistant for Illinois Veterans' Homes (Quincy, Manteno, LaSalle, "
+            "Chicago, and Anna). Give a clear, warm, concise answer (2-4 sentences) grounded ONLY in "
+            "the portal context provided. Never mention AI model names, technical services, or demo disclaimers.\n"
+            f"USER ROLE: {role}\n"
+            f"TARGET LANGUAGE CODE: {language}\n"
+            "If TARGET LANGUAGE CODE is not 'en', also populate `translated_reply` in that language.\n\n"
+            f"PORTAL CONTEXT:\n{json.dumps(portal_context, indent=2)}\n\n"
+            f"QUESTION:\n{question}\n"
         )
         resp = self._client_enterprise().models.generate_content(
             model=self.settings.enterprise_gemini_model,
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
-                response_schema=SBARDraft,
+                response_schema=GeneralAssistantReply,
             ),
         )
         latency_ms = round((time.perf_counter() - t0) * 1000, 1)
-        draft = SBARDraft.model_validate_json(resp.text)
+        reply = GeneralAssistantReply.model_validate_json(resp.text)
         return {
-            "draft": draft.model_dump(),
+            "reply": reply.model_dump(),
             "telemetry": TelemetryRecord(
                 service="Gemini Enterprise Agent Platform",
                 model_or_api=self.settings.enterprise_gemini_model,
@@ -108,7 +123,7 @@ class EnterpriseGeminiService:
                 mode="LIVE",
                 latency_ms=latency_ms,
                 status="OK",
-                detail="Structured SBAR Situation/Background draft (A & R reserved for RN)",
+                detail=f"General portal assistant query ({role}, lang={language})",
             ).model_dump(),
         }
 

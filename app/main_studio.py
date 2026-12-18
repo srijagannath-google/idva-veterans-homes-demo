@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile, WebSocket
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -34,6 +34,7 @@ from app.models import (
 from app.services.enterprise_gemini_service import EnterpriseGeminiService
 from app.services.guardrail_service import GuardrailService
 from app.services.live_ws_proxy import proxy_gemini_live_session
+from app.services.medgemma_service import MedGemmaService
 from app.services.replay_service import ReplayService
 from app.services.rules_engine import (
     build_survey_binder,
@@ -42,6 +43,11 @@ from app.services.rules_engine import (
 )
 from app.services.store_service import StateStore, build_state_store
 from app.services.stt_service import STTService
+from app.services.valorcare_service import (
+    ValorCareService,
+    prewarm_voice_greetings,
+    synthesize_voice_wav,
+)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 PUBLIC_FAQ_PATH = DEMO_ROOT / "fixtures" / "public_idva_faq.json"
@@ -51,6 +57,7 @@ app = FastAPI(
     title="Illinois Veterans' Homes — Voice Studio & Offline A2UI Mirror",
     version="1.0.0",
 )
+prewarm_voice_greetings()
 
 # Recent non-PHI operational telemetry ring buffer for the CIO Telemetry HUD (Shift+T)
 _TELEMETRY_LOG: deque[dict[str, Any]] = deque(maxlen=60)
@@ -108,6 +115,7 @@ def get_demo_state() -> dict[str, Any]:
         "models": {
             "stt": f"Cloud STT V2 ({settings.stt_medical_model}, en-US, {settings.stt_location}-speech)",
             "enterprise_gemini": settings.enterprise_gemini_model,
+            "medgemma": settings.medgemma_model,
             "decisions": settings.decisions_model,
             "live": settings.live_model,
             "live_translate": settings.live_translate_model,
@@ -155,9 +163,11 @@ def switch_demo_mode(req: ModeSwitchRequest) -> dict[str, Any]:
 
 @app.post("/api/demo/reset")
 def reset_demo_state() -> dict[str, Any]:
-    """1-click idempotent Reset (Shift+R) restoring Moment 01 baseline across all surfaces."""
+    """1-click idempotent Reset restoring initial session baseline across all surfaces."""
     settings, store, _, _ = _runtime()
-    overlay = store.reset_state()
+    vc = ValorCareService(settings, store)
+    vc.reset_workspace()
+    overlay = store.get_overlay()
     _TELEMETRY_LOG.clear()
     _record_telemetry(
         TelemetryRecord(
@@ -166,7 +176,7 @@ def reset_demo_state() -> dict[str, Any]:
             endpoint_region=settings.gcp_region,
             mode="DETERMINISTIC",
             status="OK",
-            detail=f"Reset Ray & Carmen workflow to Moment 01 baseline (story_now={settings.demo_story_now})",
+            detail=f"Reset workspace to baseline (story_now={settings.demo_story_now})",
         ).model_dump()
     )
     return {"reset": True, "overlay": overlay.model_dump()}
@@ -277,19 +287,19 @@ def moment03_draft_sbar(req: DraftSBARRequest) -> dict[str, Any]:
     resident = store.get_resident_seed()
     t0 = time.perf_counter()
 
-    # In LIVE mode, invoke Enterprise Gemini GA for Situation/Background structuring
+    # In LIVE mode, invoke MedGemma 2 for clinical Situation/Background structuring
     draft_payload: dict[str, Any]
     if settings.demo_mode.upper() == "LIVE":
-        gem = EnterpriseGeminiService(settings)
+        med = MedGemmaService(settings)
         try:
-            gem_out = gem.draft_sbar(
+            med_out = med.draft_clinical_sbar(
                 req.transcript_text, resident["emar_24h"], resident["vitals_24h"]
             )
-            draft_payload = gem_out["draft"]
-            _record_telemetry(gem_out["telemetry"])
+            draft_payload = med_out["draft"]
+            _record_telemetry(med_out["telemetry"])
         except Exception as exc:
             raise HTTPException(
-                status_code=503, detail=f"Enterprise Gemini SBAR draft failed in LIVE mode: {exc}"
+                status_code=503, detail=f"Clinical SBAR draft failed in LIVE mode: {exc}"
             ) from exc
     else:
         # Explicit REPLAY deterministic structuring — quotes verbatim transcript & 24h chart only
@@ -574,3 +584,499 @@ def serve_rendered_asset(filename: str) -> FileResponse:
     if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail=f"Rendered asset not found: {safe_name}")
     return FileResponse(str(target))
+
+
+# ---------------------------------------------------------------------------
+# Unified IDVA ValorCare Portal APIs (All 7 Screens + Floating AI Assistant)
+# ---------------------------------------------------------------------------
+def _vc() -> ValorCareService:
+    settings, store, _, _ = _runtime()
+    return ValorCareService(settings, store)
+
+
+@app.get("/api/valorcare/state")
+def valorcare_get_state(role: Annotated[RoleType, Query()] = "DIRECTOR") -> dict[str, Any]:
+    """Return full live workspace state powering all 7 IDVA ValorCare screens."""
+    return _vc().get_full_state(role=role)
+
+
+class ValorCareAdmitRequest(BaseModel):
+    home_id: str = "quincy"
+    full_name: str = "Navarro, Hector R."
+    service_era: str = "US Army • Vietnam Era (1968–1971)"
+    wing_bed: str = "Quincy • Oak Ridge Wing — Rm 218-B"
+    poa: str = "Elena Navarro (Daughter) • 217-555-0194"
+    dob: str = "1948-06-14 (Age 78)"
+    diagnosis: str = "Post-acute CHF, Type 2 DM, Mobility Rehab"
+    allergies: str = "Penicillin (Rash), Sulfa"
+    care_level: str = "Full Code • Skilled Nursing (Level 2)"
+    language: str = "es"
+
+
+@app.post("/api/valorcare/intake/admit")
+def valorcare_admit_veteran(req: ValorCareAdmitRequest) -> dict[str, Any]:
+    vc = _vc()
+    res = vc.admit_veteran(req.model_dump())
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareMediaQuickRequest(BaseModel):
+    filename: str
+    media_type: str = "pdf"
+    meta_summary: str
+    doc_category: str = ""
+
+
+@app.post("/api/valorcare/intake/media")
+def valorcare_add_quick_media(req: ValorCareMediaQuickRequest) -> dict[str, Any]:
+    vc = _vc()
+    res = vc.add_intake_media(
+        req.filename,
+        req.media_type,
+        req.meta_summary,
+        doc_category=req.doc_category,
+    )
+    return {**res, "state": vc.get_full_state()}
+
+
+@app.post("/api/valorcare/intake/upload")
+async def valorcare_upload_file(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
+    vc = _vc()
+    data = await file.read()
+    fname = Path(file.filename or "Uploaded_Clinical_Record.pdf").name
+    mime = file.content_type or "application/pdf"
+    mtype = (
+        "photo"
+        if mime.startswith("image/")
+        else ("audio" if mime.startswith("audio/") else ("video" if mime.startswith("video/") else "pdf"))
+    )
+    size_mb = max(round(len(data) / (1024 * 1024), 1), 0.1)
+    summary = f"{mtype.upper()} • {size_mb} MB • Clinical details extracted for admission baseline"
+    res = vc.add_intake_media(fname, mtype, summary, file_bytes=data, mime_type=mime)
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareIntakeConfigureRequest(BaseModel):
+    home_id: str | None = None
+    selected_homes: list[str] | None = None
+    applicant_type: str | None = None
+    care_level: str | None = None
+    language: str | None = None
+
+
+@app.post("/api/valorcare/intake/configure")
+def valorcare_intake_configure(req: ValorCareIntakeConfigureRequest) -> dict[str, Any]:
+    vc = _vc()
+    res = vc.configure_intake_context(
+        home_id=req.home_id,
+        selected_homes=req.selected_homes,
+        applicant_type=req.applicant_type,
+        care_level=req.care_level,
+        language=req.language,
+    )
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareMultiHomeSubmitRequest(BaseModel):
+    selected_homes: list[str] | None = None
+    applicant_type: str | None = None
+    care_level_code: str | None = None
+    full_name: str | None = None
+    service_era: str | None = None
+    dob: str | None = None
+    poa: str | None = None
+    diagnosis: str | None = None
+    allergies: str | None = None
+    mobility_diet: str | None = None
+    language: str | None = None
+
+
+@app.post("/api/valorcare/intake/submit-multi-home")
+def valorcare_submit_multi_home(req: ValorCareMultiHomeSubmitRequest) -> JSONResponse:
+    vc = _vc()
+    payload = {k: v for k, v in req.model_dump().items() if v is not None}
+    res = vc.submit_multi_home_applications(payload)
+    if not res.get("ok"):
+        return JSONResponse(res, status_code=422)
+    return JSONResponse({**res, "state": vc.get_full_state()})
+
+
+class ValorCareAdmissionAdvanceRequest(BaseModel):
+    application_id: str
+    action: str
+    note: str = ""
+
+
+@app.post("/api/valorcare/admissions/advance")
+def valorcare_advance_admission(req: ValorCareAdmissionAdvanceRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.advance_application_stage(
+            application_id=req.application_id,
+            action=req.action,
+            note=req.note,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareIntakeTurnRequest(BaseModel):
+    speaker: str = "auto"
+    text: str = ""
+    language: str = "en"
+    advance_script: bool = False
+    start_session: bool = False
+    auto_respond: bool = True
+    home_id: str | None = None
+    applicant_type: str | None = None
+    care_level: str | None = None
+
+
+@app.post("/api/valorcare/intake/turn")
+def valorcare_intake_turn(req: ValorCareIntakeTurnRequest) -> dict[str, Any]:
+    vc = _vc()
+    res = vc.process_intake_conversation_turn(
+        speaker=req.speaker,
+        text=req.text,
+        language=req.language,
+        advance_script=req.advance_script,
+        start_session=req.start_session,
+        auto_respond=req.auto_respond,
+        home_id=req.home_id,
+        applicant_type=req.applicant_type,
+        care_level=req.care_level,
+    )
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareVoiceTTSRequest(BaseModel):
+    text: str
+    language: str = "en"
+
+
+@app.post("/api/valorcare/voice/tts")
+def valorcare_voice_tts(req: ValorCareVoiceTTSRequest) -> Response:
+    """Return real audio/wav bytes for crystal-clear two-way spoken guidance."""
+    settings = get_settings()
+    try:
+        wav_bytes = synthesize_voice_wav(req.text, req.language, demo_mode=settings.demo_mode)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Voice synthesis unavailable: {exc}") from exc
+    return Response(
+        content=wav_bytes,
+        media_type="audio/wav",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+class ValorCareInterviewTextRequest(BaseModel):
+    question: str
+    language: str = "es"
+
+
+@app.post("/api/valorcare/intake/interview-text")
+def valorcare_intake_interview_text(req: ValorCareInterviewTextRequest) -> dict[str, Any]:
+    vc = _vc()
+    res = vc.send_intake_interview_message(req.question, req.language)
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareHandoffDictateRequest(BaseModel):
+    resident_id: str
+    transcript_text: str = ""
+
+
+@app.post("/api/valorcare/handoff/dictate")
+def valorcare_handoff_dictate(req: ValorCareHandoffDictateRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.dictate_handoff_sbar(req.resident_id, req.transcript_text)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareHandoffReviewRequest(BaseModel):
+    resident_id: str
+    rn_assessment: str = ""
+    rn_recommendation: str = ""
+    provider_notified_name: str = ""
+    provider_notified_time: str = ""
+    conflict_acknowledged: bool = False
+    transcript_text: str = ""
+
+
+@app.post("/api/valorcare/handoff/review")
+def valorcare_handoff_review(req: ValorCareHandoffReviewRequest) -> JSONResponse:
+    vc = _vc()
+    try:
+        res = vc.review_or_sign_sbar(
+            resident_id=req.resident_id,
+            rn_assessment=req.rn_assessment,
+            rn_recommendation=req.rn_recommendation,
+            provider_notified_name=req.provider_notified_name,
+            provider_notified_time=req.provider_notified_time,
+            conflict_acknowledged=req.conflict_acknowledged,
+            transcript_text=req.transcript_text,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if not res.get("ok"):
+        return JSONResponse({"ok": False, "errors": res.get("errors", [])}, status_code=422)
+    return JSONResponse({**res, "state": vc.get_full_state()})
+
+
+@app.post("/api/valorcare/handoff/sign-all")
+def valorcare_handoff_sign_all() -> dict[str, Any]:
+    vc = _vc()
+    res = vc.sign_full_shift_handoff()
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareEmarActionRequest(BaseModel):
+    resident_id: str
+    med_id: str
+    action: str
+    note: str = ""
+
+
+@app.post("/api/valorcare/emar/action")
+def valorcare_emar_action(req: ValorCareEmarActionRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.perform_emar_action(req.resident_id, req.med_id, req.action, req.note)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareRoundingDictateRequest(BaseModel):
+    resident_id: str
+    transcript_text: str = ""
+
+
+@app.post("/api/valorcare/rounding/dictate")
+def valorcare_rounding_dictate(req: ValorCareRoundingDictateRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        return vc.extract_rounding_from_dictation(req.resident_id, req.transcript_text)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+class ValorCareRoundingSaveRequest(BaseModel):
+    resident_id: str
+    bp: str
+    hr: str
+    spo2: str
+    pain: str
+    active_chips: list[str] = []
+    note: str = ""
+
+
+@app.post("/api/valorcare/rounding/save")
+def valorcare_rounding_save(req: ValorCareRoundingSaveRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.save_rounding_entry(
+            resident_id=req.resident_id,
+            bp=req.bp,
+            hr=req.hr,
+            spo2=req.spo2,
+            pain=req.pain,
+            active_chips=req.active_chips,
+            note=req.note,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareAssistantRequest(BaseModel):
+    question: str
+    persona: str = "staff"
+    language: str = "en"
+    active_home_id: str = "quincy"
+    has_attachment: bool = False
+
+
+@app.post("/api/valorcare/assistant/chat")
+def valorcare_assistant_chat(req: ValorCareAssistantRequest) -> dict[str, Any]:
+    vc = _vc()
+    return vc.answer_assistant(
+        question=req.question,
+        persona=req.persona,
+        language=req.language,
+        active_home_id=req.active_home_id,
+        has_attachment=req.has_attachment,
+    )
+
+
+class ValorCareBillingPauseRequest(BaseModel):
+    role: RoleType = "BUSINESS_OFFICE"
+
+
+@app.post("/api/valorcare/executive/pause-bill")
+def valorcare_pause_bill(req: ValorCareBillingPauseRequest) -> JSONResponse:
+    settings, store, exec_agent, _ = _runtime()
+    res = exec_agent.handle_request(
+        action_event={"name": "pause_carmen_bill", "context": {"role": req.role}},
+        role=req.role,
+        render_material_png=False,
+    )
+    vc = ValorCareService(settings, store)
+    blocked = "RBAC BLOCKED" in res.get("summary_text", "")
+    return JSONResponse(
+        {
+            "ok": not blocked,
+            "message": res.get("summary_text", ""),
+            "state": vc.get_full_state(role=req.role),
+        },
+        status_code=403 if blocked else 200,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Unified Facility Schedule APIs (Staff Shifts, Activities, Visits & Tours)
+# ---------------------------------------------------------------------------
+class ValorCareShiftAssignRequest(BaseModel):
+    shift_id: str
+    staff_name: str = ""
+    float_id: str = ""
+    note: str = ""
+
+
+@app.post("/api/valorcare/schedule/shifts/assign")
+def valorcare_assign_shift(req: ValorCareShiftAssignRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.assign_shift_float(
+            shift_id=req.shift_id,
+            staff_name=req.staff_name,
+            float_id=req.float_id,
+            note=req.note,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareShiftStatusRequest(BaseModel):
+    shift_id: str
+    status: str
+    note: str = ""
+
+
+@app.post("/api/valorcare/schedule/shifts/status")
+def valorcare_shift_status(req: ValorCareShiftStatusRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.update_shift_status(shift_id=req.shift_id, status=req.status, note=req.note)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareShiftAddRequest(BaseModel):
+    home_id: str = "quincy"
+    wing: str = ""
+    shift_period: str = "Day"
+    role: str = "RN"
+    staff_name: str = ""
+    assignment: str = ""
+    note: str = ""
+
+
+@app.post("/api/valorcare/schedule/shifts/add")
+def valorcare_shift_add(req: ValorCareShiftAddRequest) -> dict[str, Any]:
+    vc = _vc()
+    res = vc.add_staff_shift(req.model_dump())
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareActivityStatusRequest(BaseModel):
+    activity_id: str
+    status: str
+
+
+@app.post("/api/valorcare/schedule/activities/status")
+def valorcare_activity_status(req: ValorCareActivityStatusRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.update_activity_status(activity_id=req.activity_id, status=req.status)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareActivityAddRequest(BaseModel):
+    home_id: str = "quincy"
+    time: str = "14:00"
+    end_time: str = "14:45"
+    category: str = "therapy"
+    title: str
+    resident_name: str = ""
+    location: str = ""
+    lead: str = ""
+    clinical_note: str = ""
+
+
+@app.post("/api/valorcare/schedule/activities/add")
+def valorcare_activity_add(req: ValorCareActivityAddRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.add_resident_activity(req.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareVisitStatusRequest(BaseModel):
+    visit_id: str
+    status: str
+
+
+@app.post("/api/valorcare/schedule/visits/status")
+def valorcare_visit_status(req: ValorCareVisitStatusRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.update_visit_status(visit_id=req.visit_id, status=req.status)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**res, "state": vc.get_full_state()}
+
+
+class ValorCareVisitAddRequest(BaseModel):
+    home_id: str = "quincy"
+    date_label: str = "Today • 15:00 CST"
+    visit_type: str = "family_visit"
+    resident_or_applicant: str
+    visitor_name: str
+    visitor_count: int = 1
+    language: str = "en"
+    host: str = ""
+    notes: str = ""
+    application_id: str | None = None
+
+
+@app.post("/api/valorcare/schedule/visits/add")
+def valorcare_visit_add(req: ValorCareVisitAddRequest) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.add_visit_or_tour(req.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**res, "state": vc.get_full_state()}

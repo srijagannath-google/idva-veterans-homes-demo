@@ -5,6 +5,12 @@ from __future__ import annotations
 import pytest
 
 from app.models import ResidentOverlayState, SBARSignRequest
+from app.services.idva_home_rules import (
+    HOME_PROFILES,
+    STATEWIDE_IDVA_RULES,
+    evaluate_infectious_disease_notice,
+    evaluate_intake_rules,
+)
 from app.services.rules_engine import (
     build_survey_binder,
     compute_home_metrics,
@@ -216,3 +222,79 @@ def test_rbac_role_boundaries() -> None:
     assert don.can_pause_family_bill is False
     assert biz.can_view_clinical_notes is False
     assert biz.can_pause_family_bill is True
+
+
+def test_idva_per_home_and_overall_intake_rules_matrix() -> None:
+    # 1. All 5 homes present with verified official profiles
+    assert set(HOME_PROFILES.keys()) == {"anna", "chicago", "lasalle", "manteno", "quincy"}
+    assert STATEWIDE_IDVA_RULES["financial_rules"]["monthly_max_usd"] == 1659
+    assert STATEWIDE_IDVA_RULES["financial_rules"]["assets_excluded"] is True
+
+    # 2. Spouses & Independent Living allowed ONLY at Quincy and Anna
+    for home_id in ("quincy", "anna"):
+        res_spouse = evaluate_intake_rules(home_id=home_id, applicant_type="spouse", care_level="independent_living")
+        assert res_spouse["status"] == "ELIGIBLE"
+        assert "sign in and out" in res_spouse["leave_policy"].lower()
+
+    for home_id in ("chicago", "lasalle", "manteno"):
+        res_spouse = evaluate_intake_rules(home_id=home_id, applicant_type="spouse", care_level="skilled_nursing")
+        assert res_spouse["status"] == "REDIRECT_HOME"
+        suggested_ids = {s["id"] for s in res_spouse["suggested_homes"]}
+        assert suggested_ids == {"quincy", "anna"}
+
+        res_ind = evaluate_intake_rules(home_id=home_id, applicant_type="veteran", care_level="independent_living")
+        assert res_ind["status"] == "REDIRECT_HOME"
+        assert {s["id"] for s in res_ind["suggested_homes"]} == {"quincy", "anna"}
+
+    # 3. Gold Star Family eligible at ALL 5 homes (for Skilled Nursing)
+    for home_id in HOME_PROFILES:
+        res_gs = evaluate_intake_rules(home_id=home_id, applicant_type="gold_star_parent", care_level="skilled_nursing")
+        assert res_gs["status"] == "ELIGIBLE"
+
+    # 4. Anna has no standalone dedicated Memory Care -> recommends Quincy, LaSalle, Chicago, Manteno
+    res_anna_mc = evaluate_intake_rules(home_id="anna", applicant_type="veteran", care_level="memory_care")
+    assert res_anna_mc["status"] == "REDIRECT_HOME"
+    assert {s["id"] for s in res_anna_mc["suggested_homes"]} == {"quincy", "lasalle", "chicago", "manteno"}
+
+    # 5. Manteno Prince Home is temporarily closed for renovation with 4AID-VET referral
+    res_prince = evaluate_intake_rules(home_id="manteno", applicant_type="veteran", care_level="prince_home")
+    assert res_prince["status"] == "PROGRAM_PAUSED"
+    assert "4AID-VET" in res_prince["detail"]
+
+    # 6. Hard statewide clinical exclusions (psychiatric, substance abuse, ventilator) & ACDUTRA guard
+    res_vent = evaluate_intake_rules(
+        home_id="quincy",
+        applicant_type="veteran",
+        care_level="skilled_nursing",
+        signals={"clinical_exclusions": ["ventilator"]},
+    )
+    assert res_vent["status"] == "EXCLUDED"
+
+    res_acdutra = evaluate_intake_rules(
+        home_id="lasalle",
+        applicant_type="veteran",
+        care_level="skilled_nursing",
+        signals={"acdutra_only": True},
+    )
+    assert res_acdutra["status"] == "EXCLUDED"
+
+    # 7. VA 70%+ service-connected disability -> $0/month under 38 CFR § 51.41
+    res_va70 = evaluate_intake_rules(
+        home_id="chicago",
+        applicant_type="veteran",
+        care_level="skilled_nursing",
+        signals={"va_rating_pct": 80, "active_duty_verified": True, "il_residency_verified": True},
+    )
+    assert res_va70["status"] == "ELIGIBLE"
+    assert "$0/month" in res_va70["estimated_monthly_fee_note"]
+
+
+def test_pa_100_0632_infectious_disease_24h_notification_threshold() -> None:
+    below = evaluate_infectious_disease_notice(1, "Illinois Veterans' Home at Manteno")
+    assert below["triggered"] is False
+    assert below["sla_hours"] is None
+
+    at_threshold = evaluate_infectious_disease_notice(2, "Illinois Veterans' Home at Manteno")
+    assert at_threshold["triggered"] is True
+    assert at_threshold["sla_hours"] == 24
+    assert len(at_threshold["required_actions"]) == 4

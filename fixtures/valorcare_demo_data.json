@@ -1,0 +1,2264 @@
+{
+  "shift_info": {
+    "clock_display": "07:42 CST",
+    "charge_nurse": "M. Alvarez, RN",
+    "shift_label": "Day Shift • 07:00–15:00",
+    "admission_id": "#ADM-2027-0842"
+  },
+  "homes": [
+    {
+      "id": "quincy",
+      "short_name": "Quincy Home",
+      "full_name": "Quincy Veterans' Home",
+      "address": "1707 N. 12th Street, Quincy, IL 62301 • (217) 640-2488",
+      "default_wing": "Oak Ridge Wing",
+      "admin": "T. Callahan",
+      "charge_nurse": "M. Alvarez, RN",
+      "occupied": 248,
+      "capacity": 270,
+      "beds_open": 16,
+      "staffing_pct": 97.2,
+      "emar_pct": 98.6,
+      "high_acuity_count": 14,
+      "survey_status": "Deficiency-Free",
+      "survey_tone": "success",
+      "status": "ok",
+      "wing_beds": [
+        "Quincy • Oak Ridge Wing (Skilled) — Rm 218-B",
+        "Quincy • Memory Care — Rm 104-A",
+        "Quincy • Independent Living — Apt 112"
+      ]
+    },
+    {
+      "id": "manteno",
+      "short_name": "Manteno Home",
+      "full_name": "Manteno Veterans' Home",
+      "address": "One Veterans Drive, Manteno, IL 60950 • (815) 907-3506",
+      "default_wing": "Prairie Wing",
+      "admin": "D. Morales",
+      "charge_nurse": "R. Chen, RN",
+      "occupied": 184,
+      "capacity": 200,
+      "beds_open": 16,
+      "staffing_pct": 93.8,
+      "emar_pct": 97.9,
+      "high_acuity_count": 11,
+      "survey_status": "P.A. 100-0632 Notice",
+      "survey_tone": "warning",
+      "status": "watch",
+      "wing_beds": [
+        "Manteno • Prairie Wing (Skilled) — Rm 314-B",
+        "Manteno • Specialty Memory Care — Rm 209-A",
+        "Manteno • Skilled Nursing East — Rm 118-A"
+      ]
+    },
+    {
+      "id": "lasalle",
+      "short_name": "LaSalle Home",
+      "full_name": "LaSalle Veterans' Home",
+      "address": "1015 O'Conor Avenue, LaSalle, IL 61301 • (815) 410-8375",
+      "default_wing": "Memory Care — Wing A",
+      "admin": "K. Novak",
+      "charge_nurse": "S. Mitchell, RN",
+      "occupied": 132,
+      "capacity": 144,
+      "beds_open": 12,
+      "staffing_pct": 98.1,
+      "emar_pct": 99.1,
+      "high_acuity_count": 7,
+      "survey_status": "Compliant",
+      "survey_tone": "success",
+      "status": "ok",
+      "wing_beds": [
+        "LaSalle • Memory Care — Rm 214-B",
+        "LaSalle • Illinois Valley — Rm 205-A",
+        "LaSalle • Skilled Nursing — Rm 110-A"
+      ]
+    },
+    {
+      "id": "chicago",
+      "short_name": "Chicago Home",
+      "full_name": "Chicago Veterans' Home",
+      "address": "4250 N. Oak Park Ave., Chicago, IL 60634 • (773) 794-3763",
+      "default_wing": "Lakeview Wing",
+      "admin": "R. Vance",
+      "charge_nurse": "D. Brooks, RN",
+      "occupied": 118,
+      "capacity": 130,
+      "beds_open": 12,
+      "staffing_pct": 94.5,
+      "emar_pct": 97.4,
+      "high_acuity_count": 9,
+      "survey_status": "2 CNA Float Needed",
+      "survey_tone": "warning",
+      "status": "watch",
+      "wing_beds": [
+        "Chicago • Lakeview Pod (Private Skilled) — Rm 408-A",
+        "Chicago • Memory Care Pod (Private) — Rm 302-A"
+      ]
+    },
+    {
+      "id": "anna",
+      "short_name": "Anna Home",
+      "full_name": "Anna Veterans' Home",
+      "address": "792 N. Main Street, Anna, IL 62906 • (618) 833-5394",
+      "default_wing": "Shawnee Wing",
+      "admin": "L. Brooks",
+      "charge_nurse": "J. Carter, RN",
+      "occupied": 60,
+      "capacity": 66,
+      "beds_open": 6,
+      "staffing_pct": 98.5,
+      "emar_pct": 98.8,
+      "high_acuity_count": 4,
+      "survey_status": "Compliant",
+      "survey_tone": "success",
+      "status": "ok",
+      "wing_beds": [
+        "Anna • Shawnee Wing (Skilled) — Rm 112-A",
+        "Anna • Independent Living — Apt 104"
+      ]
+    }
+  ],
+  "statewide_kpis": {
+    "fall_rate_per_1k": 1.8,
+    "family_satisfaction": "4.8 / 5",
+    "emar_mom_delta": "+1.4% MoM"
+  },
+  "residents": [
+    {
+      "id": "miller",
+      "home_id": "quincy",
+      "name": "Miller, Arthur",
+      "preferred_name": "Arthur",
+      "room": "204-A",
+      "branch": "USMC",
+      "service_era": "USMC • Korean / Cold War Era",
+      "age": 82,
+      "dob": "04/12/1944",
+      "wing": "Oak Ridge Wing",
+      "primary_dx": "CHF, Hypertension",
+      "code_status": "DNR",
+      "allergy": "Penicillin",
+      "allergy_tone": "error",
+      "precautions": [
+        { "label": "Fall Risk", "tone": "error", "icon": "directions_walk" },
+        { "label": "Penicillin Allergy", "tone": "surface", "icon": "" }
+      ],
+      "acuity_badges": [
+        { "label": "High Acuity", "tone": "error", "icon": "warning" },
+        { "label": "Fall Risk", "tone": "warning", "icon": "directions_walk" }
+      ],
+      "tags": ["acuity", "meds", "fall"],
+      "primary_nurse": "M. Alvarez, RN",
+      "poa": "Sarah Miller (Daughter)",
+      "poa_lang": "en",
+      "mobility_diet": "Walker 1-Assist • Low Sodium",
+      "swallow_note": "Whole Tablets OK",
+      "status_label": "BP 138/84",
+      "status_tone": "primary",
+      "next_action_label": "Open eMAR",
+      "next_action_screen": "emar",
+      "vitals": {
+        "bp": "138/84",
+        "hr": "68 bpm",
+        "spo2": "96%",
+        "temp": "98.4°F",
+        "pain": "2 / 10",
+        "recorded_at": "07:15",
+        "pre_med_status": "Safe",
+        "pre_med_tone": "success"
+      },
+      "sbar": {
+        "reviewed": false,
+        "unread_label": "Unread SBAR",
+        "s": "Mild bilateral ankle edema noted at 05:30 rounds; resident reports 2/10 ache when ambulating to restroom.",
+        "b": "CHF, hypertension, history of nocturnal falls. Hold Metoprolol 25 mg if HR < 60 bpm or SBP < 100 mmHg.",
+        "a": "Lungs clear bilaterally; SpO2 96% on room air. Weight up 1.4 lbs since Tuesday.",
+        "r": "Administer 08:00 Furosemide 20 mg PO after verifying morning weight; notify Dr. Patel if weight increases > 2 lbs.",
+        "dictation_sample": "Mr. Miller reports knee ache improved to 1/10 after breakfast; bilateral pedal edema remains trace, morning weight up 1.2 pounds, tolerated 08:00 medications safely.",
+        "provider_notified": "",
+        "provider_notified_time": "",
+        "has_emar_conflict": false
+      },
+      "medications": [
+        {
+          "id": "med-miller-1",
+          "name": "Metoprolol Tartrate 25 mg",
+          "schedule": "1 Tablet • PO • Due 08:00",
+          "kind": "scheduled",
+          "status": "due",
+          "status_text": "Due Now",
+          "hold_banner": "Hold if HR < 60 bpm or SBP < 100 mmHg. (HR 68)",
+          "note": ""
+        },
+        {
+          "id": "med-miller-2",
+          "name": "Furosemide 20 mg",
+          "schedule": "1 Tablet • PO • Due 08:00",
+          "kind": "scheduled",
+          "status": "due",
+          "status_text": "Due Now",
+          "hold_banner": "",
+          "note": "Morning diuretic for CHF management. SBAR noted mild ankle edema at 05:30; verify morning weight logged."
+        },
+        {
+          "id": "med-miller-3",
+          "name": "Aspirin Enteric Coated 81 mg",
+          "schedule": "1 Tablet • PO • Due 08:00",
+          "kind": "scheduled",
+          "status": "due",
+          "status_text": "Due Now",
+          "hold_banner": "",
+          "note": "Give with morning meal or full glass of water. Do not crush enteric-coated tablet."
+        },
+        {
+          "id": "med-miller-prn",
+          "name": "PRN Reassessment: Acetaminophen 500 mg",
+          "schedule": "Given 06:45 by Night RN • Follow-up Due",
+          "kind": "prn",
+          "status": "prn_check",
+          "status_text": "PRN Check",
+          "hold_banner": "",
+          "note": "Given for 4/10 knee stiffness. Record current pain score (0–10) to close PRN effectiveness loop."
+        }
+      ],
+      "rounding": {
+        "in_queue": false,
+        "priority": 4,
+        "badge_text": "Scheduled 09:30",
+        "badge_tone": "secondary",
+        "summary": "CHF morning weight check • Bilateral ankle edema watch",
+        "assist_badge": "1-Person Walker",
+        "next_turn_time": "09:30",
+        "chips": [
+          { "label": "Morning Weight Logged", "active": true },
+          { "label": "Call Light in Reach", "active": true },
+          { "label": "Bed Low & Locked", "active": false },
+          { "label": "Fluid Intake +240 mL", "active": false }
+        ],
+        "dictation_sample": "Mr. Miller morning weight stable, BP 136/82, HR 68 bpm, SpO2 96%, pain 1/10, call light in reach, bed low and locked."
+      }
+    },
+    {
+      "id": "washington",
+      "home_id": "quincy",
+      "name": "Washington, Eleanor",
+      "preferred_name": "Eleanor",
+      "room": "209-A",
+      "branch": "USAF",
+      "service_era": "USAF • Nurse Corps Veteran",
+      "age": 85,
+      "dob": "09/03/1941",
+      "wing": "Oak Ridge Wing",
+      "primary_dx": "COPD, CKD Stage 2",
+      "code_status": "Full Code",
+      "allergy": "NKDA",
+      "allergy_tone": "success",
+      "precautions": [
+        { "label": "O2 2L NC", "tone": "warning", "icon": "vital_signs" }
+      ],
+      "acuity_badges": [
+        { "label": "SpO2 92%", "tone": "error", "icon": "warning" }
+      ],
+      "tags": ["acuity", "meds"],
+      "primary_nurse": "M. Alvarez, RN",
+      "poa": "Marcus Washington (Son)",
+      "poa_lang": "en",
+      "mobility_diet": "2L NC O2 • Regular Diet",
+      "swallow_note": "Whole Tablets OK",
+      "status_label": "SpO2 92%",
+      "status_tone": "warning",
+      "next_action_label": "Recheck O2",
+      "next_action_screen": "rounding",
+      "vitals": {
+        "bp": "148/90",
+        "hr": "82 bpm",
+        "spo2": "92%",
+        "temp": "99.1°F",
+        "pain": "1 / 10",
+        "recorded_at": "06:15",
+        "pre_med_status": "Monitor SpO2",
+        "pre_med_tone": "warning"
+      },
+      "sbar": {
+        "reviewed": false,
+        "unread_label": "Unread SBAR",
+        "s": "SpO2 dipped to 92% on 2L nasal cannula at 06:15 with mild morning wheezing and temp 99.1°F.",
+        "b": "COPD on chronic 2L O2, CKD Stage 2. Baseline SpO2 is 94–95%.",
+        "a": "Mild expiratory wheeze right lower lobe; speaking in full sentences without accessory muscle use.",
+        "r": "Administer 08:00 Tiotropium inhaler, recheck SpO2 after upright positioning, notify RT if SpO2 < 92%.",
+        "dictation_sample": "Ms. Washington sitting upright in recliner, O2 2L nasal cannula intact, SpO2 improved to 95%, lungs clearer after inhaler.",
+        "provider_notified": "",
+        "provider_notified_time": "",
+        "has_emar_conflict": false
+      },
+      "medications": [
+        {
+          "id": "med-wash-1",
+          "name": "Tiotropium Bromide 18 mcg",
+          "schedule": "1 Inhalation • Inhaled • Due 08:00",
+          "kind": "scheduled",
+          "status": "due",
+          "status_text": "Due Now",
+          "hold_banner": "Assess SpO2 and breath sounds before and 15 minutes after inhalation. (Last SpO2 92%)",
+          "note": "Daily bronchodilator for COPD maintenance."
+        }
+      ],
+      "rounding": {
+        "in_queue": true,
+        "priority": 2,
+        "badge_text": "SpO2 Recheck",
+        "badge_tone": "warning",
+        "summary": "O2 2L NC • Last SpO2 92% at 06:15",
+        "assist_badge": "O2 2L NC • Respiratory Watch",
+        "next_turn_time": "09:45",
+        "chips": [
+          { "label": "O2 Tubing & Flow Verified", "active": true },
+          { "label": "Head of Bed Elevated 45°", "active": false },
+          { "label": "Fluid Intake +240 mL", "active": false },
+          { "label": "Call Light in Reach", "active": true }
+        ],
+        "dictation_sample": "Ms. Washington rechecked upright on 2L nasal cannula, BP 142/84, HR 78 bpm, SpO2 95%, pain 0/10, drank 240 mL water, call light in reach."
+      }
+    },
+    {
+      "id": "kowalski",
+      "home_id": "quincy",
+      "name": "Kowalski, Robert",
+      "preferred_name": "Robert",
+      "room": "206-B",
+      "branch": "US Army",
+      "service_era": "US Army • 1966–1970",
+      "age": 79,
+      "dob": "11/22/1947",
+      "wing": "Oak Ridge Wing",
+      "primary_dx": "CVA Dysphagia",
+      "code_status": "DNR",
+      "allergy": "NKA",
+      "allergy_tone": "success",
+      "precautions": [
+        { "label": "Nectar-Thick", "tone": "warning", "icon": "water_drop" }
+      ],
+      "acuity_badges": [
+        { "label": "Dysphagia", "tone": "warning", "icon": "water_drop" }
+      ],
+      "tags": ["meds"],
+      "primary_nurse": "M. Alvarez, RN",
+      "poa": "Anna Kowalski (Spouse • Polski)",
+      "poa_lang": "pl",
+      "mobility_diet": "Puree • Nectar-Thick Liquids",
+      "swallow_note": "Crush in Applesauce • Upright 30m",
+      "status_label": "Stable",
+      "status_tone": "success",
+      "next_action_label": "08:00 Meds",
+      "next_action_screen": "emar",
+      "vitals": {
+        "bp": "126/78",
+        "hr": "74 bpm",
+        "spo2": "95%",
+        "temp": "98.6°F",
+        "pain": "0 / 10",
+        "recorded_at": "07:10",
+        "pre_med_status": "Safe (Upright)",
+        "pre_med_tone": "success"
+      },
+      "sbar": {
+        "reviewed": true,
+        "unread_label": "Reviewed",
+        "s": "Resting calmly after breakfast; took 240 mL nectar-thick fluids without coughing.",
+        "b": "History of ischemic CVA with mild dysphagia; spouse Anna prefers Polish updates.",
+        "a": "Swallow mechanics stable with nectar-thick precautions; vital signs within normal range.",
+        "r": "Continue crushed 08:00 meds in applesauce and maintain upright 90° posture for 30 minutes post-meal.",
+        "dictation_sample": "Mr. Kowalski tolerated morning medications in applesauce with no coughing, BP 126/78, HR 74, SpO2 96%, upright for 30 minutes.",
+        "provider_notified": "",
+        "provider_notified_time": "",
+        "has_emar_conflict": false
+      },
+      "medications": [
+        {
+          "id": "med-kow-1",
+          "name": "Clopidogrel 75 mg",
+          "schedule": "1 Tablet (Crushed in Applesauce) • PO • Due 08:00",
+          "kind": "scheduled",
+          "status": "due",
+          "status_text": "Due Now",
+          "hold_banner": "Dysphagia Precaution: Crush in applesauce with nectar-thick liquids only; keep upright 30 min.",
+          "note": "Secondary stroke prevention antiplatelet therapy."
+        },
+        {
+          "id": "med-kow-2",
+          "name": "Atorvastatin 40 mg",
+          "schedule": "1 Tablet • PO • Due 08:00",
+          "kind": "scheduled",
+          "status": "due",
+          "status_text": "Due Now",
+          "hold_banner": "",
+          "note": "Administer with breakfast puree per speech therapy plan."
+        }
+      ],
+      "rounding": {
+        "in_queue": true,
+        "priority": 3,
+        "badge_text": "Done 07:10",
+        "badge_tone": "success",
+        "summary": "Hydration +240 mL thickened • Upright 30m",
+        "assist_badge": "Dysphagia • Upright 30m",
+        "next_turn_time": "09:10",
+        "chips": [
+          { "label": "Fluid Intake +240 mL", "active": true },
+          { "label": "Upright 30m Post-Meal", "active": true },
+          { "label": "Call Light in Reach", "active": true },
+          { "label": "Bed Low & Locked", "active": true }
+        ],
+        "dictation_sample": "Mr. Kowalski hydrated with 240 mL nectar-thick juice, BP 126/78, HR 74 bpm, SpO2 96%, pain 0/10, call light in reach."
+      }
+    },
+    {
+      "id": "oconnor",
+      "home_id": "quincy",
+      "name": "O'Connor, Thomas",
+      "preferred_name": "Thomas",
+      "room": "212-B",
+      "branch": "US Navy",
+      "service_era": "US Navy • Vietnam Era",
+      "age": 76,
+      "dob": "02/18/1950",
+      "wing": "Skilled Rehab",
+      "primary_dx": "R Hip Arthroplasty",
+      "code_status": "Full Code",
+      "allergy": "NKA",
+      "allergy_tone": "success",
+      "precautions": [
+        { "label": "Q2H Turn Due", "tone": "error", "icon": "schedule" }
+      ],
+      "acuity_badges": [
+        { "label": "Turn Overdue", "tone": "error", "icon": "schedule" }
+      ],
+      "tags": ["acuity", "fall"],
+      "primary_nurse": "M. Alvarez, RN",
+      "poa": "Patrick O'Connor (Son)",
+      "poa_lang": "en",
+      "mobility_diet": "2-Person Transfer • Regular",
+      "swallow_note": "Whole Tablets OK",
+      "status_label": "Turn Overdue",
+      "status_tone": "error",
+      "next_action_label": "Log Turn",
+      "next_action_screen": "rounding",
+      "vitals": {
+        "bp": "122/74",
+        "hr": "72 bpm",
+        "spo2": "98%",
+        "temp": "98.2°F",
+        "pain": "2 / 10",
+        "recorded_at": "05:30",
+        "pre_med_status": "Safe",
+        "pre_med_tone": "success"
+      },
+      "sbar": {
+        "reviewed": false,
+        "unread_label": "Unread SBAR",
+        "s": "Post-op day 6 right hip arthroplasty; scheduled Q2H turn overdue by 12 minutes.",
+        "b": "Posterior hip precautions active; 2-person assist transfer and abduction wedge required.",
+        "a": "Right hip surgical dressing clean, dry, and intact; pain controlled at 2/10.",
+        "r": "Complete Q2H turn to left side with sacral skin inspection and prepare for 10:00 Physical Therapy.",
+        "dictation_sample": "Mr. O'Connor turned to left side with two-person assist, sacral skin intact, hip abduction pillow verified, pain 2/10.",
+        "provider_notified": "",
+        "provider_notified_time": "",
+        "has_emar_conflict": false
+      },
+      "medications": [],
+      "rounding": {
+        "in_queue": true,
+        "priority": 1,
+        "badge_text": "Turn Overdue 12m",
+        "badge_tone": "error",
+        "summary": "Post-Op Hip • Q2H Turn + Skin Check + Vitals",
+        "assist_badge": "2-Person Assist",
+        "next_turn_time": "09:45",
+        "chips": [
+          { "label": "Turned Left Side", "active": true },
+          { "label": "Sacral Skin Intact", "active": true },
+          { "label": "Fluid Intake +240 mL", "active": false },
+          { "label": "Call Light in Reach", "active": false },
+          { "label": "Bed Low & Locked", "active": false }
+        ],
+        "dictation_sample": "Mr. O'Connor turned to left side, sacral skin intact, BP 120/72, HR 70 bpm, SpO2 98%, pain 2/10, drank 240 mL water, call light in reach."
+      }
+    },
+    {
+      "id": "hernandez",
+      "home_id": "quincy",
+      "name": "Hernandez, Carlos",
+      "preferred_name": "Carlos",
+      "room": "215-A",
+      "branch": "US Army",
+      "service_era": "US Army • 1964–1968",
+      "age": 81,
+      "dob": "07/09/1945",
+      "wing": "Oak Ridge Wing",
+      "primary_dx": "Type 2 DM",
+      "code_status": "Full Code",
+      "allergy": "Sulfa",
+      "allergy_tone": "error",
+      "precautions": [
+        { "label": "Sulfa Allergy", "tone": "error", "icon": "" }
+      ],
+      "acuity_badges": [
+        { "label": "Stable", "tone": "success", "icon": "check_circle" }
+      ],
+      "tags": ["meds"],
+      "primary_nurse": "M. Alvarez, RN",
+      "poa": "Sofia Hernandez (Spouse • Español)",
+      "poa_lang": "es",
+      "mobility_diet": "Independent • Diabetic 1800 kcal",
+      "swallow_note": "Whole Tablets OK",
+      "status_label": "BG 142 mg/dL",
+      "status_tone": "neutral",
+      "next_action_label": "08:00 Meds",
+      "next_action_screen": "emar",
+      "vitals": {
+        "bp": "132/80",
+        "hr": "76 bpm",
+        "spo2": "97%",
+        "temp": "98.5°F",
+        "pain": "0 / 10",
+        "bg": "142 mg/dL",
+        "recorded_at": "07:05",
+        "pre_med_status": "Safe (BG 142)",
+        "pre_med_tone": "success"
+      },
+      "sbar": {
+        "reviewed": true,
+        "unread_label": "Reviewed",
+        "s": "Fasting morning fingerstick 142 mg/dL; ate 90% of diabetic breakfast tray.",
+        "b": "Type 2 DM well controlled on Metformin ER; known Sulfa allergy.",
+        "a": "Steady independent gait, feet warm with intact pedal pulses.",
+        "r": "Administer routine 08:00 Metformin ER 500 mg with breakfast.",
+        "dictation_sample": "Mr. Hernandez fasting blood glucose 142, tolerated breakfast well, BP 130/78, HR 74, steady gait.",
+        "provider_notified": "",
+        "provider_notified_time": "",
+        "has_emar_conflict": false
+      },
+      "medications": [
+        {
+          "id": "med-hern-1",
+          "name": "Metformin ER 500 mg",
+          "schedule": "1 Tablet • PO • Due 08:00",
+          "kind": "scheduled",
+          "status": "due",
+          "status_text": "Due Now",
+          "hold_banner": "",
+          "note": "Administer with morning meal. Fasting fingerstick logged at 142 mg/dL."
+        }
+      ],
+      "rounding": {
+        "in_queue": false,
+        "priority": 5,
+        "badge_text": "Done 07:05",
+        "badge_tone": "success",
+        "summary": "Fasting BG 142 mg/dL • Foot check intact",
+        "assist_badge": "Independent",
+        "next_turn_time": "11:00",
+        "chips": [
+          { "label": "Call Light in Reach", "active": true },
+          { "label": "Fluid Intake +240 mL", "active": true }
+        ],
+        "dictation_sample": "Mr. Hernandez resting comfortably, BP 130/78, HR 74 bpm, SpO2 97%, pain 0/10."
+      }
+    },
+    {
+      "id": "delgado",
+      "home_id": "lasalle",
+      "name": "Delgado, Raymond \"Ray\"",
+      "preferred_name": "Ray",
+      "room": "214-A",
+      "branch": "US Army",
+      "service_era": "U.S. Army • Vietnam (In-Country)",
+      "age": 83,
+      "dob": "05/19/1943",
+      "wing": "Memory Care — Wing A",
+      "primary_dx": "Memory Care, CHF, HTN",
+      "code_status": "POLST on File",
+      "allergy": "NKDA",
+      "allergy_tone": "success",
+      "precautions": [
+        { "label": "Fall Risk", "tone": "error", "icon": "directions_walk" },
+        { "label": "Weight Watch -5.3%", "tone": "warning", "icon": "monitor_weight" }
+      ],
+      "acuity_badges": [
+        { "label": "Orthostatic -34", "tone": "error", "icon": "warning" },
+        { "label": "Weight -5.3%", "tone": "warning", "icon": "monitor_weight" }
+      ],
+      "tags": ["acuity", "meds", "fall"],
+      "primary_nurse": "S. Mitchell, RN",
+      "poa": "Carmen Delgado (Wife • Español)",
+      "poa_lang": "es",
+      "mobility_diet": "Assisted Ambulation • Chicken Soup & Black Coffee",
+      "swallow_note": "Whole Tablets OK • Right-Ear Hearing Aid",
+      "status_label": "Ortho BP -34",
+      "status_tone": "error",
+      "next_action_label": "Review SBAR",
+      "next_action_screen": "handoff",
+      "vitals": {
+        "bp": "102/64",
+        "hr": "88 bpm",
+        "spo2": "96%",
+        "temp": "98.3°F",
+        "pain": "0 / 10",
+        "recorded_at": "19:30",
+        "pre_med_status": "Ortho Drop -34 mmHg",
+        "pre_med_tone": "error"
+      },
+      "sbar": {
+        "reviewed": false,
+        "unread_label": "Conflict Alert",
+        "s": "Resting quietly after dinner, drank half his fluids, appeared slightly unsteady walking to the restroom.",
+        "b": "NEW eMAR order Tamsulosin 0.4 mg PO started at 17:45 (after dinner); orthostatic BP at 19:30 dropped from 136/82 seated to 102/64 standing (-34 mmHg, HR 88). Active Carvedilol 12.5 mg PO BID.",
+        "a": "",
+        "r": "",
+        "dictation_sample": "Ray Delgado, room 214, evening check. Resting quietly after dinner, drank half his fluids, no new medication changes tonight, did appear slightly unsteady walking to the restroom.",
+        "provider_notified": "",
+        "provider_notified_time": "",
+        "has_emar_conflict": true
+      },
+      "medications": [
+        {
+          "id": "med-ray-1",
+          "name": "Carvedilol 12.5 mg",
+          "schedule": "1 Tablet • PO • BID (Verified vs. Hines VA Fax)",
+          "kind": "scheduled",
+          "status": "due",
+          "status_text": "Verify & Give",
+          "hold_banner": "Hold if HR < 60 bpm or SBP < 100 mmHg. Recent standing BP 102/64 mmHg (-34 mmHg drop).",
+          "note": "Smudged discharge fax decimal verified as 12.5 mg PO BID (not 125 mg)."
+        },
+        {
+          "id": "med-ray-2",
+          "name": "Tamsulosin 0.4 mg",
+          "schedule": "1 Capsule • PO • Started 17:45",
+          "kind": "scheduled",
+          "status": "due",
+          "status_text": "MD Review",
+          "hold_banner": "NEW alpha-blocker order within 24h linked to -34 mmHg orthostatic BP drop and gait unsteadiness.",
+          "note": "Verify on-call physician orders before next dose; enforce assisted toileting."
+        }
+      ],
+      "rounding": {
+        "in_queue": true,
+        "priority": 2,
+        "badge_text": "Weight -5.3% Watch",
+        "badge_tone": "warning",
+        "summary": "Re-weigh 161.0 lb (-9.0 lb / 28d) • Bilingual Call to Carmen Delgado",
+        "assist_badge": "Right-Ear Hearing Aid • Say 'Ray' First",
+        "next_turn_time": "10:00",
+        "chips": [
+          { "label": "Re-Weigh Confirmed (161.0 lb)", "active": true },
+          { "label": "Dietitian Notified", "active": true },
+          { "label": "Call Light in Reach", "active": true },
+          { "label": "Bed Low & Locked", "active": true }
+        ],
+        "dictation_sample": "Mr. Delgado calm in recliner listening to Motown, BP 124/76 seated, HR 80 bpm, SpO2 96%, pain 0/10, accepted warm chicken soup and black coffee."
+      }
+    },
+    {
+      "id": "patterson",
+      "home_id": "manteno",
+      "name": "Patterson, Walter",
+      "preferred_name": "Walter",
+      "room": "314-B",
+      "branch": "US Navy",
+      "service_era": "US Navy • 1965–1969",
+      "age": 80,
+      "dob": "08/14/1946",
+      "wing": "Prairie Wing",
+      "primary_dx": "COPD, Droplet Precaution",
+      "code_status": "Full Code",
+      "allergy": "NKDA",
+      "allergy_tone": "success",
+      "precautions": [
+        { "label": "Droplet Precaution", "tone": "warning", "icon": "masks" }
+      ],
+      "acuity_badges": [
+        { "label": "Resp. Precaution", "tone": "warning", "icon": "warning" }
+      ],
+      "tags": ["acuity"],
+      "primary_nurse": "R. Chen, RN",
+      "poa": "Diane Patterson (Spouse)",
+      "poa_lang": "en",
+      "mobility_diet": "1-Person Assist • Regular",
+      "swallow_note": "Whole Tablets OK",
+      "status_label": "SpO2 94%",
+      "status_tone": "warning",
+      "next_action_label": "Log Rounding",
+      "next_action_screen": "rounding",
+      "vitals": {
+        "bp": "130/76",
+        "hr": "78 bpm",
+        "spo2": "94%",
+        "temp": "98.9°F",
+        "pain": "1 / 10",
+        "recorded_at": "07:00",
+        "pre_med_status": "Safe",
+        "pre_med_tone": "success"
+      },
+      "sbar": {
+        "reviewed": true,
+        "unread_label": "Reviewed",
+        "s": "Wing B droplet precaution active; afebrile overnight, N95/PPE stock verified at 14-day reserve.",
+        "b": "COPD with mild viral URI; stable on room air.",
+        "a": "SpO2 94% on room air, cough improving.",
+        "r": "Continue droplet precautions and Q4H respiratory checks.",
+        "dictation_sample": "Mr. Patterson breathing comfortably on room air, BP 128/74, HR 76 bpm, SpO2 95%, pain 0/10.",
+        "provider_notified": "",
+        "provider_notified_time": "",
+        "has_emar_conflict": false
+      },
+      "medications": [],
+      "rounding": {
+        "in_queue": false,
+        "priority": 4,
+        "badge_text": "Done 07:00",
+        "badge_tone": "success",
+        "summary": "Droplet precaution • Respiratory check stable",
+        "assist_badge": "Droplet PPE",
+        "next_turn_time": "11:00",
+        "chips": [
+          { "label": "Call Light in Reach", "active": true }
+        ],
+        "dictation_sample": "Mr. Patterson resting calmly, SpO2 95%, BP 128/74, HR 76."
+      }
+    },
+    {
+      "id": "jenkins",
+      "home_id": "chicago",
+      "name": "Jenkins, Harold",
+      "preferred_name": "Harold",
+      "room": "408-A",
+      "branch": "US Army",
+      "service_era": "US Army • 1961–1965",
+      "age": 84,
+      "dob": "03/28/1942",
+      "wing": "Lakeview Wing",
+      "primary_dx": "Alzheimer's, Fall Watch",
+      "code_status": "DNR",
+      "allergy": "NKDA",
+      "allergy_tone": "success",
+      "precautions": [
+        { "label": "Fall Risk", "tone": "error", "icon": "directions_walk" },
+        { "label": "Memory Care", "tone": "secondary", "icon": "" }
+      ],
+      "acuity_badges": [
+        { "label": "Fall Risk", "tone": "warning", "icon": "directions_walk" }
+      ],
+      "tags": ["fall"],
+      "primary_nurse": "D. Brooks, RN",
+      "poa": "Denise Jenkins (Daughter)",
+      "poa_lang": "en",
+      "mobility_diet": "Supervised Ambulation • Finger Foods",
+      "swallow_note": "Whole Tablets OK",
+      "status_label": "Stable",
+      "status_tone": "success",
+      "next_action_label": "Open SBAR",
+      "next_action_screen": "handoff",
+      "vitals": {
+        "bp": "124/76",
+        "hr": "70 bpm",
+        "spo2": "97%",
+        "temp": "98.1°F",
+        "pain": "0 / 10",
+        "recorded_at": "07:15",
+        "pre_med_status": "Safe",
+        "pre_med_tone": "success"
+      },
+      "sbar": {
+        "reviewed": true,
+        "unread_label": "Reviewed",
+        "s": "Pleasant morning engagement in memory care lounge; evening shift float CNA requested for wing coverage.",
+        "b": "Alzheimer's disease; responds warmly to gospel music and structured walking.",
+        "a": "No agitation or exit-seeking overnight.",
+        "r": "Maintain hourly rounding and evening float staffing confirmation.",
+        "dictation_sample": "Mr. Jenkins calm after breakfast, BP 124/76, HR 70 bpm, SpO2 97%, pain 0/10.",
+        "provider_notified": "",
+        "provider_notified_time": "",
+        "has_emar_conflict": false
+      },
+      "medications": [],
+      "rounding": {
+        "in_queue": false,
+        "priority": 5,
+        "badge_text": "Done 07:15",
+        "badge_tone": "success",
+        "summary": "Memory care hourly rounding • Calm & engaged",
+        "assist_badge": "Memory Care",
+        "next_turn_time": "09:15",
+        "chips": [
+          { "label": "Bed Low & Locked", "active": true }
+        ],
+        "dictation_sample": "Mr. Jenkins engaged in activity room, BP 124/76, HR 70."
+      }
+    },
+    {
+      "id": "boone",
+      "home_id": "anna",
+      "name": "Boone, Clarence",
+      "preferred_name": "Clarence",
+      "room": "112-A",
+      "branch": "US Army",
+      "service_era": "US Army • Korean War",
+      "age": 86,
+      "dob": "10/05/1940",
+      "wing": "Shawnee Wing",
+      "primary_dx": "Hypertension, Osteoarthritis",
+      "code_status": "DNR",
+      "allergy": "NKDA",
+      "allergy_tone": "success",
+      "precautions": [
+        { "label": "NKDA", "tone": "surface", "icon": "" }
+      ],
+      "acuity_badges": [
+        { "label": "Stable", "tone": "success", "icon": "check_circle" }
+      ],
+      "tags": [],
+      "primary_nurse": "J. Carter, RN",
+      "poa": "Martha Boone (Daughter)",
+      "poa_lang": "en",
+      "mobility_diet": "Cane Independent • Regular",
+      "swallow_note": "Whole Tablets OK",
+      "status_label": "Stable",
+      "status_tone": "success",
+      "next_action_label": "Open SBAR",
+      "next_action_screen": "handoff",
+      "vitals": {
+        "bp": "128/74",
+        "hr": "66 bpm",
+        "spo2": "98%",
+        "temp": "98.2°F",
+        "pain": "1 / 10",
+        "recorded_at": "07:20",
+        "pre_med_status": "Safe",
+        "pre_med_tone": "success"
+      },
+      "sbar": {
+        "reviewed": true,
+        "unread_label": "Reviewed",
+        "s": "Slept well; enjoyed morning coffee in Shawnee dining room.",
+        "b": "Hypertension and mild osteoarthritis; fully oriented.",
+        "a": "Stable vital signs and ambulation.",
+        "r": "Continue routine morning schedule and garden walk at 10:30.",
+        "dictation_sample": "Mr. Boone doing well this morning, BP 128/74, HR 66, SpO2 98%, pain 1/10.",
+        "provider_notified": "",
+        "provider_notified_time": "",
+        "has_emar_conflict": false
+      },
+      "medications": [],
+      "rounding": {
+        "in_queue": false,
+        "priority": 5,
+        "badge_text": "Done 07:20",
+        "badge_tone": "success",
+        "summary": "Routine morning check • Independent with cane",
+        "assist_badge": "Independent",
+        "next_turn_time": "11:20",
+        "chips": [
+          { "label": "Call Light in Reach", "active": true }
+        ],
+        "dictation_sample": "Mr. Boone stable, BP 128/74, HR 66, SpO2 98%."
+      }
+    }
+  ],
+  "intake_staging": {
+    "admitted": false,
+    "admitted_at": "",
+    "submitted_multi_home": false,
+    "submitted_application_ids": [],
+    "home_id": "quincy",
+    "selected_homes": ["quincy", "lasalle", "manteno"],
+    "applicant_type": "veteran",
+    "care_level_code": "skilled_nursing",
+    "rule_signals": {
+      "active_duty_verified": false,
+      "acdutra_only": false,
+      "wartime_priority": false,
+      "il_residency_verified": false,
+      "medicare_ab_verified": false,
+      "va_rating_pct": 0,
+      "clinical_exclusions": []
+    },
+    "full_name": "Navarro, Hector R.",
+    "service_era": "U.S. Army • Vietnam Era (1968–1971)",
+    "wing_bed": "Quincy • Oak Ridge Wing — Rm 218-B",
+    "poa": "Elena Navarro (Daughter) • 217-555-0194",
+    "dob": "1948-06-14 (Age 78)",
+    "diagnosis": "Post-acute CHF, Type 2 DM, Mobility Rehab",
+    "allergies": "Penicillin (Rash), Sulfa",
+    "care_level": "Skilled Nursing Care • Full Code",
+    "mobility_diet": "1-Person Walker Assist • Low-Sodium Cardiac",
+    "swallow_note": "Regular Liquids • Whole Tablets OK",
+    "comfort_notes": "Prefers two pillows at night & afternoon classical music",
+    "reconciled_meds": ["Lisinopril 10 mg PO Daily", "Furosemide 20 mg PO Daily", "Metformin 500 mg PO BID"],
+    "conversation_step": 0,
+    "extracted_fields": [],
+    "intake_steps_done": [],
+    "last_asked_step": "",
+    "captured_facts": {},
+    "respondent": "family",
+    "language": "en",
+    "extracted_baseline": "Mobility: 1-Person Assist + Walker • Diet: Cardiac / Low Sodium • Language: Español Preferred",
+    "idva_form_2026": {
+      "applicant_status": "Veteran",
+      "il_residency_12mo": "Confirmed — Continuous Illinois Resident (Adams County)",
+      "care_level_applied": "Skilled Nursing Care",
+      "discharge_type": "Honorable (DD-214 Verified)",
+      "va_claim_rating": "VA Service-Connected Rating: 40% (Pending Increase Review)",
+      "medicare_ab": "Medicare Part A & Part B Active",
+      "advance_directives": "Healthcare POA & Financial POA (Elena Navarro) • Living Will on File",
+      "current_residence": "Hospital Transfer (VA Illini Medical Center)",
+      "vaccinations": "TB/Mantoux Negative • Influenza, COVID-19 & Pneumovax (210 ILCS 45/2-213) Current",
+      "infectious_hx": "None reported (VRE/ESBL/C-Diff Negative)",
+      "behavioral_screen": "No elopement or combative history; mild evening fatigue",
+      "adls_summary": "Partial assist with dressing, bathing & transfers; continent; communicates clearly",
+      "dme_equipment": "Rolling Walker, Reading Glasses",
+      "recent_falls": "1 non-injury stumble at home 3 weeks ago — fall precaution active",
+      "required_docs": {
+        "dd214": false,
+        "hp_90d": false,
+        "poa_directives": false
+      },
+      "signoffs": {
+        "applicant_rep": "Pending",
+        "adjutant": "Pending",
+        "medical_officer": "Pending",
+        "administrator": "Pending"
+      }
+    },
+    "milestones_completed": [],
+    "next_prompts": [
+      {
+        "milestone": "eligibility",
+        "label": "1. Eligibility & Service",
+        "prompt": "Can we confirm the veteran's full name, military branch, service era, and continuous Illinois residency for the past 12 months?"
+      },
+      {
+        "milestone": "family_care",
+        "label": "2. Family & Care Level",
+        "prompt": "Are you applying for Skilled Nursing or Independent Living, and who should we list as emergency contact and Power of Attorney?"
+      },
+      {
+        "milestone": "benefits_directives",
+        "label": "3. Benefits & Directives",
+        "prompt": "Does the veteran have Medicare Part A & B, a VA disability rating or claim number, and a Living Will or Healthcare Power of Attorney?"
+      },
+      {
+        "milestone": "health_adls",
+        "label": "4. Health, ADLs & Safety",
+        "prompt": "What medications, allergies, vaccines (TB/Pneumovax), equipment like a walker or hearing aids, or recent falls should nursing know?"
+      }
+    ],
+    "conversation_turns": [],
+    "scripted_next_turns": [
+      {
+        "speaker": "staff",
+        "speaker_label": "Admissions & Care Team",
+        "time": "07:36",
+        "spoken_text": "Welcome to Quincy Veterans' Home, Elena. Let's confirm your father's name, military service, Illinois residency, and whether you're applying for Skilled Nursing.",
+        "translated_by_lang": {
+          "es": "Bienvenida al Hogar de Veteranos de Quincy, Elena. Confirmemos el nombre de su padre, servicio militar, residencia en Illinois y si solicita Enfermería Especializada.",
+          "pl": "Witamy w Quincy Veterans' Home, Eleno. Potwierdźmy imię ojca, służbę wojskową, zamieszkanie w Illinois i opiekę pielęgniarską.",
+          "tl": "Maligayang pagdating sa Quincy Veterans' Home, Elena. Kumpirmahin natin ang pangalan ng iyong ama, serbisyo sa militar, paninirahan sa Illinois, at Skilled Nursing.",
+          "zh": "欢迎来到昆西退伍军人之家，埃琳娜。请确认您父亲的姓名、服役经历、伊利诺伊州居住满12个月及申请专业护理。",
+          "en": ""
+        },
+        "extract_keys": [],
+        "milestones": [],
+        "extracted_badges": []
+      },
+      {
+        "speaker": "family",
+        "speaker_label": "Elena Navarro (Daughter / POA)",
+        "time": "07:37",
+        "spoken_by_lang": {
+          "es": "Es Hector R. Navarro, 78 años, veterano honorable del Ejército en Vietnam. Ha vivido en Illinois más de 20 años y queremos solicitar Enfermería Especializada en Quincy, LaSalle y Manteno. Yo soy su hija y Poder Notarial médico y financiero.",
+          "pl": "To Hector R. Navarro, 78 lat, weteran Armii USA z Wietnamu. Mieszka w Illinois ponad 20 lat i chcemy złożyć wniosek o opiekę pielęgniarską w Quincy, LaSalle i Manteno. Jestem jego córką i pełnomocnikiem.",
+          "tl": "Siya si Hector R. Navarro, 78, beterano ng US Army sa Vietnam. Mahigit 20 taon na siya sa Illinois at gusto naming mag-apply para sa Skilled Nursing sa Quincy, LaSalle, at Manteno. Ako ang kanyang anak at Power of Attorney.",
+          "zh": "他叫赫克托·纳瓦罗，78岁，美国陆军越战荣誉退伍军人，在伊利诺伊州居住超过20年，我们想同时申请昆西、拉萨尔和曼特诺的专业护理。我是他的女儿兼医疗和财务授权代表。",
+          "en": "He is Hector R. Navarro, age 78, honorable U.S. Army Vietnam veteran. He has lived in Illinois over 20 years and we want to apply for Skilled Nursing at Quincy, LaSalle, and Manteno. I am his daughter and Healthcare & Financial POA."
+        },
+        "translated_text": "He is Hector R. Navarro, age 78, honorable U.S. Army Vietnam veteran. He has lived in Illinois over 20 years and we want to apply for Skilled Nursing at Quincy, LaSalle, and Manteno. I am his daughter and Healthcare & Financial POA.",
+        "extract_keys": ["identity", "poa", "residency"],
+        "milestones": ["eligibility", "family_care"],
+        "extracted_badges": ["IL Resident >12 mo", "US Army • Vietnam", "Skilled Nursing", "3 Homes: Quincy, LaSalle, Manteno", "Healthcare & Financial POA"]
+      },
+      {
+        "speaker": "staff",
+        "speaker_label": "Admissions & Care Team",
+        "time": "07:38",
+        "spoken_text": "Thank you. Does Mr. Navarro have Medicare Part A & B, a VA rating, and can you share his allergies, walker or hearing needs, and any recent falls?",
+        "translated_by_lang": {
+          "es": "Gracias. ¿Tiene el Sr. Navarro Medicare Parte A y B, calificación de VA, y nos puede indicar sus alergias, uso de andador o audífonos y caídas recientes?",
+          "pl": "Dziękuję. Czy Pan Navarro ma Medicare część A i B, orzeczenie VA, oraz jakie ma alergie, sprzęt jak balkonik i ostatnie upadki?",
+          "tl": "Salamat. Mayroon ba si G. Navarro ng Medicare Part A & B, VA rating, at ano ang kanyang mga allergy, walker, o kamakailang pagkatumba?",
+          "zh": "谢谢。纳瓦罗先生是否有联邦医疗保险A和B部分及退伍军人残障评级？另外请告诉我们他的过敏史、助行器需求及近期跌倒情况。",
+          "en": ""
+        },
+        "extract_keys": [],
+        "milestones": [],
+        "extracted_badges": []
+      },
+      {
+        "speaker": "family",
+        "speaker_label": "Elena Navarro (Daughter / POA)",
+        "time": "07:39",
+        "spoken_by_lang": {
+          "es": "Sí, tiene Medicare A y B, 40% de discapacidad de VA y Testamento Vital. Es alérgico a la penicilina y sulfa, usa andador con ayuda de una persona, tiene vacunas de TB y neumonía al día, dieta baja en sal y tuvo un tropiezo hace tres semanas sin fractura.",
+          "pl": "Tak, ma Medicare A i B, 40% niepełnosprawności VA i testament życia. Ma alergię na penicylinę i sulfonamidy, korzysta z balkonika, ma aktualne szczepienia TB i Pneumovax, dietę niskosodową i potknął się 3 tygodnie temu bez urazu.",
+          "tl": "Opo, may Medicare A & B siya, 40% VA disability, at Living Will. Allergic siya sa Penicillin at Sulfa, gumagamit ng walker, kumpleto sa TB at Pneumovax, low-sodium ang pagkain, at natisod siya 3 linggo na ang nakaraan nang walang pinsala.",
+          "zh": "是的，他有医保A和B部分、40%退伍军人残障评级和生前遗嘱。对青霉素和磺胺过敏，使用助行器并需一人协助，结核和肺炎疫苗均已完成，低钠饮食，三周前在家轻度绊倒无外伤。",
+          "en": "Yes, he has Medicare Part A & B, 40% VA disability, and a Living Will. He is allergic to Penicillin and Sulfa, uses a rolling walker with 1-person assist, is current on TB & Pneumovax vaccines, follows a low-sodium diet, and had one non-injury stumble 3 weeks ago."
+        },
+        "translated_text": "Yes, he has Medicare Part A & B, 40% VA disability, and a Living Will. He is allergic to Penicillin and Sulfa, uses a rolling walker with 1-person assist, is current on TB & Pneumovax vaccines, follows a low-sodium diet, and had one non-injury stumble 3 weeks ago.",
+        "extract_keys": ["diagnosis", "allergies", "mobility", "diet", "comfort", "benefits", "health"],
+        "milestones": ["benefits_directives", "health_adls"],
+        "extracted_badges": ["Medicare A/B & 40% VA", "Penicillin & Sulfa Allergy", "Walker + Fall Precaution", "TB & Pneumovax Current"]
+      }
+    ],
+    "interview_languages": {
+      "es": {
+        "status": "Live Bilingual Active • ES ⇄ EN",
+        "nurse_label": "RN M. Alvarez (Auto-Translated to Español)",
+        "nurse_en": "What mobility assistance does Mr. Navarro need at home, and does he have any trouble swallowing?",
+        "nurse_translated": "¿Qué asistencia de movilidad necesita el Sr. Navarro en casa y tiene dificultad para tragar?",
+        "family_label": "Elena Navarro — Family / POA (Spoken in Español)",
+        "family_spoken": "Usa andador con una persona ayudando para levantarse. Toma líquidos normales, pero prefiere comida baja en sal.",
+        "family_en": "He uses a walker with 1-person assist to stand. He takes regular liquids, but prefers low-sodium meals."
+      },
+      "en": {
+        "status": "Live Voice Active • English",
+        "nurse_label": "RN M. Alvarez (English)",
+        "nurse_en": "What mobility assistance does Mr. Navarro need at home, and does he have any trouble swallowing?",
+        "nurse_translated": "",
+        "family_label": "Elena Navarro — Family / POA (English)",
+        "family_spoken": "He uses a rolling walker with one-person assist to stand, takes thin liquids normally, and prefers low-sodium meals.",
+        "family_en": "He uses a rolling walker with 1-person assist to stand, takes thin liquids normally, and prefers low-sodium meals."
+      },
+      "pl": {
+        "status": "Live Bilingual Active • PL ⇄ EN",
+        "nurse_label": "RN M. Alvarez (Auto-Translated to Polski)",
+        "nurse_en": "What mobility assistance does Mr. Navarro need at home, and does he have any trouble swallowing?",
+        "nurse_translated": "Jakiej pomocy w poruszaniu się potrzebuje Pan Navarro w domu i czy ma trudności z połykaniem?",
+        "family_label": "Family / POA (Spoken in Polski)",
+        "family_spoken": "Korzysta z balkonika z pomocą jednej osoby przy wstawaniu. Pije zwykłe płyny, ale woli posiłki niskosodowe.",
+        "family_en": "He uses a walker with 1-person assist to stand. He takes regular liquids, but prefers low-sodium meals."
+      },
+      "tl": {
+        "status": "Live Bilingual Active • TL ⇄ EN",
+        "nurse_label": "RN M. Alvarez (Auto-Translated to Tagalog)",
+        "nurse_en": "What mobility assistance does Mr. Navarro need at home, and does he have any trouble swallowing?",
+        "nurse_translated": "Anong tulong sa paglalakad ang kailangan ni G. Navarro sa bahay, at nahihirapan ba siyang lumunok?",
+        "family_label": "Family / POA (Spoken in Tagalog)",
+        "family_spoken": "Gumagamit siya ng walker na may isang taong tumutulong sa pagtayo. Normal ang pag-inom niya ng tubig ngunit mas gusto ang pagkaing mababa sa asin.",
+        "family_en": "He uses a walker with 1-person assist to stand. He takes regular liquids, but prefers low-sodium meals."
+      },
+      "zh": {
+        "status": "Live Bilingual Active • 中文 ⇄ EN",
+        "nurse_label": "RN M. Alvarez (Auto-Translated to 中文)",
+        "nurse_en": "What mobility assistance does Mr. Navarro need at home, and does he have any trouble swallowing?",
+        "nurse_translated": "纳瓦罗先生在家需要什么行动辅助？他吞咽有困难吗？",
+        "family_label": "Family / POA (Spoken in 中文)",
+        "family_spoken": "他站起来时需要一名人员协助并使用助行器。可以正常喝液体，但偏好低钠饮食。",
+        "family_en": "He uses a walker with 1-person assist to stand. He takes regular liquids, but prefers low-sodium meals."
+      }
+    },
+    "uploaded_media": [],
+    "text_thread": [
+      {
+        "sender": "RN M. Alvarez",
+        "original": "Does Mr. Navarro sleep best with the head of bed elevated for his CHF?",
+        "translated": "¿Duerme mejor el Sr. Navarro con la cabecera elevada por su insuficiencia cardíaca?"
+      },
+      {
+        "sender": "Elena Navarro (POA)",
+        "original": "Sí, usa dos almohadas y le gusta escuchar música clásica en la tarde.",
+        "translated": "Yes, he uses two pillows and enjoys listening to classical music in the afternoon."
+      }
+    ]
+  },
+  "home_waitlist_baselines": {
+    "quincy": {
+      "veteran_occupancy_pct": 91.4,
+      "adjutant_office": "Office of the Adjutant — Quincy • (217) 222-8641 x02454",
+      "care_pools": {
+        "skilled_nursing": { "prior_waitlisted": 12, "tier1_ahead": 1, "tier2_ahead": 7, "est_wait": "3–5 weeks" },
+        "memory_care": { "prior_waitlisted": 7, "tier1_ahead": 2, "tier2_ahead": 4, "est_wait": "4–6 weeks" },
+        "independent_living": { "prior_waitlisted": 9, "tier1_ahead": 2, "tier2_ahead": 5, "est_wait": "6–8 weeks" }
+      }
+    },
+    "lasalle": {
+      "veteran_occupancy_pct": 96.2,
+      "adjutant_office": "Office of the Adjutant — LaSalle • (815) 410-8375",
+      "care_pools": {
+        "skilled_nursing": { "prior_waitlisted": 8, "tier1_ahead": 0, "tier2_ahead": 5, "est_wait": "1–3 weeks" },
+        "memory_care": { "prior_waitlisted": 6, "tier1_ahead": 1, "tier2_ahead": 4, "est_wait": "3–5 weeks" }
+      }
+    },
+    "manteno": {
+      "veteran_occupancy_pct": 97.8,
+      "adjutant_office": "Office of the Adjutant — Manteno • (815) 907-3506",
+      "care_pools": {
+        "skilled_nursing": { "prior_waitlisted": 14, "tier1_ahead": 3, "tier2_ahead": 8, "est_wait": "4–7 weeks" },
+        "memory_care": { "prior_waitlisted": 9, "tier1_ahead": 2, "tier2_ahead": 5, "est_wait": "5–8 weeks" }
+      }
+    },
+    "chicago": {
+      "veteran_occupancy_pct": 95.8,
+      "adjutant_office": "Office of the Adjutant — Chicago • (773) 794-3763",
+      "care_pools": {
+        "skilled_nursing": { "prior_waitlisted": 15, "tier1_ahead": 4, "tier2_ahead": 8, "est_wait": "5–9 weeks" },
+        "memory_care": { "prior_waitlisted": 10, "tier1_ahead": 2, "tier2_ahead": 6, "est_wait": "6–10 weeks" }
+      }
+    },
+    "anna": {
+      "veteran_occupancy_pct": 88.3,
+      "adjutant_office": "Office of the Adjutant — Anna • (618) 833-5394",
+      "care_pools": {
+        "skilled_nursing": { "prior_waitlisted": 5, "tier1_ahead": 1, "tier2_ahead": 3, "est_wait": "2–4 weeks" },
+        "independent_living": { "prior_waitlisted": 4, "tier1_ahead": 1, "tier2_ahead": 2, "est_wait": "3–6 weeks" }
+      }
+    }
+  },
+  "admissions_applications": [
+    {
+      "id": "APP-QUINCY-2027-041",
+      "packet_id": "PKT-QUINCY-2027-041",
+      "applicant_key": "sullivan",
+      "applicant_name": "Sullivan, George T.",
+      "applicant_type": "veteran",
+      "applicant_label": "Veteran",
+      "service_era": "U.S. Navy • Korean War (1951–1954)",
+      "dob": "1932-11-08 (Age 94)",
+      "poa": "Margaret Sullivan (Daughter) • 217-555-0142",
+      "language": "en",
+      "diagnosis": "CHF, Chronic Kidney Disease Stage 3, Fall Prevention",
+      "allergies": "Codeine",
+      "reconciled_meds": ["Furosemide 40 mg PO Daily", "Lisinopril 5 mg PO Daily", "Atorvastatin 20 mg PO QHS"],
+      "mobility_diet": "1-Person Walker Assist • Cardiac 2g Sodium",
+      "va_rating_pct": 80,
+      "wartime_priority": true,
+      "home_id": "quincy",
+      "home_name": "Illinois Veterans' Home at Quincy",
+      "home_short_name": "Quincy Home",
+      "adjutant_office": "Office of the Adjutant — Quincy • (217) 222-8641 x02454",
+      "care_level_code": "skilled_nursing",
+      "care_level_label": "Skilled Nursing",
+      "stage": "WAITLISTED",
+      "queue_rank": 1,
+      "priority_tier": 1,
+      "priority_short_label": "Tier 1 • Wartime Veteran",
+      "priority_label": "Tier 1 — Wartime / Conflict Veteran Priority",
+      "priority_statute": "20 ILCS 2805/2.01(f)",
+      "statutory_pathway": "20 ILCS 2805/2.01(d) — Nursing & Domiciliary (Veterans, Spouses & Gold Star)",
+      "estimated_monthly_fee": "$0/mo — Exempt under 38 CFR § 51.41 (70%–100% VA Service-Connected)",
+      "completeness_passed": true,
+      "isp_background_status": "Cleared — ISP UCIA & Identified Offender Check",
+      "clinical_refresh_status": "Current (<60 days)",
+      "forms": [
+        "IL 497-0290 (Form 26-1803) — Application for Admission",
+        "IL 497-0462 (Form 25-2100) — Health Questionnaire"
+      ],
+      "attachments": [
+        { "label": "DD-214 Honorable Discharge", "filename": "Sullivan_DD214_USN_Korea.pdf", "verified": true },
+        { "label": "Recent H&P & 90-Day Clinical Notes", "filename": "Sullivan_HP_90Day_Notes.pdf", "verified": true },
+        { "label": "Healthcare & Financial POA / Living Will", "filename": "Sullivan_POA_Directives.pdf", "verified": true }
+      ],
+      "signoffs": {
+        "applicant_rep": "Signed — Margaret Sullivan (POA)",
+        "adjutant": "Verified — Korean War Veteran & IL Residency",
+        "medical_officer": "Medically Eligible — Skilled Nursing",
+        "administrator": "Approved — Placed on Chronological Waitlist"
+      },
+      "form_details": {
+        "il_residency_12mo": "Confirmed — Continuous Illinois Resident (Sangamon County, 48 yrs)",
+        "discharge_type": "Honorable (DD-214 Verified — Korean Service Medal)",
+        "medicare_ab": "Medicare Part A & Part B Active",
+        "va_claim_rating": "VA Service-Connected Rating: 80% ($0/mo under 38 CFR § 51.41)",
+        "advance_directives": "Healthcare & Financial POA (Margaret Sullivan) • Living Will & POLST",
+        "vaccinations": "TB/Mantoux Negative • Influenza, COVID-19 & Pneumovax Current",
+        "behavioral_screen": "No elopement, wandering, or combative history",
+        "adls_summary": "1-person assist with bathing, dressing & transfers; oriented x3",
+        "dme_equipment": "Rolling Walker, Bilateral Hearing Aids",
+        "recent_falls": "None in past 90 days"
+      },
+      "submitted_at": "2027-01-04 09:15 CST",
+      "updated_at": "2027-01-09 14:20 CST",
+      "timeline": [
+        { "time": "Jan 04 • 09:15", "label": "Multi-Home Packet Auto-Generated & Routed to Quincy Adjutant" },
+        { "time": "Jan 05 • 11:30", "label": "Adjutant Verified Korean War DD-214, IL Residency & 5-Yr Asset Rule" },
+        { "time": "Jan 08 • 16:05", "label": "ARC Approved Skilled Nursing Level of Care & PASRR Clear" },
+        { "time": "Jan 09 • 14:20", "label": "ISP Background Cleared — Placed on Tier 1 Chronological Waitlist" }
+      ]
+    },
+    {
+      "id": "APP-LASALLE-2027-042",
+      "packet_id": "PKT-LASALLE-2027-042",
+      "applicant_key": "sullivan",
+      "applicant_name": "Sullivan, George T.",
+      "applicant_type": "veteran",
+      "applicant_label": "Veteran",
+      "service_era": "U.S. Navy • Korean War (1951–1954)",
+      "dob": "1932-11-08 (Age 94)",
+      "poa": "Margaret Sullivan (Daughter) • 217-555-0142",
+      "language": "en",
+      "diagnosis": "CHF, Chronic Kidney Disease Stage 3, Fall Prevention",
+      "allergies": "Codeine",
+      "reconciled_meds": ["Furosemide 40 mg PO Daily", "Lisinopril 5 mg PO Daily", "Atorvastatin 20 mg PO QHS"],
+      "mobility_diet": "1-Person Walker Assist • Cardiac 2g Sodium",
+      "va_rating_pct": 80,
+      "wartime_priority": true,
+      "home_id": "lasalle",
+      "home_name": "Illinois Veterans' Home at LaSalle",
+      "home_short_name": "LaSalle Home",
+      "adjutant_office": "Office of the Adjutant — LaSalle • (815) 410-8375",
+      "care_level_code": "skilled_nursing",
+      "care_level_label": "Skilled Nursing",
+      "stage": "WAITLISTED",
+      "queue_rank": 1,
+      "priority_tier": 1,
+      "priority_short_label": "Tier 1 • Wartime Veteran",
+      "priority_label": "Tier 1 — Wartime / Conflict Veteran Priority",
+      "priority_statute": "20 ILCS 2805/2.01(f)",
+      "statutory_pathway": "20 ILCS 2805/2.01(e) — Skilled Nursing & Memory Care (Veterans & Gold Star)",
+      "estimated_monthly_fee": "$0/mo — Exempt under 38 CFR § 51.41 (70%–100% VA Service-Connected)",
+      "completeness_passed": true,
+      "isp_background_status": "Cleared — ISP UCIA & Identified Offender Check",
+      "clinical_refresh_status": "Current (<60 days)",
+      "forms": [
+        "IL 497-0290 (Form 26-1803) — Application for Admission",
+        "IL 497-0462 (Form 25-2100) — Health Questionnaire"
+      ],
+      "attachments": [
+        { "label": "DD-214 Honorable Discharge", "filename": "Sullivan_DD214_USN_Korea.pdf", "verified": true },
+        { "label": "Recent H&P & 90-Day Clinical Notes", "filename": "Sullivan_HP_90Day_Notes.pdf", "verified": true },
+        { "label": "Healthcare & Financial POA / Living Will", "filename": "Sullivan_POA_Directives.pdf", "verified": true }
+      ],
+      "signoffs": {
+        "applicant_rep": "Signed — Margaret Sullivan (POA)",
+        "adjutant": "Verified — Korean War Veteran & IL Residency",
+        "medical_officer": "Medically Eligible — Skilled Nursing",
+        "administrator": "Approved — Next in Line on Waitlist"
+      },
+      "form_details": {
+        "il_residency_12mo": "Confirmed — Continuous Illinois Resident (Sangamon County, 48 yrs)",
+        "discharge_type": "Honorable (DD-214 Verified — Korean Service Medal)",
+        "medicare_ab": "Medicare Part A & Part B Active",
+        "va_claim_rating": "VA Service-Connected Rating: 80% ($0/mo under 38 CFR § 51.41)",
+        "advance_directives": "Healthcare & Financial POA (Margaret Sullivan) • Living Will & POLST",
+        "vaccinations": "TB/Mantoux Negative • Influenza, COVID-19 & Pneumovax Current",
+        "behavioral_screen": "No elopement, wandering, or combative history",
+        "adls_summary": "1-person assist with bathing, dressing & transfers; oriented x3",
+        "dme_equipment": "Rolling Walker, Bilateral Hearing Aids",
+        "recent_falls": "None in past 90 days"
+      },
+      "submitted_at": "2027-01-04 09:15 CST",
+      "updated_at": "2027-01-08 15:40 CST",
+      "timeline": [
+        { "time": "Jan 04 • 09:15", "label": "Multi-Home Packet Auto-Generated & Routed to LaSalle Adjutant" },
+        { "time": "Jan 05 • 10:15", "label": "Adjutant Verified Korean War DD-214 & IL Residency" },
+        { "time": "Jan 07 • 13:50", "label": "ARC Approved Skilled Nursing Placement" },
+        { "time": "Jan 08 • 15:40", "label": "ISP Background Cleared — #1 in Tier 1 Skilled Nursing Queue" }
+      ]
+    },
+    {
+      "id": "APP-MANTENO-2027-043",
+      "packet_id": "PKT-MANTENO-2027-043",
+      "applicant_key": "sullivan",
+      "applicant_name": "Sullivan, George T.",
+      "applicant_type": "veteran",
+      "applicant_label": "Veteran",
+      "service_era": "U.S. Navy • Korean War (1951–1954)",
+      "dob": "1932-11-08 (Age 94)",
+      "poa": "Margaret Sullivan (Daughter) • 217-555-0142",
+      "language": "en",
+      "diagnosis": "CHF, Chronic Kidney Disease Stage 3, Fall Prevention",
+      "allergies": "Codeine",
+      "reconciled_meds": ["Furosemide 40 mg PO Daily", "Lisinopril 5 mg PO Daily", "Atorvastatin 20 mg PO QHS"],
+      "mobility_diet": "1-Person Walker Assist • Cardiac 2g Sodium",
+      "va_rating_pct": 80,
+      "wartime_priority": true,
+      "home_id": "manteno",
+      "home_name": "Illinois Veterans' Home at Manteno",
+      "home_short_name": "Manteno Home",
+      "adjutant_office": "Office of the Adjutant — Manteno • (815) 907-3506",
+      "care_level_code": "skilled_nursing",
+      "care_level_label": "Skilled Nursing",
+      "stage": "ARC_CLINICAL_REVIEW",
+      "queue_rank": 99,
+      "priority_tier": 1,
+      "priority_short_label": "Tier 1 • Wartime Veteran",
+      "priority_label": "Tier 1 — Wartime / Conflict Veteran Priority",
+      "priority_statute": "20 ILCS 2805/2.01(f)",
+      "statutory_pathway": "20 ILCS 2805/2.01(e) — Skilled Nursing & Memory Care (Veterans & Gold Star)",
+      "estimated_monthly_fee": "$0/mo — Exempt under 38 CFR § 51.41 (70%–100% VA Service-Connected)",
+      "completeness_passed": true,
+      "isp_background_status": "Pending — Initiated Upon ARC Approval",
+      "clinical_refresh_status": "Current (<60 days)",
+      "forms": [
+        "IL 497-0290 (Form 26-1803) — Application for Admission",
+        "IL 497-0462 (Form 25-2100) — Health Questionnaire"
+      ],
+      "attachments": [
+        { "label": "DD-214 Honorable Discharge", "filename": "Sullivan_DD214_USN_Korea.pdf", "verified": true },
+        { "label": "Recent H&P & 90-Day Clinical Notes", "filename": "Sullivan_HP_90Day_Notes.pdf", "verified": true },
+        { "label": "Healthcare & Financial POA / Living Will", "filename": "Sullivan_POA_Directives.pdf", "verified": true }
+      ],
+      "signoffs": {
+        "applicant_rep": "Signed — Margaret Sullivan (POA)",
+        "adjutant": "Verified — Korean War Veteran & IL Residency",
+        "medical_officer": "In Review — ARC Clinical Panel",
+        "administrator": "Pending ARC Recommendation"
+      },
+      "form_details": {
+        "il_residency_12mo": "Confirmed — Continuous Illinois Resident (Sangamon County, 48 yrs)",
+        "discharge_type": "Honorable (DD-214 Verified — Korean Service Medal)",
+        "medicare_ab": "Medicare Part A & Part B Active",
+        "va_claim_rating": "VA Service-Connected Rating: 80% ($0/mo under 38 CFR § 51.41)",
+        "advance_directives": "Healthcare & Financial POA (Margaret Sullivan) • Living Will & POLST",
+        "vaccinations": "TB/Mantoux Negative • Influenza, COVID-19 & Pneumovax Current",
+        "behavioral_screen": "No elopement, wandering, or combative history",
+        "adls_summary": "1-person assist with bathing, dressing & transfers; oriented x3",
+        "dme_equipment": "Rolling Walker, Bilateral Hearing Aids",
+        "recent_falls": "None in past 90 days"
+      },
+      "submitted_at": "2027-01-04 09:15 CST",
+      "updated_at": "2027-01-11 10:05 CST",
+      "timeline": [
+        { "time": "Jan 04 • 09:15", "label": "Multi-Home Packet Auto-Generated & Routed to Manteno Adjutant" },
+        { "time": "Jan 06 • 09:40", "label": "Adjutant Eligibility & Residency Approved" },
+        { "time": "Jan 11 • 10:05", "label": "Queued for Weekly ARC Medical Officer & DON Review" }
+      ]
+    },
+    {
+      "id": "APP-ANNA-2027-038",
+      "packet_id": "PKT-ANNA-2027-038",
+      "applicant_key": "bennett",
+      "applicant_name": "Bennett, Walter J.",
+      "applicant_type": "veteran",
+      "applicant_label": "Veteran",
+      "service_era": "U.S. Army • Persian Gulf War (1990–1991)",
+      "dob": "1955-03-21 (Age 71)",
+      "poa": "Carol Bennett (Spouse) • 618-555-0188",
+      "language": "en",
+      "diagnosis": "COPD, Type 2 DM, Post-Stroke Mobility Rehab",
+      "allergies": "NKDA",
+      "reconciled_meds": ["Tiotropium 18 mcg Inh Daily", "Metformin ER 500 mg PO Daily", "Aspirin 81 mg PO Daily"],
+      "mobility_diet": "1-Person Cane/Walker • Diabetic 1800 kcal",
+      "va_rating_pct": 60,
+      "wartime_priority": true,
+      "home_id": "anna",
+      "home_name": "Illinois Veterans' Home at Anna",
+      "home_short_name": "Anna Home",
+      "adjutant_office": "Office of the Adjutant — Anna • (618) 833-5394",
+      "care_level_code": "skilled_nursing",
+      "care_level_label": "Skilled Nursing",
+      "stage": "BED_OFFERED",
+      "queue_rank": 1,
+      "priority_tier": 1,
+      "priority_short_label": "Tier 1 • Wartime Veteran",
+      "priority_label": "Tier 1 — Wartime / Conflict Veteran Priority",
+      "priority_statute": "20 ILCS 2805/2.01(f)",
+      "statutory_pathway": "20 ILCS 2805/2.01(d) — Nursing & Domiciliary (Veterans, Spouses & Gold Star)",
+      "estimated_monthly_fee": "$1,240/mo — Income-Only Worksheet (95 IAC Part 108; assets excluded)",
+      "completeness_passed": true,
+      "isp_background_status": "Cleared — ISP UCIA & Identified Offender Check",
+      "clinical_refresh_status": "60-Day H&P & 90-Day Notes Refreshed ✓",
+      "forms": [
+        "IL 497-0290 (Form 26-1803) — Application for Admission",
+        "IL 497-0462 (Form 25-2100) — Health Questionnaire"
+      ],
+      "attachments": [
+        { "label": "DD-214 Honorable Discharge", "filename": "Bennett_DD214_USA_Gulf.pdf", "verified": true },
+        { "label": "Refreshed H&P (<60d) & 90-Day Notes", "filename": "Bennett_Refreshed_HP_Jan2027.pdf", "verified": true },
+        { "label": "Healthcare POA & Living Will", "filename": "Bennett_POA_Spouse.pdf", "verified": true }
+      ],
+      "signoffs": {
+        "applicant_rep": "Signed — Carol Bennett (Spouse/POA)",
+        "adjutant": "Verified — Gulf War Veteran & IL Residency",
+        "medical_officer": "Medically Eligible — Refreshed H&P Cleared",
+        "administrator": "Bed Offer Issued — Shawnee Wing Rm 114-A"
+      },
+      "form_details": {
+        "il_residency_12mo": "Confirmed — Continuous Illinois Resident (Union County)",
+        "discharge_type": "Honorable (DD-214 Verified — Southwest Asia Service Medal)",
+        "medicare_ab": "Medicare Part A & Part B Active",
+        "va_claim_rating": "VA Service-Connected Rating: 60% (Income-Only Part 108 Worksheet Ready)",
+        "advance_directives": "Healthcare POA (Carol Bennett) • Full Code",
+        "vaccinations": "TB/Mantoux Negative • Pneumovax & Influenza Current",
+        "behavioral_screen": "No behavioral concerns; cooperative with PT/OT",
+        "adls_summary": "Partial assist with transfers and bathing; independent eating",
+        "dme_equipment": "Rolling Walker, Corrective Lenses",
+        "recent_falls": "None in past 6 months"
+      },
+      "submitted_at": "2026-12-19 10:00 CST",
+      "updated_at": "2027-01-13 07:10 CST",
+      "timeline": [
+        { "time": "Dec 19 • 10:00", "label": "Multi-Home Packet Auto-Generated & Routed to Anna & Quincy" },
+        { "time": "Dec 23 • 14:15", "label": "Adjutant & ARC Approved — Placed on Tier 1 Skilled Waitlist" },
+        { "time": "Jan 13 • 07:10", "label": "Bed Offer Extended (Shawnee Wing Rm 114-A) • 60-Day H&P Refreshed" }
+      ]
+    },
+    {
+      "id": "APP-QUINCY-2027-039",
+      "packet_id": "PKT-QUINCY-2027-039",
+      "applicant_key": "bennett",
+      "applicant_name": "Bennett, Walter J.",
+      "applicant_type": "veteran",
+      "applicant_label": "Veteran",
+      "service_era": "U.S. Army • Persian Gulf War (1990–1991)",
+      "dob": "1955-03-21 (Age 71)",
+      "poa": "Carol Bennett (Spouse) • 618-555-0188",
+      "language": "en",
+      "diagnosis": "COPD, Type 2 DM, Post-Stroke Mobility Rehab",
+      "allergies": "NKDA",
+      "reconciled_meds": ["Tiotropium 18 mcg Inh Daily", "Metformin ER 500 mg PO Daily", "Aspirin 81 mg PO Daily"],
+      "mobility_diet": "1-Person Cane/Walker • Diabetic 1800 kcal",
+      "va_rating_pct": 60,
+      "wartime_priority": true,
+      "home_id": "quincy",
+      "home_name": "Illinois Veterans' Home at Quincy",
+      "home_short_name": "Quincy Home",
+      "adjutant_office": "Office of the Adjutant — Quincy • (217) 222-8641 x02454",
+      "care_level_code": "skilled_nursing",
+      "care_level_label": "Skilled Nursing",
+      "stage": "WAITLISTED",
+      "queue_rank": 2,
+      "priority_tier": 1,
+      "priority_short_label": "Tier 1 • Wartime Veteran",
+      "priority_label": "Tier 1 — Wartime / Conflict Veteran Priority",
+      "priority_statute": "20 ILCS 2805/2.01(f)",
+      "statutory_pathway": "20 ILCS 2805/2.01(d) — Nursing & Domiciliary (Veterans, Spouses & Gold Star)",
+      "estimated_monthly_fee": "$1,240/mo — Income-Only Worksheet (95 IAC Part 108; assets excluded)",
+      "completeness_passed": true,
+      "isp_background_status": "Cleared — ISP UCIA & Identified Offender Check",
+      "clinical_refresh_status": "Current (<60 days)",
+      "forms": [
+        "IL 497-0290 (Form 26-1803) — Application for Admission",
+        "IL 497-0462 (Form 25-2100) — Health Questionnaire"
+      ],
+      "attachments": [
+        { "label": "DD-214 Honorable Discharge", "filename": "Bennett_DD214_USA_Gulf.pdf", "verified": true },
+        { "label": "Recent H&P & 90-Day Clinical Notes", "filename": "Bennett_Refreshed_HP_Jan2027.pdf", "verified": true },
+        { "label": "Healthcare POA & Living Will", "filename": "Bennett_POA_Spouse.pdf", "verified": true }
+      ],
+      "signoffs": {
+        "applicant_rep": "Signed — Carol Bennett (Spouse/POA)",
+        "adjutant": "Verified — Gulf War Veteran & IL Residency",
+        "medical_officer": "Medically Eligible — Skilled Nursing",
+        "administrator": "Approved — Placed on Chronological Waitlist"
+      },
+      "form_details": {
+        "il_residency_12mo": "Confirmed — Continuous Illinois Resident (Union County)",
+        "discharge_type": "Honorable (DD-214 Verified — Southwest Asia Service Medal)",
+        "medicare_ab": "Medicare Part A & Part B Active",
+        "va_claim_rating": "VA Service-Connected Rating: 60%",
+        "advance_directives": "Healthcare POA (Carol Bennett) • Full Code",
+        "vaccinations": "TB/Mantoux Negative • Pneumovax & Influenza Current",
+        "behavioral_screen": "No behavioral concerns; cooperative with PT/OT",
+        "adls_summary": "Partial assist with transfers and bathing; independent eating",
+        "dme_equipment": "Rolling Walker, Corrective Lenses",
+        "recent_falls": "None in past 6 months"
+      },
+      "submitted_at": "2026-12-19 10:00 CST",
+      "updated_at": "2027-01-05 11:00 CST",
+      "timeline": [
+        { "time": "Dec 19 • 10:00", "label": "Multi-Home Packet Auto-Generated & Routed to Quincy Adjutant" },
+        { "time": "Jan 05 • 11:00", "label": "Approved by ARC & Placed on Quincy Tier 1 Skilled Waitlist" }
+      ]
+    },
+    {
+      "id": "APP-MANTENO-2027-051",
+      "packet_id": "PKT-MANTENO-2027-051",
+      "applicant_key": "fkowalski",
+      "applicant_name": "Kowalski, Frank M.",
+      "applicant_type": "veteran",
+      "applicant_label": "Veteran",
+      "service_era": "U.S. Air Force • Vietnam Era (1967–1971)",
+      "dob": "1946-09-02 (Age 80)",
+      "poa": "Daniel Kowalski (Son) • 815-555-0133",
+      "language": "pl",
+      "diagnosis": "Alzheimer's Dementia, Hypertension, Mild Sundowning",
+      "allergies": "Sulfa",
+      "reconciled_meds": ["Donepezil 10 mg PO QHS", "Amlodipine 5 mg PO Daily"],
+      "mobility_diet": "Supervised Ambulation • Regular Finger Foods",
+      "va_rating_pct": 70,
+      "wartime_priority": true,
+      "home_id": "manteno",
+      "home_name": "Illinois Veterans' Home at Manteno",
+      "home_short_name": "Manteno Home",
+      "adjutant_office": "Office of the Adjutant — Manteno • (815) 907-3506",
+      "care_level_code": "memory_care",
+      "care_level_label": "Memory Care",
+      "stage": "ARC_CLINICAL_REVIEW",
+      "queue_rank": 99,
+      "priority_tier": 1,
+      "priority_short_label": "Tier 1 • Wartime Veteran",
+      "priority_label": "Tier 1 — Wartime / Conflict Veteran Priority",
+      "priority_statute": "20 ILCS 2805/2.01(f)",
+      "statutory_pathway": "20 ILCS 2805/2.01(e) — Skilled Nursing & Memory Care (Veterans & Gold Star)",
+      "estimated_monthly_fee": "$0/mo — Exempt under 38 CFR § 51.41 (70%–100% VA Service-Connected)",
+      "completeness_passed": true,
+      "isp_background_status": "Pending — Initiated Upon ARC Approval",
+      "clinical_refresh_status": "Current (<60 days)",
+      "forms": [
+        "IL 497-0290 (Form 26-1803) — Application for Admission",
+        "IL 497-0462 (Form 25-2100) — Health Questionnaire"
+      ],
+      "attachments": [
+        { "label": "DD-214 Honorable Discharge", "filename": "FKowalski_DD214_USAF.pdf", "verified": true },
+        { "label": "Recent H&P & 90-Day Neuro Notes", "filename": "FKowalski_HP_MemoryCare.pdf", "verified": true },
+        { "label": "Healthcare POA (Son)", "filename": "FKowalski_POA_Daniel.pdf", "verified": true }
+      ],
+      "signoffs": {
+        "applicant_rep": "Signed — Daniel Kowalski (Son/POA)",
+        "adjutant": "Verified — Vietnam Era USAF & IL Residency",
+        "medical_officer": "In Review — Specialty Memory Care Assessment",
+        "administrator": "Pending ARC Recommendation"
+      },
+      "form_details": {
+        "il_residency_12mo": "Confirmed — Continuous Illinois Resident (Will County, 52 yrs)",
+        "discharge_type": "Honorable (DD-214 Verified)",
+        "medicare_ab": "Medicare Part A & Part B Active",
+        "va_claim_rating": "VA Service-Connected Rating: 70% ($0/mo under 38 CFR § 51.41)",
+        "advance_directives": "Healthcare & Financial POA (Daniel Kowalski) • DNR/POLST",
+        "vaccinations": "TB/Mantoux Negative • Pneumovax & Influenza Current",
+        "behavioral_screen": "Mild late-afternoon pacing; non-aggressive; responds well to structured walks",
+        "adls_summary": "Cueing for dressing & bathing; independent ambulation in secured unit",
+        "dme_equipment": "Reading Glasses",
+        "recent_falls": "None in past 90 days"
+      },
+      "submitted_at": "2027-01-10 13:20 CST",
+      "updated_at": "2027-01-12 09:30 CST",
+      "timeline": [
+        { "time": "Jan 10 • 13:20", "label": "Multi-Home Packet Auto-Generated & Routed to Manteno & Chicago" },
+        { "time": "Jan 11 • 15:10", "label": "Adjutant Verified DD-214 & 70% VA Service-Connected Award" },
+        { "time": "Jan 12 • 09:30", "label": "Routed to Manteno Specialty Memory Care ARC Panel" }
+      ]
+    },
+    {
+      "id": "APP-CHICAGO-2027-052",
+      "packet_id": "PKT-CHICAGO-2027-052",
+      "applicant_key": "fkowalski",
+      "applicant_name": "Kowalski, Frank M.",
+      "applicant_type": "veteran",
+      "applicant_label": "Veteran",
+      "service_era": "U.S. Air Force • Vietnam Era (1967–1971)",
+      "dob": "1946-09-02 (Age 80)",
+      "poa": "Daniel Kowalski (Son) • 815-555-0133",
+      "language": "pl",
+      "diagnosis": "Alzheimer's Dementia, Hypertension, Mild Sundowning",
+      "allergies": "Sulfa",
+      "reconciled_meds": ["Donepezil 10 mg PO QHS", "Amlodipine 5 mg PO Daily"],
+      "mobility_diet": "Supervised Ambulation • Regular Finger Foods",
+      "va_rating_pct": 70,
+      "wartime_priority": true,
+      "home_id": "chicago",
+      "home_name": "Illinois Veterans' Home at Chicago",
+      "home_short_name": "Chicago Home",
+      "adjutant_office": "Office of the Adjutant — Chicago • (773) 794-3763",
+      "care_level_code": "memory_care",
+      "care_level_label": "Memory Care",
+      "stage": "ADJUTANT_REVIEW",
+      "queue_rank": 99,
+      "priority_tier": 1,
+      "priority_short_label": "Tier 1 • Wartime Veteran",
+      "priority_label": "Tier 1 — Wartime / Conflict Veteran Priority",
+      "priority_statute": "20 ILCS 2805/2.01(f)",
+      "statutory_pathway": "20 ILCS 2805/2.01(e) — Skilled Nursing & Memory Care (Veterans & Gold Star)",
+      "estimated_monthly_fee": "$0/mo — Exempt under 38 CFR § 51.41 (70%–100% VA Service-Connected)",
+      "completeness_passed": true,
+      "isp_background_status": "Pending — Initiated Upon ARC Approval",
+      "clinical_refresh_status": "Current (<60 days)",
+      "forms": [
+        "IL 497-0290 (Form 26-1803) — Application for Admission",
+        "IL 497-0462 (Form 25-2100) — Health Questionnaire"
+      ],
+      "attachments": [
+        { "label": "DD-214 Honorable Discharge", "filename": "FKowalski_DD214_USAF.pdf", "verified": true },
+        { "label": "Recent H&P & 90-Day Neuro Notes", "filename": "FKowalski_HP_MemoryCare.pdf", "verified": true },
+        { "label": "Healthcare POA (Son)", "filename": "FKowalski_POA_Daniel.pdf", "verified": true }
+      ],
+      "signoffs": {
+        "applicant_rep": "Signed — Daniel Kowalski (Son/POA)",
+        "adjutant": "In Review — Verifying 5-Yr Asset Transfer & IL Residency",
+        "medical_officer": "Pending Adjutant Clearance",
+        "administrator": "Pending"
+      },
+      "form_details": {
+        "il_residency_12mo": "Confirmed — Continuous Illinois Resident (Will County, 52 yrs)",
+        "discharge_type": "Honorable (DD-214 Verified)",
+        "medicare_ab": "Medicare Part A & Part B Active",
+        "va_claim_rating": "VA Service-Connected Rating: 70% ($0/mo under 38 CFR § 51.41)",
+        "advance_directives": "Healthcare & Financial POA (Daniel Kowalski) • DNR/POLST",
+        "vaccinations": "TB/Mantoux Negative • Pneumovax & Influenza Current",
+        "behavioral_screen": "Mild late-afternoon pacing; non-aggressive; responds well to structured walks",
+        "adls_summary": "Cueing for dressing & bathing; independent ambulation in secured unit",
+        "dme_equipment": "Reading Glasses",
+        "recent_falls": "None in past 90 days"
+      },
+      "submitted_at": "2027-01-10 13:20 CST",
+      "updated_at": "2027-01-11 08:45 CST",
+      "timeline": [
+        { "time": "Jan 10 • 13:20", "label": "Multi-Home Packet Auto-Generated & Routed to Chicago Adjutant" },
+        { "time": "Jan 11 • 08:45", "label": "Completeness Gate Passed — Assigned to Chicago Office of the Adjutant" }
+      ]
+    },
+    {
+      "id": "APP-CHICAGO-2027-049",
+      "packet_id": "PKT-CHICAGO-2027-049",
+      "applicant_key": "rmorales",
+      "applicant_name": "Morales, Rosa",
+      "applicant_type": "gold_star_parent",
+      "applicant_label": "Gold Star Family",
+      "service_era": "Gold Star Mother • USDVA Verified",
+      "dob": "1943-05-14 (Age 83)",
+      "poa": "Luis Morales (Son) • 312-555-0164",
+      "language": "es",
+      "diagnosis": "Osteoarthritis, Hypertension, Post-Hip Rehab",
+      "allergies": "NKDA",
+      "reconciled_meds": ["Losartan 50 mg PO Daily", "Acetaminophen 500 mg PO PRN"],
+      "mobility_diet": "1-Person Walker • Regular Spanish Preferences",
+      "va_rating_pct": 0,
+      "wartime_priority": false,
+      "home_id": "chicago",
+      "home_name": "Illinois Veterans' Home at Chicago",
+      "home_short_name": "Chicago Home",
+      "adjutant_office": "Office of the Adjutant — Chicago • (773) 794-3763",
+      "care_level_code": "skilled_nursing",
+      "care_level_label": "Skilled Nursing",
+      "stage": "WAITLISTED",
+      "queue_rank": 1,
+      "priority_tier": 3,
+      "priority_short_label": "Tier 3 • Gold Star Family",
+      "priority_label": "Tier 3 — Gold Star Family (Vacant Bed • ≥75% Veteran Floor)",
+      "priority_statute": "20 ILCS 2805/2.01 & 38 CFR § 51.210(d)",
+      "statutory_pathway": "20 ILCS 2805/2.01(e) — Skilled Nursing & Memory Care (Veterans & Gold Star)",
+      "estimated_monthly_fee": "$1,120/mo — Income-Only Worksheet (95 IAC Part 108; assets excluded)",
+      "completeness_passed": true,
+      "isp_background_status": "Cleared — ISP UCIA & Identified Offender Check",
+      "clinical_refresh_status": "Current (<60 days)",
+      "forms": [
+        "IL 497-0290 (Form 26-1803) — Application for Admission",
+        "IL 497-0462 (Form 25-2100) — Health Questionnaire"
+      ],
+      "attachments": [
+        { "label": "Gold Star USDVA Eligibility Letter", "filename": "RMorales_GoldStar_USDVA.pdf", "verified": true },
+        { "label": "Recent H&P & 90-Day Rehab Notes", "filename": "RMorales_HP_Rehab.pdf", "verified": true },
+        { "label": "Healthcare POA (Son)", "filename": "RMorales_POA_Luis.pdf", "verified": true }
+      ],
+      "signoffs": {
+        "applicant_rep": "Signed — Luis Morales (Son/POA)",
+        "adjutant": "Verified — Gold Star Eligibility & 95.8% Veteran Occupancy Floor Met",
+        "medical_officer": "Medically Eligible — Skilled Nursing",
+        "administrator": "Approved — Placed on Tier 3 Waitlist"
+      },
+      "form_details": {
+        "il_residency_12mo": "Confirmed — Continuous Illinois Resident (Cook County, 34 yrs)",
+        "discharge_type": "Gold Star Family Documentation Verified (38 CFR § 51.210(d))",
+        "medicare_ab": "Medicare Part A & Part B Active",
+        "va_claim_rating": "Gold Star Parent — Income-Only Maintenance Schedule (Assets Excluded)",
+        "advance_directives": "Healthcare POA (Luis Morales) • Full Code",
+        "vaccinations": "TB/Mantoux Negative • Pneumovax & Influenza Current",
+        "behavioral_screen": "No behavioral concerns; Spanish-speaking community pod preferred",
+        "adls_summary": "1-person assist with bathing & mobility",
+        "dme_equipment": "Rolling Walker",
+        "recent_falls": "None in past 90 days"
+      },
+      "submitted_at": "2027-01-02 11:45 CST",
+      "updated_at": "2027-01-07 16:15 CST",
+      "timeline": [
+        { "time": "Jan 02 • 11:45", "label": "Packet Auto-Generated & Submitted to Chicago Adjutant" },
+        { "time": "Jan 05 • 14:00", "label": "Adjutant Verified Gold Star Status & Chicago 95.8% Veteran Occupancy" },
+        { "time": "Jan 07 • 16:15", "label": "ARC & ISP Cleared — Placed on Chicago Tier 3 Skilled Waitlist" }
+      ]
+    },
+    {
+      "id": "APP-QUINCY-2027-055",
+      "packet_id": "PKT-QUINCY-2027-055",
+      "applicant_key": "pgrant",
+      "applicant_name": "Grant, Patricia A.",
+      "applicant_type": "spouse",
+      "applicant_label": "Spouse / Widow(er)",
+      "service_era": "Widow of U.S. Army Korea Veteran (Married 38 Years)",
+      "dob": "1940-07-19 (Age 86)",
+      "poa": "Thomas Grant (Son) • 217-555-0176",
+      "language": "en",
+      "diagnosis": "Controlled Hypertension, Mild Arthritis (Independent ADLs)",
+      "allergies": "NKDA",
+      "reconciled_meds": ["Amlodipine 5 mg PO Daily", "Vitamin D3 1000 IU Daily"],
+      "mobility_diet": "Independent • Regular Diet",
+      "va_rating_pct": 0,
+      "wartime_priority": false,
+      "home_id": "quincy",
+      "home_name": "Illinois Veterans' Home at Quincy",
+      "home_short_name": "Quincy Home",
+      "adjutant_office": "Office of the Adjutant — Quincy • (217) 222-8641 x02454",
+      "care_level_code": "independent_living",
+      "care_level_label": "Independent Living",
+      "stage": "ADJUTANT_REVIEW",
+      "queue_rank": 99,
+      "priority_tier": 3,
+      "priority_short_label": "Tier 3 • Spouse / Widow(er)",
+      "priority_label": "Tier 3 — Qualifying Spouse / Widow(er) (Anna & Quincy)",
+      "priority_statute": "20 ILCS 2805/2.01(h) & 2.02",
+      "statutory_pathway": "20 ILCS 2805/2.01(d) — Nursing & Domiciliary (Veterans, Spouses & Gold Star)",
+      "estimated_monthly_fee": "Income-only (90% net income up to $1,659/mo cap; assets excluded — 95 IAC Part 108)",
+      "completeness_passed": true,
+      "isp_background_status": "Pending — Initiated Upon ARC Approval",
+      "clinical_refresh_status": "Current (<60 days)",
+      "forms": [
+        "IL 497-0290 (Form 26-1803) — Application for Admission",
+        "IL 497-0462 (Form 25-2100) — Health Questionnaire"
+      ],
+      "attachments": [
+        { "label": "Spouse DD-214 & Marriage Certificate (38 yrs)", "filename": "PGrant_DD214_MarriageCert.pdf", "verified": true },
+        { "label": "Recent Primary Care H&P (<60d)", "filename": "PGrant_PrimaryCare_HP.pdf", "verified": true },
+        { "label": "Healthcare POA & Living Will", "filename": "PGrant_POA_Directives.pdf", "verified": true }
+      ],
+      "signoffs": {
+        "applicant_rep": "Signed — Patricia A. Grant",
+        "adjutant": "In Review — Verifying ≥5-Yr Marriage & 20 ILCS 2805/2.02 Eligibility",
+        "medical_officer": "Pending Adjutant Clearance",
+        "administrator": "Pending"
+      },
+      "form_details": {
+        "il_residency_12mo": "Confirmed — Continuous Illinois Resident (Adams County)",
+        "discharge_type": "Deceased Veteran Honorable DD-214 & Marriage Certificate Verified",
+        "medicare_ab": "Medicare Part A & Part B Active",
+        "va_claim_rating": "Surviving Spouse — Income-Only Maintenance Schedule",
+        "advance_directives": "Healthcare POA (Thomas Grant) • Living Will",
+        "vaccinations": "TB/Mantoux Negative • Pneumovax & Influenza Current",
+        "behavioral_screen": "Independent self-care; drives locally; active community member",
+        "adls_summary": "Fully independent in all ADLs (Domiciliary Apartment criteria met)",
+        "dme_equipment": "None",
+        "recent_falls": "None"
+      },
+      "submitted_at": "2027-01-12 10:15 CST",
+      "updated_at": "2027-01-12 14:30 CST",
+      "timeline": [
+        { "time": "Jan 12 • 10:15", "label": "Packet Auto-Generated & Submitted to Quincy Adjutant (Domiciliary)" },
+        { "time": "Jan 12 • 14:30", "label": "Completeness Gate Passed — Adjutant Reviewing 20 ILCS 2805/2.02 Records" }
+      ]
+    }
+  ],
+  "operational_feed": [
+    {
+      "id": "feed-1",
+      "home_tag": "MANTENO • P.A. 100-0632 24H NOTICE",
+      "tone": "warning",
+      "message": "Wing B droplet precaution active for 2 residents within 30 days — mandatory 24-hour notices to residents/contacts, main entrance posting, IDVA/IDPH filing & website update active."
+    },
+    {
+      "id": "feed-2",
+      "home_tag": "CHICAGO • STAFFING FLOAT",
+      "tone": "secondary",
+      "message": "Evening shift Memory Care requesting 2 agency CNAs; regional float pool notified at 07:15."
+    },
+    {
+      "id": "feed-3",
+      "home_tag": "QUINCY • IDPH & VA SURVEY",
+      "tone": "success",
+      "message": "Annual IDPH & USDVA inspection closed with 100% deficiency-free clinical documentation."
+    },
+    {
+      "id": "feed-4",
+      "home_tag": "LASALLE • 38 CFR § 51.41 BILLING",
+      "tone": "tertiary",
+      "message": "VA 70%+ service-connected rating verified for Raymond Delgado; Business Office review queued to pause family charge ($1,480/mo)."
+    }
+  ],
+  "facility_schedule": {
+    "schedule_date": "Wednesday, Jan 13, 2027",
+    "available_floats": [
+      {
+        "id": "flt-1",
+        "name": "T. Washington, CNA",
+        "role": "CNA",
+        "home_base": "Regional North Float Pool",
+        "certifications": "Memory Care • Dementia Redirect",
+        "availability": "Available 15:00–23:00 (Straight Time)"
+      },
+      {
+        "id": "flt-2",
+        "name": "M. Kowalczyk, CNA",
+        "role": "CNA",
+        "home_base": "Chicago On-Call Pool",
+        "certifications": "Bilingual Polish • Hoyer Lift",
+        "availability": "Available 15:00–23:00 (Straight Time)"
+      },
+      {
+        "id": "flt-3",
+        "name": "K. Patel, LPN",
+        "role": "LPN",
+        "home_base": "Manteno / LaSalle Float",
+        "certifications": "Infection Control • IV Med Pass",
+        "availability": "Available 15:00–23:00 (Straight Time)"
+      },
+      {
+        "id": "flt-4",
+        "name": "J. Ramirez, RN",
+        "role": "RN",
+        "home_base": "Quincy Relief Roster",
+        "certifications": "Bilingual Spanish • Charge Qualified",
+        "availability": "Available Day / Evening"
+      },
+      {
+        "id": "flt-5",
+        "name": "D. Holloway, CNA",
+        "role": "CNA",
+        "home_base": "Southern IL Float (Anna)",
+        "certifications": "Skilled Nursing • Rehab Assist",
+        "availability": "Available All Shifts"
+      }
+    ],
+    "staff_shifts": [
+      {
+        "id": "shf-qui-day-rn",
+        "home_id": "quincy",
+        "home_short_name": "Quincy Home",
+        "wing": "Oak Ridge Wing (Skilled)",
+        "shift_period": "Day",
+        "hours": "07:00–15:00",
+        "role": "RN",
+        "staff_name": "M. Alvarez, RN",
+        "assignment": "Charge Nurse • Rooms 200–218",
+        "status": "on_duty",
+        "note": "Leading morning eMAR pass & Handoff SBAR sign-offs"
+      },
+      {
+        "id": "shf-qui-day-lpn",
+        "home_id": "quincy",
+        "home_short_name": "Quincy Home",
+        "wing": "Oak Ridge Wing (Skilled)",
+        "shift_period": "Day",
+        "hours": "07:00–15:00",
+        "role": "LPN",
+        "staff_name": "C. Bennett, LPN",
+        "assignment": "Med Nurse • Wound & Dressing Cart",
+        "status": "on_duty",
+        "note": "Post-op hip incision dressing check for Rm 212-A"
+      },
+      {
+        "id": "shf-qui-day-cna",
+        "home_id": "quincy",
+        "home_short_name": "Quincy Home",
+        "wing": "Memory Care — West",
+        "shift_period": "Day",
+        "hours": "07:00–15:00",
+        "role": "CNA",
+        "staff_name": "E. Morales, CNA",
+        "assignment": "Q2H Turning & Mobility Assist (8 Residents)",
+        "status": "on_duty",
+        "note": "Bilingual Spanish support available for intake & family"
+      },
+      {
+        "id": "shf-qui-eve-rn",
+        "home_id": "quincy",
+        "home_short_name": "Quincy Home",
+        "wing": "Oak Ridge Wing (Skilled)",
+        "shift_period": "Evening",
+        "hours": "15:00–23:00",
+        "role": "RN",
+        "staff_name": "P. Gallagher, RN",
+        "assignment": "Evening Charge Nurse • Skilled & Rehab",
+        "status": "scheduled",
+        "note": "Confirmed on roster"
+      },
+      {
+        "id": "shf-las-day-rn",
+        "home_id": "lasalle",
+        "home_short_name": "LaSalle Home",
+        "wing": "Memory Care — Wing A",
+        "shift_period": "Day",
+        "hours": "07:00–15:00",
+        "role": "RN",
+        "staff_name": "S. Mitchell, RN",
+        "assignment": "Charge Nurse • Memory Care & Telemetry",
+        "status": "on_duty",
+        "note": "Coordinating Raymond Delgado orthostatic follow-up & family check-in"
+      },
+      {
+        "id": "shf-las-eve-cna",
+        "home_id": "lasalle",
+        "home_short_name": "LaSalle Home",
+        "wing": "Illinois Valley Wing",
+        "shift_period": "Evening",
+        "hours": "15:00–23:00",
+        "role": "CNA",
+        "staff_name": "L. Ortiz, CNA",
+        "assignment": "Evening Dining & Sundowning Support",
+        "status": "scheduled",
+        "note": "Confirmed on roster"
+      },
+      {
+        "id": "shf-man-day-rn",
+        "home_id": "manteno",
+        "home_short_name": "Manteno Home",
+        "wing": "Prairie Wing B (Precaution)",
+        "shift_period": "Day",
+        "hours": "07:00–15:00",
+        "role": "RN",
+        "staff_name": "R. Chen, RN",
+        "assignment": "Charge Nurse • Infection Control Lead",
+        "status": "on_duty",
+        "note": "Overseeing Wing B droplet precaution cohort & P.A. 100-0632 log"
+      },
+      {
+        "id": "shf-man-eve-lpn",
+        "home_id": "manteno",
+        "home_short_name": "Manteno Home",
+        "wing": "Prairie Wing B (Precaution)",
+        "shift_period": "Evening",
+        "hours": "15:00–23:00",
+        "role": "LPN",
+        "staff_name": "Unassigned — Call-Off",
+        "assignment": "Evening Med Pass & Respiratory Cohort",
+        "status": "open_calloff",
+        "note": "Unexpected morning call-off — Wing B precaution med coverage needed"
+      },
+      {
+        "id": "shf-chi-day-rn",
+        "home_id": "chicago",
+        "home_short_name": "Chicago Home",
+        "wing": "Lakeview Pod (Skilled)",
+        "shift_period": "Day",
+        "hours": "07:00–15:00",
+        "role": "RN",
+        "staff_name": "D. Brooks, RN",
+        "assignment": "Charge Nurse • Private Skilled Pods",
+        "status": "on_duty",
+        "note": "Full day-shift RN coverage confirmed"
+      },
+      {
+        "id": "shf-chi-eve-cna1",
+        "home_id": "chicago",
+        "home_short_name": "Chicago Home",
+        "wing": "Memory Care Pod (Private)",
+        "shift_period": "Evening",
+        "hours": "15:00–23:00",
+        "role": "CNA",
+        "staff_name": "Open Float Slot #1",
+        "assignment": "Memory Care Pod • Evening ADLs & Safety",
+        "status": "open_float",
+        "note": "Regional float pool notified at 07:15 — Dementia Redirect preferred"
+      },
+      {
+        "id": "shf-chi-eve-cna2",
+        "home_id": "chicago",
+        "home_short_name": "Chicago Home",
+        "wing": "Memory Care Pod (Private)",
+        "shift_period": "Evening",
+        "hours": "15:00–23:00",
+        "role": "CNA",
+        "staff_name": "Open Float Slot #2",
+        "assignment": "Memory Care Pod • Evening Dining & Bedtime",
+        "status": "open_float",
+        "note": "1:8 safety ratio threshold — straight-time float available"
+      },
+      {
+        "id": "shf-chi-night-rn",
+        "home_id": "chicago",
+        "home_short_name": "Chicago Home",
+        "wing": "Lakeview & Memory Pods",
+        "shift_period": "Night",
+        "hours": "23:00–07:00",
+        "role": "RN",
+        "staff_name": "N. Okafor, RN",
+        "assignment": "Night Supervisor • All Pods",
+        "status": "scheduled",
+        "note": "Confirmed on roster"
+      },
+      {
+        "id": "shf-ann-day-rn",
+        "home_id": "anna",
+        "home_short_name": "Anna Home",
+        "wing": "Shawnee Wing (Skilled)",
+        "shift_period": "Day",
+        "hours": "07:00–15:00",
+        "role": "RN",
+        "staff_name": "J. Carter, RN",
+        "assignment": "Charge Nurse • Skilled & Domiciliary Check-in",
+        "status": "on_duty",
+        "note": "Preparing Shawnee Wing Rm 112-A for upcoming move-in orientation"
+      },
+      {
+        "id": "shf-ann-night-lpn",
+        "home_id": "anna",
+        "home_short_name": "Anna Home",
+        "wing": "Shawnee Wing (Skilled)",
+        "shift_period": "Night",
+        "hours": "23:00–07:00",
+        "role": "LPN",
+        "staff_name": "H. Vance, LPN",
+        "assignment": "Night Med Pass & Safety Rounds",
+        "status": "scheduled",
+        "note": "Confirmed on roster"
+      }
+    ],
+    "resident_schedule": [
+      {
+        "id": "act-1",
+        "time": "08:30",
+        "end_time": "09:15",
+        "home_id": "quincy",
+        "home_short_name": "Quincy Home",
+        "category": "activity",
+        "category_label": "Activities",
+        "title": "Veterans Coffee & Morning Briefing",
+        "resident_name": "Oak Ridge & Memory Care Residents",
+        "location": "Oak Ridge Sunroom",
+        "lead": "S. Foster, CTRS (Rec Therapy)",
+        "clinical_note": "Low-sodium pastries & decaf available; hearing loop active",
+        "status": "completed"
+      },
+      {
+        "id": "act-2",
+        "time": "09:30",
+        "end_time": "10:15",
+        "home_id": "quincy",
+        "home_short_name": "Quincy Home",
+        "category": "therapy",
+        "category_label": "Therapy & Rehab",
+        "title": "Post-Op Hip Gait & Transfer Training (PT)",
+        "resident_name": "O'Connor, Walter (Rm 212-A)",
+        "location": "Quincy Rehab Gym — Bay 2",
+        "lead": "A. Lindstrom, DPT",
+        "clinical_note": "Post-op day 6 R hip arthroplasty • 2-person assist & rolling walker",
+        "status": "in_progress"
+      },
+      {
+        "id": "act-3",
+        "time": "10:00",
+        "end_time": "10:45",
+        "home_id": "quincy",
+        "home_short_name": "Quincy Home",
+        "category": "therapy",
+        "category_label": "Therapy & Rehab",
+        "title": "Cardiac Endurance Physical Therapy (PT)",
+        "resident_name": "Miller, Arthur (Rm 204-A)",
+        "location": "Quincy Rehab Gym — Bay 1",
+        "lead": "A. Lindstrom, DPT",
+        "clinical_note": "Verify pre-exercise HR & BP post-Metoprolol • oxygen PRN",
+        "status": "scheduled"
+      },
+      {
+        "id": "act-4",
+        "time": "10:30",
+        "end_time": "11:15",
+        "home_id": "quincy",
+        "home_short_name": "Quincy Home",
+        "category": "therapy",
+        "category_label": "Therapy & Rehab",
+        "title": "Pulmonary Rehab & Breathing Coaching (RT)",
+        "resident_name": "Vance, Evelyn (Rm 208-B)",
+        "location": "Oak Ridge Therapy Suite",
+        "lead": "B. Morales, RRT",
+        "clinical_note": "Maintain SpO2 ≥ 92% on 2L nasal cannula; paced rest intervals",
+        "status": "scheduled"
+      },
+      {
+        "id": "act-5",
+        "time": "11:00",
+        "end_time": "11:45",
+        "home_id": "lasalle",
+        "home_short_name": "LaSalle Home",
+        "category": "activity",
+        "category_label": "Activities",
+        "title": "Motown & Bilingual Reminiscence Music Hour",
+        "resident_name": "Delgado, Raymond \"Ray\" (Rm 214) & Wing A",
+        "location": "Memory Care Wing A Lounge",
+        "lead": "E. Soto, MT-BC",
+        "clinical_note": "Right-ear hearing aid check prior to session; seated fall-safe circle",
+        "status": "scheduled"
+      },
+      {
+        "id": "act-6",
+        "time": "12:00",
+        "end_time": "13:00",
+        "home_id": "quincy",
+        "home_short_name": "Quincy Home",
+        "category": "dining",
+        "category_label": "Dining & Nutrition",
+        "title": "Therapeutic Lunch Service & Hydration Rounds",
+        "resident_name": "All Oak Ridge Wing Residents",
+        "location": "Oak Ridge Main Dining Room",
+        "lead": "R. Henderson, RD (Dietary)",
+        "clinical_note": "2g cardiac sodium trays, nectar-thick liquids & swallow supervision",
+        "status": "scheduled"
+      },
+      {
+        "id": "act-7",
+        "time": "13:30",
+        "end_time": "15:15",
+        "home_id": "manteno",
+        "home_short_name": "Manteno Home",
+        "category": "va_appointment",
+        "category_label": "VA Appointments",
+        "title": "Hines VA Medical Center Cardiology Transport",
+        "resident_name": "Henderson, Robert (Prairie Wing A)",
+        "location": "IDVA ADA Shuttle — Main Lobby Departure",
+        "lead": "Transport Escort • J. Ruiz",
+        "clinical_note": "Send reconciled med list, DNR/POLST copy & afternoon snack pack",
+        "status": "scheduled"
+      },
+      {
+        "id": "act-8",
+        "time": "14:00",
+        "end_time": "15:00",
+        "home_id": "chicago",
+        "home_short_name": "Chicago Home",
+        "category": "activity",
+        "category_label": "Activities",
+        "title": "Chaplain Service & Honor Guard Reflection",
+        "resident_name": "Lakeview & Memory Care Pods",
+        "location": "Chicago 2nd Floor Multi-Faith Chapel",
+        "lead": "Chaplain M. O'Donnell",
+        "clinical_note": "Wheelchair-accessible seating & quiet sensory area available",
+        "status": "scheduled"
+      },
+      {
+        "id": "act-9",
+        "time": "15:30",
+        "end_time": "16:30",
+        "home_id": "anna",
+        "home_short_name": "Anna Home",
+        "category": "activity",
+        "category_label": "Activities",
+        "title": "Shawnee Courtyard Walk & Garden Club",
+        "resident_name": "Shawnee Wing & Independent Living Residents",
+        "location": "Anna Veterans' Courtyard",
+        "lead": "K. Miller, Activities Coord.",
+        "clinical_note": "Warm jackets advised; supervised mobility loop for cane/walker users",
+        "status": "scheduled"
+      }
+    ],
+    "visits_and_tours": [
+      {
+        "id": "vst-1",
+        "date_label": "Today • 10:30 CST",
+        "home_id": "lasalle",
+        "home_short_name": "LaSalle Home",
+        "visit_type": "family_visit",
+        "type_label": "Family Visit",
+        "resident_or_applicant": "Delgado, Raymond \"Ray\" (Rm 214)",
+        "visitor_name": "Carmen Delgado (Spouse) & Elena Delgado (Daughter)",
+        "visitor_count": 2,
+        "language": "es",
+        "language_label": "Español",
+        "host": "S. Mitchell, RN • Memory Care Wing A",
+        "notes": "Care-plan check-in + 38 CFR § 51.41 zero-charge benefit update",
+        "status": "checked_in",
+        "application_id": null
+      },
+      {
+        "id": "vst-2",
+        "date_label": "Today • 11:30 CST",
+        "home_id": "quincy",
+        "home_short_name": "Quincy Home",
+        "visit_type": "admission_tour",
+        "type_label": "Adjutant Tour",
+        "resident_or_applicant": "Sullivan, George T. (Tier 1 Applicant)",
+        "visitor_name": "Margaret Sullivan (Daughter / POA)",
+        "visitor_count": 2,
+        "language": "en",
+        "language_label": "English",
+        "host": "Office of the Adjutant — Quincy",
+        "notes": "Oak Ridge Skilled Wing tour & 10-day move-in checklist walkthrough",
+        "status": "confirmed",
+        "application_id": "APP-QUINCY-2027-041"
+      },
+      {
+        "id": "vst-3",
+        "date_label": "Today • 13:00 CST",
+        "home_id": "quincy",
+        "home_short_name": "Quincy Home",
+        "visit_type": "family_visit",
+        "type_label": "Family Visit",
+        "resident_or_applicant": "Miller, Arthur (Rm 204-A)",
+        "visitor_name": "Sarah Miller (Daughter)",
+        "visitor_count": 1,
+        "language": "en",
+        "language_label": "English",
+        "host": "Oak Ridge Reception Desk",
+        "notes": "Joining Arthur for afternoon coffee after PT session",
+        "status": "confirmed",
+        "application_id": null
+      },
+      {
+        "id": "vst-4",
+        "date_label": "Today • 14:30 CST",
+        "home_id": "chicago",
+        "home_short_name": "Chicago Home",
+        "visit_type": "admission_tour",
+        "type_label": "Adjutant Tour",
+        "resident_or_applicant": "Kowalski, Franciszek (Memory Care Applicant)",
+        "visitor_name": "Daniel Kowalski (Son / POA)",
+        "visitor_count": 2,
+        "language": "pl",
+        "language_label": "Polski",
+        "host": "Office of the Adjutant — Chicago",
+        "notes": "Private Memory Care Pod walkthrough; Polish interpreter arranged",
+        "status": "confirmed",
+        "application_id": "APP-CHICAGO-2027-046"
+      },
+      {
+        "id": "vst-5",
+        "date_label": "Tomorrow • 09:30 CST",
+        "home_id": "anna",
+        "home_short_name": "Anna Home",
+        "visit_type": "move_in",
+        "type_label": "Move-In & Orientation",
+        "resident_or_applicant": "Bennett, Walter J. (Bed Offered — Rm 112-A)",
+        "visitor_name": "Walter J. Bennett & Carol Bennett (Spouse)",
+        "visitor_count": 2,
+        "language": "en",
+        "language_label": "English",
+        "host": "J. Carter, RN & Anna Admissions",
+        "notes": "10-day med reconciliation, Medicare cards & TB/Pneumovax verification",
+        "status": "confirmed",
+        "application_id": "APP-ANNA-2027-038"
+      },
+      {
+        "id": "vst-6",
+        "date_label": "Thu Jan 14 • 13:30 CST",
+        "home_id": "manteno",
+        "home_short_name": "Manteno Home",
+        "visit_type": "arc_review",
+        "type_label": "ARC Clinical Review",
+        "resident_or_applicant": "Sullivan, George T. (Multi-Home Packet)",
+        "visitor_name": "Manteno Medical Officer, DON & Adjutant",
+        "visitor_count": 3,
+        "language": "en",
+        "language_label": "English",
+        "host": "Admissions Review Committee (ARC)",
+        "notes": "Weekly interdisciplinary clinical review for Skilled Nursing waitlist placement",
+        "status": "pending",
+        "application_id": "APP-MANTENO-2027-043"
+      },
+      {
+        "id": "vst-7",
+        "date_label": "Fri Jan 15 • 11:00 CST",
+        "home_id": "quincy",
+        "home_short_name": "Quincy Home",
+        "visit_type": "admission_tour",
+        "type_label": "Adjutant Tour",
+        "resident_or_applicant": "Grant, Patricia A. (Domiciliary Applicant)",
+        "visitor_name": "Patricia A. Grant & Thomas Grant (Son)",
+        "visitor_count": 2,
+        "language": "en",
+        "language_label": "English",
+        "host": "Office of the Adjutant — Quincy",
+        "notes": "Independent Living (Domiciliary) apartment walkthrough & 20 ILCS 2805/2.02 sign-in",
+        "status": "pending",
+        "application_id": "APP-QUINCY-2027-055"
+      }
+    ]
+  }
+}

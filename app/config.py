@@ -63,12 +63,20 @@ class Settings(BaseSettings):
         default="idva-demo-guardrails", alias="MODEL_ARMOR_TEMPLATE_ID"
     )
 
-    # Gemini Enterprise Agent Platform GA model (US multi-region)
+    # Smaller / general tasks model (Gemini 3.8 Flash on Gemini Enterprise Agent Platform)
     enterprise_gemini_model: str = Field(
-        default="gemini-3.5-flash", alias="ENTERPRISE_GEMINI_MODEL"
+        default="gemini-3.8-flash", alias="ENTERPRISE_GEMINI_MODEL"
     )
 
-    # Newer Gemini Developer API Models (100% synthetic stage showcase ONLY)
+    # Dedicated clinical & medical AI model (MedGemma 2: medical docs, nurse dictation, SBAR, rounding)
+    medgemma_model: str = Field(
+        default="medgemma-2", alias="MEDGEMMA_MODEL"
+    )
+    medgemma_location: str = Field(
+        default="us-central1", alias="MEDGEMMA_LOCATION"
+    )
+
+    # Live voice & translation models
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
     decisions_model: str = Field(default="gemini-decision-1", alias="DECISIONS_MODEL")
     live_model: str = Field(default="gemini-4-live", alias="LIVE_MODEL")
@@ -76,7 +84,7 @@ class Settings(BaseSettings):
         default="gemini-4-live-translate", alias="LIVE_TRANSLATE_MODEL"
     )
     live_translate_alt_model: str = Field(
-        default="gemini-3.5-live-translate-preview", alias="LIVE_TRANSLATE_ALT_MODEL"
+        default="gemini-4-live-translate", alias="LIVE_TRANSLATE_ALT_MODEL"
     )
 
     # Pinned preset library voices (Illinois BIPA / zero voiceprints pledge)
