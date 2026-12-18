@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 from collections import deque
 from pathlib import Path
@@ -113,8 +114,8 @@ def index_page() -> HTMLResponse:
     html = index_file.read_text(encoding="utf-8")
     css_v = _asset_version("css/cloudstyle.css")
     js_v = _asset_version("js/app.js")
-    html = html.replace("/static/css/cloudstyle.css?v=20261218b", f"/static/css/cloudstyle.css?v={css_v}")
-    html = html.replace("/static/js/app.js?v=20261218b", f"/static/js/app.js?v={js_v}")
+    html = re.sub(r'/static/css/cloudstyle\.css\?v=[^"]+', f"/static/css/cloudstyle.css?v={css_v}", html)
+    html = re.sub(r'/static/js/app\.js\?v=[^"]+', f"/static/js/app.js?v={js_v}", html)
     return HTMLResponse(html, headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 

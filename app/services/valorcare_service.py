@@ -2123,12 +2123,30 @@ class ValorCareService:
             "audio": "graphic_eq",
             "video": "videocam",
         }
+        docs_dir = Path(__file__).resolve().parent.parent / "static" / "docs"
+        resolved_doc_url = f"/static/docs/{filename}" if (docs_dir / filename).exists() else ""
+        if not resolved_doc_url:
+            low_name = (doc_category or filename).lower()
+            if "dd214" in low_name or "dd-214" in low_name:
+                resolved_doc_url = "/static/docs/DD-214_Honorable_Discharge.pdf"
+            elif "poa" in low_name or "will" in low_name:
+                resolved_doc_url = "/static/docs/Healthcare_Financial_POA_LivingWill.pdf"
+            elif "polst" in low_name:
+                resolved_doc_url = "/static/docs/Illinois_POLST_Advance_Directive.pdf"
+            elif "benefit" in low_name or "medicare" in low_name or "va_" in low_name:
+                resolved_doc_url = "/static/docs/VA_Benefits_Rating_and_Medicare_Verification.pdf"
+            elif "497" in low_name or "application" in low_name:
+                resolved_doc_url = "/static/docs/IDVA_2026_Admission_Application_IL497-0290.pdf"
+            elif "hp" in low_name or "90" in low_name or "note" in low_name:
+                resolved_doc_url = "/static/docs/Recent_HP_and_90Day_Progress_Notes.pdf"
+
         new_item = {
             "id": f"media-{len(state['intake_staging']['uploaded_media']) + 1}",
             "filename": filename,
             "icon": icon_map.get(media_type, "description"),
             "meta": extracted_summary,
             "status": "Ready",
+            "url": resolved_doc_url,
         }
         state["intake_staging"]["uploaded_media"].insert(0, new_item)
 
@@ -2144,6 +2162,9 @@ class ValorCareService:
         elif "poa" in cat or "polst" in cat or "directive" in cat or "will" in cat:
             req_docs["poa_directives"] = True
             milestones.add("benefits_directives")
+        elif "benefit" in cat or "medicare" in cat:
+            milestones.add("benefits_directives")
+            state["intake_staging"].setdefault("rule_signals", {})["medicare_ab_verified"] = True
         else:
             req_docs["hp_90d"] = True
             milestones.add("health_adls")

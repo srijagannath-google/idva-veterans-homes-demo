@@ -1079,5 +1079,29 @@ def test_track_a_session_isolation_rbac_compliance_and_scheduler_guards(isolated
     assert declined_one["stage"] == "WAITLISTED"
     assert len(dec_apps) == len(guest_apps)
 
+    # 8. Generated packet PDFs are served cleanly at /static/docs/ and accepted by /api/valorcare/intake/upload
+    for pdf_name in (
+        "DD-214_Honorable_Discharge.pdf",
+        "Recent_HP_and_90Day_Progress_Notes.pdf",
+        "Healthcare_Financial_POA_LivingWill.pdf",
+        "VA_Benefits_Rating_and_Medicare_Verification.pdf",
+        "IDVA_2026_Admission_Application_IL497-0290.pdf",
+        "Illinois_POLST_Advance_Directive.pdf",
+        "Sullivan_DD214_USN_Korea.pdf",
+        "Sullivan_HP_90Day_Notes.pdf",
+        "Sullivan_POA_Directives.pdf",
+    ):
+        pdf_resp = client_exec.get(f"/static/docs/{pdf_name}")
+        assert pdf_resp.status_code == 200
+        assert pdf_resp.content.startswith(b"%PDF-")
+
+    dd214_bytes = client_guest.get("/static/docs/DD-214_Honorable_Discharge.pdf").content
+    up_dd214 = client_guest.post(
+        "/api/valorcare/intake/upload",
+        files={"file": ("DD-214_Honorable_Discharge.pdf", dd214_bytes, "application/pdf")},
+    )
+    assert up_dd214.status_code == 200
+    assert up_dd214.json()["state"]["intake_staging"]["idva_form_2026"]["required_docs"]["dd214"] is True
+
     # Clean reset
     client_exec.post("/api/demo/reset")

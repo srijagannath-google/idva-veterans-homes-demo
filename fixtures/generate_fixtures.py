@@ -296,6 +296,13 @@ def main() -> None:
     )
     args = parser.parse_args()
     build_clean_fax_pdf(OUT_DIR / "hines_discharge_fax.pdf")
+    try:
+        from generate_packet_documents import generate_all_packet_documents
+    except ImportError:
+        from fixtures.generate_packet_documents import generate_all_packet_documents
+
+    pkt_files = generate_all_packet_documents()
+    print(f"Generated {len(pkt_files)} admission & clinical packet PDFs under app/static/docs/.")
     if args.tts:
         generate_tts_wavs()
     else:

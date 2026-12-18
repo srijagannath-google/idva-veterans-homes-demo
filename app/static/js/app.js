@@ -3264,56 +3264,85 @@
           }),
         ]),
 
-        // Official Required 2026 IDVA Documents Strip (DD-214, H&P + 90-Day Notes, POA/Directives)
-        el("div", { class: "vc-card-low vc-row-between" }, [
-          el("div", { class: "vc-row" }, [
-            icon("folder_open", "text-primary"),
-            el("span", { class: "font-label text-label-md text-on-surface", text: "Required Packet Documents:" }),
+        // Official Required 2026 IDVA Documents Strip (DD-214, H&P + 90-Day Notes, POA/Directives + PDF Previews)
+        el("div", { class: "vc-card-low vc-stack-sm", style: "gap:10px;" }, [
+          el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+            el("div", { class: "vc-row" }, [
+              icon("folder_open", "text-primary"),
+              el("span", { class: "font-label text-label-md text-on-surface", text: "Required Packet Documents:" }),
+            ]),
+            el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:6px;" }, [
+              filePicker,
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: "vc-btn vc-btn-sm " + (reqDocs.dd214 ? "vc-btn-success" : "vc-btn-outline"),
+                  onClick: function () {
+                    attachRequiredDoc("DD-214_Honorable_Discharge.pdf", "dd214", "Verified U.S. Army Vietnam honorable discharge");
+                  },
+                },
+                [icon(reqDocs.dd214 ? "check_circle" : "military_tech"), el("span", { text: reqDocs.dd214 ? "DD-214 Verified" : "+ DD-214" })]
+              ),
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: "vc-btn vc-btn-sm " + (reqDocs.hp_90d ? "vc-btn-success" : "vc-btn-outline"),
+                  onClick: function () {
+                    attachRequiredDoc("Recent_HP_and_90Day_Progress_Notes.pdf", "hp_90d", "Parsed H&P, 90-day notes, active MAR & vaccines");
+                  },
+                },
+                [icon(reqDocs.hp_90d ? "check_circle" : "description"), el("span", { text: reqDocs.hp_90d ? "H&P + 90-Day Notes" : "+ H&P & 90-Day Notes" })]
+              ),
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: "vc-btn vc-btn-sm " + (reqDocs.poa_directives ? "vc-btn-success" : "vc-btn-outline"),
+                  onClick: function () {
+                    attachRequiredDoc("Healthcare_Financial_POA_LivingWill.pdf", "poa_directives", "Legal representative POA & Living Will attached");
+                  },
+                },
+                [icon(reqDocs.poa_directives ? "check_circle" : "gavel"), el("span", { text: reqDocs.poa_directives ? "POA / Directives" : "+ POA / Directives" })]
+              ),
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: "vc-btn vc-btn-outline vc-btn-sm",
+                  onClick: function () { filePicker.click(); },
+                },
+                [icon("upload_file", "text-primary"), el("span", { text: "Upload PDF" })]
+              ),
+            ]),
           ]),
-          el("div", { class: "vc-row" }, [
-            filePicker,
-            el(
-              "button",
-              {
-                type: "button",
-                class: "vc-btn vc-btn-sm " + (reqDocs.dd214 ? "vc-btn-success" : "vc-btn-outline"),
-                onClick: function () {
-                  attachRequiredDoc("DD-214_Honorable_Discharge.pdf", "dd214", "Verified U.S. Army Vietnam honorable discharge");
+          el("div", {
+            class: "vc-row",
+            style: "flex-wrap:wrap; gap:6px; padding-top:8px; border-top:1px solid var(--vc-outline-variant); align-items:center;",
+          }, [
+            el("span", { class: "font-label text-label-sm text-muted", text: "Open / Download Packet PDFs:" }),
+            ...[
+              { label: "DD-214", file: "DD-214_Honorable_Discharge.pdf" },
+              { label: "H&P & 90-Day Notes (3p)", file: "Recent_HP_and_90Day_Progress_Notes.pdf" },
+              { label: "POA & Living Will (2p)", file: "Healthcare_Financial_POA_LivingWill.pdf" },
+              { label: "VA Rating & Medicare", file: "VA_Benefits_Rating_and_Medicare_Verification.pdf" },
+              { label: "IL 497-0290 Application (2p)", file: "IDVA_2026_Admission_Application_IL497-0290.pdf" },
+              { label: "Illinois POLST", file: "Illinois_POLST_Advance_Directive.pdf" },
+            ].map(function (doc) {
+              return el(
+                "a",
+                {
+                  href: "/static/docs/" + doc.file,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                  class: "vc-pill neutral",
+                  style: "text-decoration:none; cursor:pointer;",
+                  title: "Open " + doc.file + " in a new tab",
                 },
-              },
-              [icon(reqDocs.dd214 ? "check_circle" : "military_tech"), el("span", { text: reqDocs.dd214 ? "DD-214 Verified" : "+ DD-214" })]
-            ),
-            el(
-              "button",
-              {
-                type: "button",
-                class: "vc-btn vc-btn-sm " + (reqDocs.hp_90d ? "vc-btn-success" : "vc-btn-outline"),
-                onClick: function () {
-                  attachRequiredDoc("Recent_HP_and_90Day_Progress_Notes.pdf", "hp_90d", "Parsed H&P, 90-day notes, active MAR & vaccines");
-                },
-              },
-              [icon(reqDocs.hp_90d ? "check_circle" : "description"), el("span", { text: reqDocs.hp_90d ? "H&P + 90-Day Notes" : "+ H&P & 90-Day Notes" })]
-            ),
-            el(
-              "button",
-              {
-                type: "button",
-                class: "vc-btn vc-btn-sm " + (reqDocs.poa_directives ? "vc-btn-success" : "vc-btn-outline"),
-                onClick: function () {
-                  attachRequiredDoc("Healthcare_Financial_POA_LivingWill.pdf", "poa_directives", "Legal representative POA & Living Will attached");
-                },
-              },
-              [icon(reqDocs.poa_directives ? "check_circle" : "gavel"), el("span", { text: reqDocs.poa_directives ? "POA / Directives" : "+ POA / Directives" })]
-            ),
-            el(
-              "button",
-              {
-                type: "button",
-                class: "vc-btn vc-btn-outline vc-btn-sm",
-                onClick: function () { filePicker.click(); },
-              },
-              [icon("upload_file", "text-primary"), el("span", { text: "Upload" })]
-            ),
+                [icon("picture_as_pdf", "text-primary"), el("span", { text: doc.label })]
+              );
+            }),
           ]),
         ]),
 
@@ -4286,17 +4315,53 @@
               ]),
             ]),
 
-            // Attached Official Documents Checklist
+            // Attached Official Documents Checklist (clickable PDF viewer links)
             el("div", { class: "vc-card-low vc-stack-xs" }, [
-              el("span", { class: "font-label text-label-sm text-primary", text: "ATTACHED PACKET DOCUMENTS (" + (appRec.attachments || []).length + ")" }),
+              el("span", { class: "font-label text-label-sm text-primary", text: "ATTACHED PACKET DOCUMENTS (" + (appRec.attachments || []).length + ") — CLICK ANY DOCUMENT TO OPEN PDF" }),
               el(
                 "div",
-                { class: "vc-row", style: "gap:8px;" },
+                { class: "vc-row", style: "gap:8px; flex-wrap:wrap;" },
                 (appRec.attachments || []).map(function (att) {
-                  return pill(
-                    att.label + " (" + att.filename + ")",
-                    att.verified ? "success" : "warning",
-                    att.verified ? "check_circle" : "pending"
+                  const knownDocs = new Set([
+                    "DD-214_Honorable_Discharge.pdf",
+                    "Recent_HP_and_90Day_Progress_Notes.pdf",
+                    "Healthcare_Financial_POA_LivingWill.pdf",
+                    "VA_Benefits_Rating_and_Medicare_Verification.pdf",
+                    "IDVA_2026_Admission_Application_IL497-0290.pdf",
+                    "Illinois_POLST_Advance_Directive.pdf",
+                    "Sullivan_DD214_USN_Korea.pdf",
+                    "Sullivan_HP_90Day_Notes.pdf",
+                    "Sullivan_POA_Directives.pdf",
+                  ]);
+                  let targetFile = knownDocs.has(att.filename) ? att.filename : "";
+                  if (!targetFile) {
+                    const low = ((att.label || "") + " " + (att.filename || "")).toLowerCase();
+                    if (low.includes("dd-214") || low.includes("dd214") || low.includes("discharge")) {
+                      targetFile = "DD-214_Honorable_Discharge.pdf";
+                    } else if (low.includes("poa") || low.includes("living will") || low.includes("directive")) {
+                      targetFile = "Healthcare_Financial_POA_LivingWill.pdf";
+                    } else if (low.includes("polst")) {
+                      targetFile = "Illinois_POLST_Advance_Directive.pdf";
+                    } else if (low.includes("va ") || low.includes("medicare") || low.includes("benefit")) {
+                      targetFile = "VA_Benefits_Rating_and_Medicare_Verification.pdf";
+                    } else {
+                      targetFile = "Recent_HP_and_90Day_Progress_Notes.pdf";
+                    }
+                  }
+                  return el(
+                    "a",
+                    {
+                      href: "/static/docs/" + targetFile,
+                      target: "_blank",
+                      rel: "noopener noreferrer",
+                      class: "vc-pill " + (att.verified ? "success" : "warning"),
+                      style: "text-decoration:none; cursor:pointer;",
+                      title: "Open " + targetFile + " in a new tab",
+                    },
+                    [
+                      icon(att.verified ? "picture_as_pdf" : "pending"),
+                      el("span", { text: att.label + " (" + att.filename + ")" }),
+                    ]
                   );
                 })
               ),
