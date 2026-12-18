@@ -30,6 +30,7 @@
     censusSearch: "",
     selectedResidentId: "miller",
     censusDetailModalResidentId: null,
+    residentModalTab: "overview",
     handoffFilter: "all",
     handoffSearch: "",
     handoffMicActive: false,
@@ -778,7 +779,25 @@
     state.intakeAutoPlaying = false;
     state.handoffMicActive = false;
     state.roundingMicActive = false;
+    if (screenName === "rounding") {
+      state.screen = "census";
+      const targetId = (opts && opts.residentId) || state.roundingResidentId || "oconnor";
+      const targetRes = getResidentById(targetId);
+      if (targetRes) {
+        state.selectedResidentId = targetRes.id;
+        state.censusDetailModalResidentId = targetRes.id;
+        state.residentModalTab = (opts && opts.residentModalTab) || "checkin";
+        resetRoundingDraftFor(targetRes);
+      }
+      updateRailAndTopbar();
+      renderScreen();
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
     state.screen = screenName;
+    if (opts && opts.residentModalTab) {
+      state.residentModalTab = opts.residentModalTab;
+    }
     if (opts && opts.intakeView) {
       state.intakeView = opts.intakeView;
     }
@@ -801,6 +820,14 @@
     }
     if (opts && opts.residentId) {
       state.selectedResidentId = opts.residentId;
+      if (screenName === "census") {
+        const res = getResidentById(opts.residentId);
+        if (res) {
+          state.censusDetailModalResidentId = res.id;
+          state.residentModalTab = (opts && opts.residentModalTab) || "overview";
+          resetRoundingDraftFor(res);
+        }
+      }
       if (screenName === "emar") {
         const res = getResidentById(opts.residentId);
         if (res && (res.medications || []).length > 0) state.emarResidentId = res.id;
@@ -809,6 +836,8 @@
         const res = getResidentById(opts.residentId);
         if (res) resetRoundingDraftFor(res);
       }
+    } else if (screenName === "census") {
+      state.censusDetailModalResidentId = null;
     }
     updateRailAndTopbar();
     renderScreen();
@@ -878,20 +907,20 @@
         pillTone: "tertiary",
       },
       census: {
-        title: "Veteran Resident List (Census)",
-        sub: "Active nursing home roster across Illinois Veterans' Homes",
+        title: "Veteran Residents",
+        sub: "Resident directory, care profiles, bedside vitals & family outreach across all 5 Illinois Veterans' Homes",
         cta: "intake",
       },
       handoff: {
         title: "Shift Handoff & Voice SBAR",
         sub: (home ? home.default_wing : "Oak Ridge Wing") + " • Hands-free bedside dictation & safety checks",
-        pillText: badges.census_count + "/" + badges.census_count + " Census",
+        pillText: badges.census_count + " Residents",
         pillTone: "secondary",
       },
       emar: {
         title: "Medication Pass (eMAR)",
         sub: "08:00 Morning Pass • 5-Rights Verification & Pre-Med Vitals",
-        pillText: badges.census_count + "/" + badges.census_count + " Census",
+        pillText: badges.census_count + " Residents",
         pillTone: "secondary",
       },
       rounding: {
@@ -1066,7 +1095,7 @@
     main.appendChild(
       el("section", { class: "vc-grid-4", "aria-label": "Statewide operational snapshot" }, [
         el("div", { class: "vc-card", style: "gap:6px;" }, [
-          el("span", { class: "font-label text-label-md text-muted", text: "Statewide Census" }),
+          el("span", { class: "font-label text-label-md text-muted", text: "Statewide Occupancy" }),
           el("div", { class: "vc-row-between" }, [
             el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.occupied + " / " + sw.capacity }),
             pill(sw.occupancy_pct + "%", "secondary"),
@@ -1140,7 +1169,7 @@
             el("p", {
               class: "font-body text-body-md text-muted text-pretty",
               style: "margin:0;",
-              text: "Dictate bedside SBAR updates hands-free with automatic 24-hour medication conflict checks, complete morning eMAR passes, and log Q2H rounds.",
+              text: "Dictate bedside SBAR updates hands-free with automatic 24-hour medication conflict checks, complete morning eMAR passes, and manage nurse shifts.",
             }),
           ]),
           el("div", { class: "vc-row" }, [
@@ -1153,14 +1182,14 @@
             el("button", {
               type: "button",
               class: "vc-btn vc-btn-outline",
-              text: "Med Pass",
-              onClick: function () { navigateTo("emar"); },
+              text: "Residents",
+              onClick: function () { navigateTo("census"); },
             }),
             el("button", {
               type: "button",
               class: "vc-btn vc-btn-outline",
-              text: "Rounding",
-              onClick: function () { navigateTo("rounding"); },
+              text: "Med Pass",
+              onClick: function () { navigateTo("emar"); },
             }),
             el("button", {
               type: "button",
@@ -2766,7 +2795,7 @@
               ? el("button", {
                   type: "button",
                   class: "vc-btn vc-btn-success vc-btn-sm",
-                  text: "Open Census →",
+                  text: "Open Resident Profile →",
                   onClick: function () { navigateTo("census", { residentId: appRec.applicant_key }); },
                 })
               : null,
@@ -2995,7 +3024,7 @@
                   el("button", {
                     type: "button",
                     class: "vc-btn vc-btn-primary vc-btn-sm",
-                    text: "Open Resident in Census →",
+                    text: "Open Resident Profile →",
                     onClick: function () { navigateTo("census", { residentId: appRec.applicant_key }); },
                   }),
                 ]),
@@ -3333,71 +3362,67 @@
   }
 
   // =========================================================================
-  // SCREEN 3: Veteran Resident List (Census) + Full Veteran Profile Details Modal
+  // SCREEN 3: Executive Resident Directory Cards + 3-Tab Resident Profile Modal
+  // (Folds Bedside Vitals, 28-Day Weight Watch & Bilingual Family Outreach cleanly inside)
   // =========================================================================
+  function residentInitials(fullName) {
+    const clean = String(fullName || "").replace(/"[^"]*"/g, "").trim();
+    if (clean.includes(",")) {
+      const parts = clean.split(",");
+      const first = (parts[1] || "").trim().split(/\s+/)[0] || "";
+      const last = (parts[0] || "").trim().split(/\s+/)[0] || "";
+      return ((first[0] || "") + (last[0] || "")).toUpperCase() || "VR";
+    }
+    const words = clean.split(/\s+/);
+    return (((words[0] || "")[0] || "") + ((words[1] || "")[0] || "")).toUpperCase() || "VR";
+  }
+
+  function residentDisplayName(fullName) {
+    const s = String(fullName || "").trim();
+    if (!s.includes(",")) return s;
+    const parts = s.split(",");
+    return (parts[1] || "").trim() + " " + (parts[0] || "").trim();
+  }
+
+  function branchAvatarTone(branch) {
+    const b = String(branch || "").toLowerCase();
+    if (b.includes("usmc") || b.includes("marine")) return "usmc";
+    if (b.includes("navy")) return "navy";
+    if (b.includes("air") || b.includes("usaf")) return "usaf";
+    return "army";
+  }
+
   function renderCensusScreen(main) {
     const homes = state.data.homes;
     const allResidents = state.data.residents;
-    const sw = state.data.statewide_summary;
 
     const byHome = allResidents.filter((r) => state.censusHomeFilter === "all" || r.home_id === state.censusHomeFilter);
     const filtered = byHome.filter(function (r) {
-      if (state.censusTagFilter !== "all" && !(r.tags || []).includes(state.censusTagFilter)) return false;
+      if (state.censusTagFilter === "attention") {
+        const needsAttn =
+          r.status_tone === "error" ||
+          r.status_tone === "warning" ||
+          (r.rounding && r.rounding.in_queue && r.rounding.badge_tone !== "success") ||
+          (r.sbar && r.sbar.has_emar_conflict && !r.sbar.reviewed);
+        if (!needsAttn) return false;
+      } else if (state.censusTagFilter !== "all" && !(r.tags || []).includes(state.censusTagFilter)) {
+        return false;
+      }
       if (state.censusSearch.trim()) {
         const q = state.censusSearch.trim().toLowerCase();
-        return (r.name + " " + r.room + " " + r.branch + " " + r.wing + " " + r.primary_dx).toLowerCase().includes(q);
+        return (r.name + " " + r.room + " " + r.branch + " " + r.wing + " " + r.primary_dx + " " + r.poa).toLowerCase().includes(q);
       }
       return true;
     });
 
-    const fallCount = byHome.filter((r) => (r.tags || []).includes("fall")).length;
-    const newCount = byHome.filter((r) => (r.tags || []).includes("new")).length;
-    const activeHomeObj = state.censusHomeFilter === "all" ? null : getHomeById(state.censusHomeFilter);
-
-    let selected = filtered.find((r) => r.id === state.selectedResidentId) || filtered[0] || allResidents[0];
-    if (selected) state.selectedResidentId = selected.id;
-
-    // 1. Accurate Census Summary Strip (Distinguishes Statewide Facility Beds vs. Active Detailed Floor Roster)
-    main.appendChild(
-      el("section", { class: "vc-grid-4", "aria-label": "Census summary metrics" }, [
-        el("div", { class: "vc-card", style: "gap:6px;" }, [
-          el("span", { class: "font-label text-label-md text-muted", text: activeHomeObj ? activeHomeObj.short_name + " Occupancy" : "Statewide 5-Home Occupancy" }),
-          el("div", { class: "vc-row-between" }, [
-            el("span", {
-              class: "font-headline text-headline-lg text-on-surface tabular-nums",
-              text: activeHomeObj ? (activeHomeObj.occupied + " / " + activeHomeObj.capacity) : (sw.occupied + " / " + sw.capacity),
-            }),
-            pill(
-              activeHomeObj
-                ? Math.round((activeHomeObj.occupied / activeHomeObj.capacity) * 100) + "% Beds"
-                : sw.occupancy_pct + "% Beds",
-              "secondary"
-            ),
-          ]),
-        ]),
-        el("div", { class: "vc-card", style: "gap:6px;" }, [
-          el("span", { class: "font-label text-label-md text-muted", text: "Active Roster Profiles" }),
-          el("div", { class: "vc-row-between" }, [
-            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: String(byHome.length) }),
-            pill(state.censusHomeFilter === "all" ? "All 5 Homes" : activeHomeObj.short_name.replace(" Home", ""), "primary"),
-          ]),
-        ]),
-        el("div", { class: "vc-card", style: "gap:6px;" }, [
-          el("span", { class: "font-label text-label-md text-muted", text: "Fall-Risk Watch" }),
-          el("div", { class: "vc-row-between" }, [
-            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: String(fallCount) }),
-            pill("Active Precautions", fallCount > 0 ? "warning" : "success"),
-          ]),
-        ]),
-        el("div", { class: "vc-card", style: "gap:6px;" }, [
-          el("span", { class: "font-label text-label-md text-muted", text: "Recent Admissions" }),
-          el("div", { class: "vc-row-between" }, [
-            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: String(newCount) }),
-            pill("Orientation Active", "tertiary"),
-          ]),
-        ]),
-      ])
-    );
+    const attentionCount = byHome.filter(function (r) {
+      return (
+        r.status_tone === "error" ||
+        r.status_tone === "warning" ||
+        (r.rounding && r.rounding.in_queue && r.rounding.badge_tone !== "success") ||
+        (r.sbar && r.sbar.has_emar_conflict && !r.sbar.reviewed)
+      );
+    }).length;
 
     const searchInput = el("input", {
       id: "census-search-input",
@@ -3405,12 +3430,12 @@
       type: "search",
       class: "vc-input",
       value: state.censusSearch,
-      placeholder: "Search veteran, room, or branch...",
-      "aria-label": "Search veteran roster",
+      placeholder: "Search by veteran, room, branch, or family…",
+      "aria-label": "Search residents",
       onInput: function (e) { state.censusSearch = e.target.value; renderScreen(); },
     });
 
-    const homeFilterChips = [
+    const homeChips = [
       el("button", {
         type: "button",
         class: "vc-chip" + (state.censusHomeFilter === "all" ? " active" : ""),
@@ -3429,195 +3454,538 @@
       })
     );
 
+    // 1. Calm Single Filter & Search Bar (Zero dense stat clutter)
     main.appendChild(
-      el("section", { class: "vc-card", "aria-label": "Census filters" }, [
+      el("section", { class: "vc-card", "aria-label": "Resident directory filters" }, [
         el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:10px;" }, [
-          el("div", { class: "vc-row", style: "gap:6px;" }, homeFilterChips),
+          el("div", { class: "vc-row", style: "gap:6px;" }, homeChips),
           el("div", { class: "vc-search-wrap" }, [icon("search"), searchInput]),
         ]),
-        el("div", { class: "vc-row", style: "gap:6px;" }, [
-          el("button", { type: "button", class: "vc-chip" + (state.censusTagFilter === "all" ? " active" : ""), text: "All Veterans (" + byHome.length + ")", onClick: function () { state.censusTagFilter = "all"; renderScreen(); } }),
-          el("button", { type: "button", class: "vc-chip" + (state.censusTagFilter === "fall" ? " active" : ""), text: "Fall Risk (" + fallCount + ")", onClick: function () { state.censusTagFilter = "fall"; renderScreen(); } }),
-          el("button", { type: "button", class: "vc-chip" + (state.censusTagFilter === "new" ? " active" : ""), text: "New Admission (" + newCount + ")", onClick: function () { state.censusTagFilter = "new"; renderScreen(); } }),
+        el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+          el("div", { class: "vc-row", style: "gap:6px;" }, [
+            el("button", {
+              type: "button",
+              class: "vc-chip" + (state.censusTagFilter === "all" ? " active" : ""),
+              text: "All Residents (" + byHome.length + ")",
+              onClick: function () { state.censusTagFilter = "all"; renderScreen(); },
+            }),
+            el("button", {
+              type: "button",
+              class: "vc-chip" + (state.censusTagFilter === "attention" ? " active" : ""),
+              text: "Needs Check-In / Watch (" + attentionCount + ")",
+              onClick: function () { state.censusTagFilter = "attention"; renderScreen(); },
+            }),
+            el("button", {
+              type: "button",
+              class: "vc-chip" + (state.censusTagFilter === "fall" ? " active" : ""),
+              text: "Fall Precautions",
+              onClick: function () { state.censusTagFilter = "fall"; renderScreen(); },
+            }),
+          ]),
+          el("span", { class: "font-body text-body-sm text-muted", text: "Click any resident card to open full profile, bedside vitals, medications & family updates." }),
         ]),
       ])
     );
 
-    const tbody = el(
-      "tbody",
-      null,
-      filtered.length === 0
-        ? [
-            el("tr", null, [
-              el("td", { colspan: "5", class: "font-body text-body-md text-muted", style: "text-align:center; padding:24px;", text: "No veterans match the current filter." }),
-            ]),
-          ]
-        : filtered.map(function (r) {
-            const isSel = selected && r.id === selected.id;
-            const resHome = getHomeById(r.home_id);
-            const statusColor =
-              r.status_tone === "error" ? "text-error"
-              : r.status_tone === "warning" ? "text-warning"
-              : r.status_tone === "success" ? "text-success"
-              : r.status_tone === "primary" ? "text-primary" : "text-on-surface";
+    // 2. Clean 3-Column Visual Resident Directory Card Grid
+    main.appendChild(
+      el(
+        "section",
+        { class: "vc-resident-grid", "aria-label": "Resident directory cards" },
+        filtered.length === 0
+          ? [
+              el("div", { class: "vc-card" }, [
+                el("p", { class: "font-body text-body-md text-muted", style: "margin:0;", text: "No residents match your current filter." }),
+              ]),
+            ]
+          : filtered.map(function (r) {
+              const resHome = getHomeById(r.home_id);
+              const isUrgent =
+                (r.sbar && r.sbar.has_emar_conflict && !r.sbar.reviewed) ||
+                (r.rounding && r.rounding.badge_tone === "error");
+              const isWatch =
+                !isUrgent &&
+                (r.status_tone === "warning" || (r.rounding && r.rounding.in_queue && r.rounding.badge_tone === "warning"));
+              const badgeLabel = isUrgent
+                ? (r.sbar && r.sbar.has_emar_conflict ? "Safety Alert" : "Check-In Due")
+                : isWatch
+                ? (r.rounding && r.rounding.badge_text ? r.rounding.badge_text : "Watch")
+                : r.status_label;
+              const badgeTone = isUrgent ? "error" : isWatch ? "warning" : r.status_tone || "success";
 
-            return el(
-              "tr",
-              {
-                class: "clickable" + (isSel ? " selected" : ""),
-                "aria-selected": String(isSel),
-                onClick: function () {
-                  state.selectedResidentId = r.id;
-                  renderScreen();
+              const openProfile = function (tabName) {
+                state.selectedResidentId = r.id;
+                state.censusDetailModalResidentId = r.id;
+                state.residentModalTab = tabName || "overview";
+                resetRoundingDraftFor(r);
+                renderScreen();
+              };
+
+              return el(
+                "article",
+                {
+                  class: "vc-resident-card" + (isUrgent ? " urgent" : isWatch ? " attention" : ""),
+                  role: "button",
+                  tabindex: "0",
+                  onClick: function () { openProfile("overview"); },
                 },
-                onDblclick: function () {
-                  state.selectedResidentId = r.id;
-                  state.censusDetailModalResidentId = r.id;
-                  renderScreen();
+                [
+                  el("div", { class: "vc-stack-sm", style: "gap:12px;" }, [
+                    el("div", { class: "vc-resident-card-head" }, [
+                      el("div", { class: "vc-resident-card-ident" }, [
+                        el("span", { class: "vc-resident-avatar " + branchAvatarTone(r.branch), text: residentInitials(r.name) }),
+                        el("div", { class: "vc-resident-card-titles" }, [
+                          el("h3", { class: "font-title text-title-md text-on-surface vc-resident-name", text: residentDisplayName(r.name) }),
+                          el("span", {
+                            class: "font-body text-body-sm text-muted vc-resident-sub",
+                            text: r.branch + " • Age " + r.age + " • " + r.code_status,
+                          }),
+                        ]),
+                      ]),
+                      el("div", { style: "flex-shrink:0;" }, [pill(badgeLabel, badgeTone)]),
+                    ]),
+
+                    el("div", { class: "vc-stack-xs", style: "gap:3px;" }, [
+                      el("span", {
+                        class: "font-body text-body-md text-on-surface",
+                        style: "font-weight:600;",
+                        text: (resHome ? resHome.short_name.replace(" Home", "") + " • " : "") + r.wing + " — Rm " + r.room,
+                      }),
+                      el("span", { class: "font-body text-body-sm text-muted", text: r.primary_dx }),
+                    ]),
+
+                    el("div", { class: "vc-resident-vitals-strip" }, [
+                      el("div", { class: "vc-resident-vitals-cell" }, [
+                        el("span", { class: "font-label text-label-sm text-muted", text: "BP" }),
+                        el("span", { class: "font-mono text-body-md text-on-surface tabular-nums", style: "font-weight:600;", text: r.vitals.bp }),
+                      ]),
+                      el("div", { class: "vc-resident-vitals-cell" }, [
+                        el("span", { class: "font-label text-label-sm text-muted", text: "HR" }),
+                        el("span", { class: "font-mono text-body-md text-on-surface tabular-nums", style: "font-weight:600;", text: r.vitals.hr.replace(" bpm", "") }),
+                      ]),
+                      el("div", { class: "vc-resident-vitals-cell" }, [
+                        el("span", { class: "font-label text-label-sm text-muted", text: "SpO2" }),
+                        el("span", { class: "font-mono text-body-md text-on-surface tabular-nums", style: "font-weight:600;", text: r.vitals.spo2 }),
+                      ]),
+                    ]),
+
+                    (function () {
+                      const isNoAllergy = !r.allergy || r.allergy.toUpperCase() === "NKDA" || r.allergy.toUpperCase() === "NKA";
+                      const pills = [
+                        isNoAllergy ? pill("NKDA", "neutral") : pill("Allergy: " + r.allergy, "error", "warning"),
+                      ];
+                      const firstPrec = (r.precautions || []).find(function (p) {
+                        const lbl = (p.label || "").trim();
+                        if (!lbl || lbl.toUpperCase() === "NKDA" || lbl.toUpperCase() === "NKA") return false;
+                        if (!isNoAllergy && lbl.toLowerCase().includes(r.allergy.toLowerCase())) return false;
+                        return true;
+                      });
+                      if (firstPrec) pills.push(pill(firstPrec.label, firstPrec.tone, firstPrec.icon));
+                      return el("div", { class: "vc-row", style: "gap:6px;" }, pills);
+                    })(),
+                  ]),
+
+                  el("div", { class: "vc-resident-card-foot" }, [
+                    el("span", {
+                      class: "font-body text-body-sm text-muted vc-resident-family",
+                      text: "Family: " + (function () {
+                        const raw = (r.poa || "").trim();
+                        if (!raw.includes("•")) return raw;
+                        const left = raw.split("•")[0].trim();
+                        return left.includes("(") && !left.includes(")") ? left + ")" : left;
+                      })(),
+                    }),
+                    el("span", {
+                      class: "font-label text-label-md text-primary",
+                      style: "display:inline-flex; align-items:center; gap:3px; flex-shrink:0;",
+                    }, [el("span", { text: "Open Profile" }), icon("arrow_forward")]),
+                  ]),
+                ]
+              );
+            })
+      )
+    );
+
+    // 3. Unified 3-Tab Resident Profile Modal (Overview • Bedside Vitals & Check-In • Medications & Family)
+    if (state.censusDetailModalResidentId) {
+      const detailRes = getResidentById(state.censusDetailModalResidentId);
+      if (detailRes) {
+        if (!state.roundingVitalsDraft || state.roundingResidentId !== detailRes.id) {
+          resetRoundingDraftFor(detailRes);
+        }
+        const dHome = getHomeById(detailRes.home_id);
+        const meds = detailRes.medications || [];
+        const activeTab = state.residentModalTab || "overview";
+        const closeDetailModal = function () {
+          stopLiveMic();
+          state.roundingMicActive = false;
+          state.censusDetailModalResidentId = null;
+          renderScreen();
+        };
+
+        // Bedside Check-In voice & save helpers inside modal
+        const vDraft = state.roundingVitalsDraft;
+        async function extractAndApplyModalCheckIn(textOverride) {
+          const txt = (textOverride !== undefined ? textOverride : state.roundingTranscript).trim() || detailRes.rounding.dictation_sample;
+          const resp = await apiPost("/api/valorcare/rounding/dictate", {
+            resident_id: detailRes.id,
+            transcript_text: txt,
+          });
+          if (resp.ok) {
+            const d = resp.data;
+            state.roundingTranscript = d.transcript || txt;
+            state.roundingVitalsDraft = {
+              bp: d.bp || vDraft.bp,
+              hr: d.hr || vDraft.hr,
+              spo2: d.spo2 || vDraft.spo2,
+              pain: d.pain || vDraft.pain,
+            };
+            const detected = (d.completed_care_chips || []).map((x) => x.toLowerCase());
+            (state.roundingChipsDraft || []).forEach(function (c) {
+              if (detected.includes(c.label.toLowerCase())) c.active = true;
+            });
+            state.roundingMicActive = false;
+            showToast("Vitals and bedside checks auto-filled from voice.");
+            renderScreen();
+          }
+        }
+
+        function toggleModalCheckInMic() {
+          unlockVoicePlayback();
+          if (state.roundingMicActive) {
+            const liveArea = document.getElementById("bedside-live-transcript");
+            const typedNow = ((liveArea && liveArea.value) || state.roundingTranscript || "").trim();
+            if (typedNow && typedNow !== "Transcribing voice…") {
+              stopLiveMic();
+              state.roundingMicActive = false;
+              extractAndApplyModalCheckIn(typedNow);
+              return;
+            }
+            if (!finishLiveMic()) {
+              state.roundingMicActive = false;
+              renderScreen();
+            }
+            return;
+          }
+          state.roundingMicActive = true;
+          state.roundingTranscript = "";
+          renderScreen();
+          const started = startLiveMic(
+            "en",
+            function (liveText) {
+              state.roundingTranscript = liveText;
+              const area = document.getElementById("bedside-live-transcript");
+              if (area) area.value = liveText;
+            },
+            function (finalText, errCode) {
+              if (!state.roundingMicActive) return;
+              state.roundingMicActive = false;
+              const liveArea = document.getElementById("bedside-live-transcript");
+              const best = (finalText || (liveArea && liveArea.value) || state.roundingTranscript || "").trim();
+              if (best && best !== "Transcribing voice…") {
+                extractAndApplyModalCheckIn(best);
+              } else {
+                if (errCode !== "not-allowed" && errCode !== "audio-capture") {
+                  showToast("Didn't hear any speech — check your mic or enter vitals below.");
+                }
+                renderScreen();
+              }
+            },
+            detailRes.rounding.dictation_sample,
+            { continuous: true, autoStopSilenceMs: 1800, enableAudioBackup: true }
+          );
+          if (!started) {
+            state.roundingMicActive = false;
+            renderScreen();
+          }
+        }
+
+        const modalTabs = [
+          { id: "overview", icon: "badge", label: "Overview & Care Plan" },
+          { id: "checkin", icon: "vital_signs", label: "Bedside Check-In & Vitals" },
+          { id: "family", icon: "family_restroom", label: "Medications & Family" },
+        ];
+
+        let tabBody = [];
+        if (activeTab === "overview") {
+          tabBody = [
+            el("div", { class: "vc-grid-4", style: "gap:10px;" }, [
+              el("div", { class: "vc-mini-kpi" }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: "BLOOD PRESSURE" }),
+                el("div", { class: "font-mono text-title-lg text-on-surface tabular-nums", text: detailRes.vitals.bp }),
+                el("span", { class: "font-mono text-mono-sm text-muted", text: "At " + detailRes.vitals.recorded_at }),
+              ]),
+              el("div", { class: "vc-mini-kpi" }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: "HEART RATE" }),
+                el("div", { class: "font-mono text-title-lg text-on-surface tabular-nums", text: detailRes.vitals.hr }),
+                el("span", { class: "font-mono text-mono-sm text-muted", text: "Pre-Med: " + detailRes.vitals.pre_med_status }),
+              ]),
+              el("div", { class: "vc-mini-kpi" }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: "OXYGEN (SpO2)" }),
+                el("div", { class: "font-mono text-title-lg text-on-surface tabular-nums", text: detailRes.vitals.spo2 }),
+                el("span", { class: "font-mono text-mono-sm text-muted", text: "Temp " + detailRes.vitals.temp }),
+              ]),
+              el("div", { class: "vc-mini-kpi" }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: "PAIN LEVEL" }),
+                el("div", { class: "font-mono text-title-lg text-on-surface tabular-nums", text: detailRes.vitals.pain }),
+                el("span", { class: "font-mono text-mono-sm text-muted", text: detailRes.status_label }),
+              ]),
+            ]),
+            el("div", { class: "vc-grid-2", style: "gap:14px;" }, [
+              el("div", { class: "vc-card-low vc-stack-sm" }, [
+                el("span", { class: "font-label text-label-md text-primary", text: "CARE TEAM & FAMILY REPRESENTATIVE" }),
+                el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Primary Nurse" }), el("strong", { class: "font-body text-body-md text-on-surface", text: detailRes.primary_nurse })]),
+                el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Family / POA" }), el("strong", { class: "font-body text-body-md text-on-surface", style: "text-align:right;", text: detailRes.poa })]),
+                el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Primary Diagnosis" }), el("strong", { class: "font-body text-body-md text-on-surface", style: "text-align:right;", text: detailRes.primary_dx })]),
+                el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Mobility & Diet" }), el("span", { class: "font-body text-body-sm text-on-surface", style: "text-align:right;", text: detailRes.mobility_diet })]),
+              ]),
+              el("div", { class: "vc-card-low vc-stack-sm" }, [
+                el("span", { class: "font-label text-label-md text-primary", text: "ALLERGIES & SAFETY PRECAUTIONS" }),
+                el("div", { class: "vc-row", style: "gap:6px;" }, [
+                  pill("Allergy: " + detailRes.allergy, detailRes.allergy_tone || "neutral", detailRes.allergy_tone === "error" ? "warning" : "check_circle"),
+                  ...(detailRes.precautions || []).map((p) => pill(p.label, p.tone, p.icon)),
+                ]),
+                el("span", { class: "font-body text-body-sm text-muted", text: "Swallow / Med Note: " + detailRes.swallow_note }),
+                el("span", { class: "font-body text-body-sm text-on-surface", text: "Latest Check-In: " + detailRes.rounding.summary }),
+              ]),
+            ]),
+            el("div", { class: "vc-card-low vc-stack-xs" }, [
+              el("div", { class: "vc-row-between" }, [
+                el("span", { class: "font-label text-label-md text-primary", text: "LATEST NURSING SHIFT SUMMARY (SBAR)" }),
+                pill(detailRes.sbar.reviewed ? "Reviewed" : detailRes.sbar.unread_label, detailRes.sbar.reviewed ? "success" : "warning"),
+              ]),
+              el("p", { class: "font-body text-body-md text-on-surface", style: "margin:0;", text: "Situation: " + detailRes.sbar.s }),
+              el("p", { class: "font-body text-body-sm text-muted", style: "margin:0;", text: "Background: " + detailRes.sbar.b }),
+              el("p", {
+                class: "font-body text-body-sm text-muted",
+                style: "margin:0;",
+                text: "Plan: " + (detailRes.sbar.r && detailRes.sbar.r.trim() ? detailRes.sbar.r : "Pending nursing shift handoff sign-off"),
+              }),
+            ]),
+          ];
+        } else if (activeTab === "checkin") {
+          function modalVitalInput(labelText, key) {
+            return el("label", { class: "vc-field" }, [
+              el("span", { class: "vc-field-label", text: labelText }),
+              el("input", {
+                id: "modal-vital-" + key,
+                name: "vital_" + key,
+                type: "text",
+                class: "vc-input mono",
+                value: vDraft[key] || "",
+                onInput: function (e) { vDraft[key] = e.target.value; },
+              }),
+            ]);
+          }
+          const bedsideArea = el("textarea", {
+            id: "bedside-live-transcript",
+            name: "bedside_live_transcript",
+            class: "vc-textarea",
+            rows: "2",
+            placeholder: state.roundingMicActive
+              ? "Listening… speak vitals & care actions (auto-fills when you pause)..."
+              : "Spoken bedside vitals & observations appear here...",
+            onInput: function (e) { state.roundingTranscript = e.target.value; },
+          });
+          bedsideArea.value = state.roundingTranscript;
+
+          tabBody = [
+            el("div", { class: "vc-voice-hero" + (state.roundingMicActive ? " listening" : "") }, [
+              el("div", { class: "vc-row-between" }, [
+                el("div", { class: "vc-row" }, [
+                  waveform(),
+                  el("span", {
+                    class: "font-title text-title-md " + (state.roundingMicActive ? "text-error" : "text-primary"),
+                    text: state.roundingMicActive ? "Listening — Speak Vitals & Care Checks…" : "Hands-Free Voice Bedside Check-In",
+                  }),
+                ]),
+              ]),
+              el("div", { class: "vc-row" }, [
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    class: "vc-btn " + (state.roundingMicActive ? "vc-btn-error" : "vc-btn-primary") + " vc-btn-sm",
+                    onClick: toggleModalCheckInMic,
+                  },
+                  [icon("mic"), el("span", { text: state.roundingMicActive ? "Stop & Auto-Fill Vitals" : "Start Voice Check-In" })]
+                ),
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    class: "vc-btn vc-btn-outline vc-btn-sm",
+                    onClick: function () {
+                      speakUtterance(detailRes.rounding.dictation_sample, "en");
+                      extractAndApplyModalCheckIn(detailRes.rounding.dictation_sample);
+                    },
+                  },
+                  [icon("volume_up", "text-primary"), el("span", { text: "Sample Voice Check-In" })]
+                ),
+              ]),
+              state.roundingMicActive || state.roundingTranscript
+                ? el("div", { class: "vc-stack-xs" }, [
+                    bedsideArea,
+                    !state.roundingMicActive && state.roundingTranscript.trim()
+                      ? el("div", { class: "vc-row", style: "justify-content:flex-end;" }, [
+                          el("button", {
+                            type: "button",
+                            class: "vc-btn vc-btn-primary vc-btn-sm",
+                            text: "Auto-Fill Vitals from Note",
+                            onClick: function () { extractAndApplyModalCheckIn(bedsideArea.value || state.roundingTranscript); },
+                          }),
+                        ])
+                      : null,
+                  ])
+                : null,
+            ]),
+            el("div", { class: "vc-grid-4", style: "gap:10px;" }, [
+              modalVitalInput("BP (mmHg)", "bp"),
+              modalVitalInput("Heart Rate", "hr"),
+              modalVitalInput("SpO2 (%)", "spo2"),
+              modalVitalInput("Pain (0–10)", "pain"),
+            ]),
+            el("div", { class: "vc-stack-xs" }, [
+              el("span", { class: "font-label text-label-md text-muted", text: "ONE-TAP SAFETY & COMFORT CHECKS" }),
+              el(
+                "div",
+                { class: "vc-row", style: "gap:6px;" },
+                (state.roundingChipsDraft || []).map(function (chip) {
+                  return el("button", {
+                    type: "button",
+                    class: "vc-chip" + (chip.active ? " care-active" : ""),
+                    text: chip.label + (chip.active ? " ✓" : ""),
+                    onClick: function () { chip.active = !chip.active; renderScreen(); },
+                  });
+                })
+              ),
+            ]),
+            el("div", { class: "vc-row-between", style: "padding-top:8px;" }, [
+              el("span", { class: "font-body text-body-sm text-muted", text: "Next check-in auto-schedules for " + (detailRes.rounding.next_turn_time || "in 2 hours") }),
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: "vc-btn vc-btn-primary vc-btn-sm",
+                  onClick: async function () {
+                    const activeChips = (state.roundingChipsDraft || []).filter((c) => c.active).map((c) => c.label);
+                    const resp = await apiPost("/api/valorcare/rounding/save", {
+                      resident_id: detailRes.id,
+                      bp: vDraft.bp,
+                      hr: vDraft.hr,
+                      spo2: vDraft.spo2,
+                      pain: vDraft.pain,
+                      active_chips: activeChips,
+                      note: state.roundingTranscript,
+                    });
+                    if (resp.ok && resp.data.state) {
+                      state.data = resp.data.state;
+                      showToast("Bedside vitals & safety check saved.");
+                      updateRailAndTopbar();
+                      renderScreen();
+                    }
+                  },
                 },
-              },
-              [
-                el("td", null, [
-                  el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
-                    el("span", { class: "font-title text-title-md text-on-surface", text: r.name }),
-                    el("span", { class: "font-mono text-mono-sm text-muted", text: (resHome ? resHome.short_name.replace(" Home", "") + " • " : "") + "Rm " + r.room + " • " + r.branch }),
-                  ]),
+                [icon("check_circle"), el("span", { text: "Save Bedside Check-In" })]
+              ),
+            ]),
+          ];
+        } else {
+          // Tab 3: Medications & Family Outreach (Includes Ray Delgado's 28-Day Weight Trend & Bilingual Wellness Call!)
+          const familyNodes = [
+            el("div", { class: "vc-card-low vc-stack-sm" }, [
+              el("div", { class: "vc-row-between" }, [
+                el("span", { class: "font-label text-label-md text-primary", text: "ACTIVE MEDICATIONS (eMAR)" }),
+                pill(meds.length + " Orders", "secondary"),
+              ]),
+              meds.length === 0
+                ? el("p", { class: "font-body text-body-sm text-muted", style: "margin:0;", text: "No pending morning medication orders on the current pass." })
+                : el(
+                    "div",
+                    { class: "vc-stack-xs" },
+                    meds.map(function (m) {
+                      return el("div", { class: "vc-binder-row" }, [
+                        el("div", { class: "vc-stack-xs", style: "gap:1px;" }, [
+                          el("strong", { class: "font-title text-title-md text-on-surface", style: "font-size:13px;", text: m.name }),
+                          el("span", { class: "font-mono text-mono-sm text-muted", text: m.schedule }),
+                        ]),
+                        pill(m.status_text || m.status, m.status === "given" ? "success" : m.status === "held" ? "error" : "warning"),
+                      ]);
+                    })
+                  ),
+            ]),
+          ];
+
+          if (detailRes.id === "delgado") {
+            const overlay = state.data.overlay;
+            const wtAlert = state.data.weight_alert;
+            const chartBox = el("div", { class: "vc-chart-box" });
+            mountSvg(chartBox, state.data.charts.weight_svg);
+            familyNodes.push(
+              el("div", { class: "vc-card-low vc-stack-sm" }, [
+                el("div", { class: "vc-row-between" }, [
+                  el("span", { class: "font-label text-label-md text-primary", text: "28-DAY WEIGHT WATCH & BILINGUAL FAMILY CALL (ES ⇄ EN)" }),
+                  pill(wtAlert.pct_change + "% (" + wtAlert.delta_lb + " lb) • 38 CFR § 51.160", "warning"),
                 ]),
-                el("td", null, [
-                  el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
-                    el("span", { class: "font-body text-body-md text-on-surface", text: r.wing }),
-                    el("span", { class: "font-label text-label-sm text-muted", text: r.primary_dx }),
-                  ]),
-                ]),
-                el("td", null, [
-                  el("div", { class: "vc-row", style: "gap:4px;" }, (r.precautions || []).slice(0, 2).map((p) => pill(p.label, p.tone, p.icon))),
-                ]),
-                el("td", { class: "font-mono text-mono-sm " + statusColor, text: r.status_label }),
-                el("td", { class: "align-right" }, [
+                chartBox,
+                el("p", {
+                  class: "font-body text-body-md text-on-surface",
+                  style: "margin:0;",
+                  text: overlay.family_call_logged
+                    ? "Logged to Care Record: " + overlay.family_call_summary_en
+                    : "Carmen Delgado (Spouse • Español) shared Ray loves warm chicken soup and morning black coffee and will visit tomorrow afternoon.",
+                }),
+                el("div", { class: "vc-row" }, [
                   el(
                     "button",
                     {
                       type: "button",
-                      class: "vc-btn vc-btn-outline vc-btn-sm",
-                      onClick: function (ev) {
-                        ev.stopPropagation();
-                        state.selectedResidentId = r.id;
-                        state.censusDetailModalResidentId = r.id;
-                        renderScreen();
+                      class: "vc-btn vc-btn-secondary vc-btn-sm",
+                      onClick: function () {
+                        speakUtterance("Hola Sra. Delgado, llamamos del Hogar de Veteranos en LaSalle para compartir que Ray está tranquilo y la dietista está preparando su sopa de pollo favorita.", "es");
+                        showToast("Playing Spanish family outreach audio.");
                       },
                     },
-                    [icon("visibility"), el("span", { text: "Details" })]
+                    [icon("record_voice_over"), el("span", { text: "Play Spanish Outreach" })]
                   ),
+                  el("button", {
+                    type: "button",
+                    class: "vc-btn vc-btn-sm " + (overlay.family_call_logged ? "vc-btn-success" : "vc-btn-primary"),
+                    disabled: !!overlay.family_call_logged,
+                    text: overlay.family_call_logged ? "Family Call Logged ✓" : "Log Approved Family Call",
+                    onClick: async function () {
+                      const resp = await apiPost("/api/moment04/log-call", {});
+                      if (resp.ok) {
+                        showToast("Bilingual family call logged — VA Survey Readiness updated.");
+                        await refreshState();
+                      }
+                    },
+                  }),
                 ]),
-              ]
+              ])
             );
-          })
-    );
-
-    const selHome = selected ? getHomeById(selected.home_id) : null;
-    const sideCard = selected
-      ? el("aside", { class: "vc-card vc-span-4", "aria-label": "Selected veteran details" }, [
-          el("div", { class: "vc-card-header" }, [
-            el("div", { class: "vc-stack-xs" }, [
-              el("span", { class: "font-mono text-mono-sm text-primary", text: (selHome ? selHome.short_name.replace(" Home", "").toUpperCase() + " • " : "") + "RM " + selected.room }),
-              el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: selected.name }),
-              el("span", { class: "font-body text-body-sm text-muted", text: selected.service_era + " • Age " + selected.age }),
-            ]),
-            pill(selected.code_status, "secondary"),
-          ]),
-          el("div", { class: "vc-mini-kpi-grid" }, [
-            el("div", { class: "vc-mini-kpi" }, [
-              el("span", { class: "font-label text-label-sm text-muted", text: "BP" }),
-              el("div", { class: "font-mono text-title-md text-on-surface tabular-nums", text: selected.vitals.bp }),
-            ]),
-            el("div", { class: "vc-mini-kpi" }, [
-              el("span", { class: "font-label text-label-sm text-muted", text: "HR" }),
-              el("div", { class: "font-mono text-title-md text-on-surface tabular-nums", text: selected.vitals.hr }),
-            ]),
-            el("div", { class: "vc-mini-kpi" }, [
-              el("span", { class: "font-label text-label-sm text-muted", text: "SpO2" }),
-              el("div", { class: "font-mono text-title-md text-on-surface tabular-nums", text: selected.vitals.spo2 }),
-            ]),
-            el("div", { class: "vc-mini-kpi" }, [
-              el("span", { class: "font-label text-label-sm text-muted", text: "PAIN" }),
-              el("div", { class: "font-mono text-title-md text-on-surface tabular-nums", text: selected.vitals.pain }),
-            ]),
-          ]),
-          el("div", { class: "vc-stack-sm" }, [
-            el("div", { class: "vc-kv-row" }, [
-              el("span", { class: "font-label text-label-md text-muted", text: "Allergies" }),
-              pill(selected.allergy, selected.allergy_tone || "neutral"),
-            ]),
-            el("div", { class: "vc-kv-row" }, [
-              el("span", { class: "font-label text-label-md text-muted", text: "Primary Diagnosis" }),
-              el("span", { class: "font-body text-body-md text-on-surface", style: "text-align:right;", text: selected.primary_dx }),
-            ]),
-            el("div", { class: "vc-kv-row" }, [
-              el("span", { class: "font-label text-label-md text-muted", text: "Primary Nurse" }),
-              el("span", { class: "font-body text-body-md text-on-surface", text: selected.primary_nurse }),
-            ]),
-            el("div", { class: "vc-kv-row" }, [
-              el("span", { class: "font-label text-label-md text-muted", text: "Family / POA" }),
-              el("span", { class: "font-body text-body-md text-on-surface", style: "text-align:right;", text: selected.poa }),
-            ]),
-            el("div", { class: "vc-kv-row" }, [
-              el("span", { class: "font-label text-label-md text-muted", text: "Mobility & Diet" }),
-              el("span", { class: "font-body text-body-md text-on-surface", style: "text-align:right;", text: selected.mobility_diet }),
-            ]),
-          ]),
-          el("div", { class: "vc-stack-sm", style: "padding-top:10px; border-top:1px solid var(--vc-outline-variant);" }, [
-            el(
-              "button",
-              {
-                type: "button",
-                class: "vc-btn vc-btn-primary",
-                onClick: function () {
-                  state.censusDetailModalResidentId = selected.id;
-                  renderScreen();
-                },
-              },
-              [icon("badge"), el("span", { text: "Open Full Veteran Profile" })]
-            ),
-            el("div", { class: "vc-grid-2", style: "gap:8px;" }, [
-              el("button", { type: "button", class: "vc-btn vc-btn-secondary", text: "Shift Handoff", onClick: function () { navigateTo("handoff", { residentId: selected.id }); } }),
-              el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "eMAR / Rounding", onClick: function () { navigateTo("rounding", { residentId: selected.id }); } }),
-            ]),
-          ]),
-        ])
-      : el("aside", { class: "vc-card vc-span-4" }, [el("span", { text: "Select a veteran." })]);
-
-    main.appendChild(
-      el("section", { class: "vc-grid-12" }, [
-        el("div", { class: "vc-card vc-card-flush vc-span-8" }, [
-          el("div", { class: "vc-table-wrap" }, [
-            el("table", { class: "vc-table" }, [
-              el("thead", null, [
-                el("tr", null, [
-                  el("th", { text: "Veteran & Room" }),
-                  el("th", { text: "Wing & Primary Dx" }),
-                  el("th", { text: "Safety" }),
-                  el("th", { text: "Status" }),
-                  el("th", { class: "align-right", text: "Profile" }),
+          } else {
+            familyNodes.push(
+              el("div", { class: "vc-card-low vc-stack-sm" }, [
+                el("span", { class: "font-label text-label-md text-primary", text: "FAMILY REPRESENTATIVE & VISITING PREFERENCES" }),
+                el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Primary Family / POA" }), el("strong", { class: "font-body text-body-md text-on-surface", text: detailRes.poa })]),
+                el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Visiting Hours" }), el("span", { class: "font-body text-body-sm text-on-surface", text: "Daily 08:00–20:00 CST" })]),
+                el("div", { class: "vc-row" }, [
+                  el("button", {
+                    type: "button",
+                    class: "vc-btn vc-btn-outline vc-btn-sm",
+                    text: "Schedule Family Visit",
+                    onClick: function () {
+                      state.censusDetailModalResidentId = null;
+                      navigateTo("schedule", { scheduleTab: "visits", scheduleHomeFilter: detailRes.home_id });
+                    },
+                  }),
                 ]),
-              ]),
-              tbody,
-            ]),
-          ]),
-        ]),
-        sideCard,
-      ])
-    );
-
-    // Full Veteran Clinical & Service Profile Modal
-    if (state.censusDetailModalResidentId) {
-      const detailRes = getResidentById(state.censusDetailModalResidentId);
-      if (detailRes) {
-        const dHome = getHomeById(detailRes.home_id);
-        const meds = detailRes.medications || [];
-        const closeDetailModal = function () {
-          state.censusDetailModalResidentId = null;
-          renderScreen();
-        };
+              ])
+            );
+          }
+          tabBody = familyNodes;
+        }
 
         main.appendChild(
           el(
@@ -3626,7 +3994,7 @@
               class: "vc-modal-backdrop",
               role: "dialog",
               "aria-modal": "true",
-              "aria-label": "Veteran clinical profile details",
+              "aria-label": "Resident profile details",
               onClick: function (ev) { if (ev.target === ev.currentTarget) closeDetailModal(); },
             },
             [
@@ -3638,7 +4006,7 @@
                       style: "color:rgba(255,255,255,0.85);",
                       text: (dHome ? dHome.full_name + " • " : "") + detailRes.wing + " — Rm " + detailRes.room,
                     }),
-                    el("h2", { class: "font-headline text-headline-md", style: "margin:0; color:#ffffff;", text: detailRes.name + ' ("' + detailRes.preferred_name + '")' }),
+                    el("h2", { class: "font-headline text-headline-md", style: "margin:0; color:#ffffff;", text: residentDisplayName(detailRes.name) }),
                     el("span", { class: "font-body text-body-sm", style: "color:rgba(255,255,255,0.88);", text: detailRes.service_era + " • DOB " + detailRes.dob + " (Age " + detailRes.age + ")" }),
                   ]),
                   el("div", { class: "vc-row" }, [
@@ -3651,83 +4019,29 @@
                   ]),
                 ]),
                 el("div", { class: "vc-modal-body" }, [
-                  // Vitals 4-up
-                  el("div", { class: "vc-grid-4", style: "gap:10px;" }, [
-                    el("div", { class: "vc-mini-kpi" }, [
-                      el("span", { class: "font-label text-label-sm text-muted", text: "BLOOD PRESSURE" }),
-                      el("div", { class: "font-mono text-title-lg text-on-surface tabular-nums", text: detailRes.vitals.bp }),
-                      el("span", { class: "font-mono text-mono-sm text-muted", text: "At " + detailRes.vitals.recorded_at }),
-                    ]),
-                    el("div", { class: "vc-mini-kpi" }, [
-                      el("span", { class: "font-label text-label-sm text-muted", text: "HEART RATE" }),
-                      el("div", { class: "font-mono text-title-lg text-on-surface tabular-nums", text: detailRes.vitals.hr }),
-                      el("span", { class: "font-mono text-mono-sm text-muted", text: "Pre-Med: " + detailRes.vitals.pre_med_status }),
-                    ]),
-                    el("div", { class: "vc-mini-kpi" }, [
-                      el("span", { class: "font-label text-label-sm text-muted", text: "OXYGEN (SpO2)" }),
-                      el("div", { class: "font-mono text-title-lg text-on-surface tabular-nums", text: detailRes.vitals.spo2 }),
-                      el("span", { class: "font-mono text-mono-sm text-muted", text: "Temp " + detailRes.vitals.temp }),
-                    ]),
-                    el("div", { class: "vc-mini-kpi" }, [
-                      el("span", { class: "font-label text-label-sm text-muted", text: "PAIN LEVEL" }),
-                      el("div", { class: "font-mono text-title-lg text-on-surface tabular-nums", text: detailRes.vitals.pain }),
-                      el("span", { class: "font-mono text-mono-sm text-muted", text: "Status: " + detailRes.status_label }),
-                    ]),
-                  ]),
-
-                  // Clinical & Contact Grid
-                  el("div", { class: "vc-grid-2", style: "gap:14px;" }, [
-                    el("div", { class: "vc-card-low vc-stack-sm" }, [
-                      el("span", { class: "font-label text-label-md text-primary", text: "CARE TEAM & FAMILY REPRESENTATIVE" }),
-                      el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Primary Nurse" }), el("strong", { class: "font-body text-body-md text-on-surface", text: detailRes.primary_nurse })]),
-                      el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Family / POA" }), el("strong", { class: "font-body text-body-md text-on-surface", style: "text-align:right;", text: detailRes.poa })]),
-                      el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Primary Diagnosis" }), el("strong", { class: "font-body text-body-md text-on-surface", style: "text-align:right;", text: detailRes.primary_dx })]),
-                      el("div", { class: "vc-kv-row" }, [el("span", { class: "text-muted font-body text-body-sm", text: "Mobility & Diet" }), el("span", { class: "font-body text-body-sm text-on-surface", style: "text-align:right;", text: detailRes.mobility_diet })]),
-                    ]),
-                    el("div", { class: "vc-card-low vc-stack-sm" }, [
-                      el("span", { class: "font-label text-label-md text-primary", text: "ALLERGIES & SAFETY PRECAUTIONS" }),
-                      el("div", { class: "vc-row", style: "gap:6px;" }, [
-                        pill("Allergy: " + detailRes.allergy, detailRes.allergy_tone || "neutral", detailRes.allergy_tone === "error" ? "warning" : "check_circle"),
-                        ...(detailRes.precautions || []).map((p) => pill(p.label, p.tone, p.icon)),
-                      ]),
-                      el("span", { class: "font-body text-body-sm text-muted", text: "Swallow / Med Note: " + detailRes.swallow_note }),
-                      el("span", { class: "font-body text-body-sm text-on-surface", text: "Latest Check-In: " + detailRes.rounding.summary }),
-                    ]),
-                  ]),
-
-                  // Latest Shift SBAR Note
-                  el("div", { class: "vc-card-low vc-stack-xs" }, [
-                    el("div", { class: "vc-row-between" }, [
-                      el("span", { class: "font-label text-label-md text-primary", text: "LATEST NURSING SHIFT SUMMARY (SBAR)" }),
-                      pill(detailRes.sbar.reviewed ? "Reviewed" : detailRes.sbar.unread_label, detailRes.sbar.reviewed ? "success" : "warning"),
-                    ]),
-                    el("p", { class: "font-body text-body-md text-on-surface", style: "margin:0;", text: "Situation: " + detailRes.sbar.s }),
-                    el("p", { class: "font-body text-body-sm text-muted", style: "margin:0;", text: "Background: " + detailRes.sbar.b }),
-                    el("p", { class: "font-body text-body-sm text-muted", style: "margin:0;", text: "Plan: " + detailRes.sbar.r }),
-                  ]),
-
-                  // Active Medications
-                  el("div", { class: "vc-card-low vc-stack-sm" }, [
-                    el("div", { class: "vc-row-between" }, [
-                      el("span", { class: "font-label text-label-md text-primary", text: "ACTIVE MEDICATIONS (eMAR)" }),
-                      pill(meds.length + " Scheduled", "secondary"),
-                    ]),
-                    meds.length === 0
-                      ? el("p", { class: "font-body text-body-sm text-muted", style: "margin:0;", text: "No pending morning medication orders on the current pass." })
-                      : el(
-                          "div",
-                          { class: "vc-stack-xs" },
-                          meds.map(function (m) {
-                            return el("div", { class: "vc-binder-row" }, [
-                              el("div", { class: "vc-stack-xs", style: "gap:1px;" }, [
-                                el("strong", { class: "font-title text-title-md text-on-surface", style: "font-size:13px;", text: m.name }),
-                                el("span", { class: "font-mono text-mono-sm text-muted", text: m.schedule }),
-                              ]),
-                              pill(m.status_text || m.status, m.status === "given" ? "success" : m.status === "held" ? "error" : "warning"),
-                            ]);
-                          })
-                        ),
-                  ]),
+                  el(
+                    "div",
+                    { class: "vc-tab-bar", role: "tablist", "aria-label": "Resident profile sections" },
+                    modalTabs.map(function (t) {
+                      return el(
+                        "button",
+                        {
+                          type: "button",
+                          role: "tab",
+                          class: "vc-tab-btn",
+                          "aria-selected": String(activeTab === t.id),
+                          onClick: function () {
+                            stopLiveMic();
+                            state.roundingMicActive = false;
+                            state.residentModalTab = t.id;
+                            renderScreen();
+                          },
+                        },
+                        [icon(t.icon), el("span", { text: t.label })]
+                      );
+                    })
+                  ),
+                  ...tabBody,
                 ]),
                 el("footer", { class: "vc-modal-foot" }, [
                   el("div", { class: "vc-row" }, [
@@ -3736,7 +4050,7 @@
                       class: "vc-btn vc-btn-primary vc-btn-sm",
                       text: "Open Shift Handoff",
                       onClick: function () {
-                        state.censusDetailModalResidentId = null;
+                        closeDetailModal();
                         navigateTo("handoff", { residentId: detailRes.id });
                       },
                     }),
@@ -3745,26 +4059,12 @@
                       class: "vc-btn vc-btn-secondary vc-btn-sm",
                       text: "Open Med Pass (eMAR)",
                       onClick: function () {
-                        state.censusDetailModalResidentId = null;
+                        closeDetailModal();
                         navigateTo("emar", { residentId: detailRes.id });
                       },
                     }),
-                    el("button", {
-                      type: "button",
-                      class: "vc-btn vc-btn-outline vc-btn-sm",
-                      text: "Start Bedside Check-In",
-                      onClick: function () {
-                        state.censusDetailModalResidentId = null;
-                        navigateTo("rounding", { residentId: detailRes.id });
-                      },
-                    }),
                   ]),
-                  el("button", {
-                    type: "button",
-                    class: "vc-btn vc-btn-outline vc-btn-sm",
-                    text: "Close",
-                    onClick: closeDetailModal,
-                  }),
+                  el("button", { type: "button", class: "vc-btn vc-btn-outline vc-btn-sm", text: "Close", onClick: closeDetailModal }),
                 ]),
               ]),
             ]
@@ -4027,7 +4327,23 @@
           el("span", { class: "font-mono text-mono-sm text-primary", text: "ROOM " + selected.room + " • " + selected.branch.toUpperCase() }),
           el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: selected.name }),
         ]),
-        pill(sbar.reviewed ? "Reviewed ✓" : (sbar.unread_label || "Unread"), sbar.reviewed ? "success" : "error"),
+        el("div", { class: "vc-row", style: "gap:8px;" }, [
+          el(
+            "button",
+            {
+              type: "button",
+              class: "vc-btn vc-btn-outline vc-btn-sm",
+              onClick: function () {
+                navigateTo("rounding", {
+                  residentId: selected.id,
+                  residentModalTab: selected.id === "delgado" ? "family" : "checkin",
+                });
+              },
+            },
+            [icon("vital_signs"), el("span", { text: selected.id === "delgado" ? "Weight & Family" : "Vitals & Profile" })]
+          ),
+          pill(sbar.reviewed ? "Reviewed ✓" : (sbar.unread_label || "Unread"), sbar.reviewed ? "success" : "error"),
+        ]),
       ]),
 
       // PROMINENT VOICE DICTATION HERO BAR AT TOP OF SBAR
@@ -4808,7 +5124,7 @@
     main.appendChild(
       el("section", { class: "vc-grid-4", "aria-label": "Statewide KPIs" }, [
         el("article", { class: "vc-card", style: "gap:6px;" }, [
-          el("span", { class: "font-label text-label-md text-muted", text: "Statewide Census" }),
+          el("span", { class: "font-label text-label-md text-muted", text: "Statewide Occupancy" }),
           el("div", { class: "vc-row-between" }, [
             el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.occupied + " / " + sw.capacity }),
             pill(sw.occupancy_pct + "%", "secondary"),
@@ -4888,7 +5204,7 @@
                   el("thead", null, [
                     el("tr", null, [
                       el("th", { text: "Facility" }),
-                      el("th", { text: "Census" }),
+                      el("th", { text: "Occupancy" }),
                       el("th", { text: "Staffing" }),
                       el("th", { text: "eMAR" }),
                       el("th", { text: "Survey Status" }),
@@ -6632,6 +6948,10 @@
         state.scheduleSelectedHomeId = "quincy";
         state.scheduleSelectedShiftId = null;
         state.censusDetailModalResidentId = null;
+        state.residentModalTab = "overview";
+        state.censusHomeFilter = "all";
+        state.censusTagFilter = "all";
+        state.censusSearch = "";
         state.scheduleShiftPeriod = "all";
         state.scheduleOpenOnly = false;
         state.scheduleActivityCat = "all";

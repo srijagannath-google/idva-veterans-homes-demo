@@ -1581,11 +1581,11 @@ html, body {
 }
 
 .vc-modal-body {
-  padding: 24px;
+  padding: 20px 24px 24px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .vc-modal-foot {
@@ -2233,4 +2233,140 @@ html, body {
   border-radius: var(--vc-radius-md);
   background: #f0f6ff;
   border: 1.5px solid var(--vc-primary);
+}
+
+/* ==========================================================================
+   Executive Resident Directory Cards (Replaces Dense Census Table)
+   ========================================================================== */
+.vc-resident-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 720px) {
+  .vc-resident-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1180px) {
+  .vc-resident-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.vc-resident-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--vc-radius-md);
+  background: var(--vc-surface);
+  border: 1px solid var(--vc-outline-variant);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out, border-color 120ms ease-out;
+}
+
+.vc-resident-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(0, 40, 85, 0.09);
+  border-color: var(--vc-primary);
+}
+
+.vc-resident-card.attention {
+  border-left: 4px solid var(--vc-warning);
+}
+
+.vc-resident-card.urgent {
+  border-left: 4px solid var(--vc-error);
+}
+
+.vc-resident-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--vc-font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.vc-resident-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+
+.vc-resident-card-ident {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vc-resident-card-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vc-resident-name {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vc-resident-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vc-resident-family {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.vc-resident-avatar.usmc { background: #fee2e2; color: #991b1b; }
+.vc-resident-avatar.navy { background: #dbeafe; color: #002855; }
+.vc-resident-avatar.army { background: #dcfce7; color: #166534; }
+.vc-resident-avatar.usaf { background: #e0f2fe; color: #0369a1; }
+
+.vc-resident-vitals-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--vc-radius);
+  background: var(--vc-surface-low);
+  border: 1px solid var(--vc-outline-variant);
+}
+
+.vc-resident-vitals-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vc-resident-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--vc-outline-variant);
 }
