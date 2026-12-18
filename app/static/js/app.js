@@ -1066,13 +1066,7 @@
         ),
         activeHome
           ? el("div", { class: "vc-home-snapshot" }, [
-              el("div", { class: "vc-stack-xs", style: "flex:1; min-width:260px;" }, [
-                el("div", { class: "vc-row", style: "gap:6px;" }, homeCareBadges),
-                el("span", {
-                  class: "font-body text-body-md text-on-surface",
-                  text: activeHome.campus_tagline || activeHome.official_capacity_summary || "",
-                }),
-              ]),
+              el("div", { class: "vc-row", style: "gap:6px; flex:1; min-width:260px;" }, homeCareBadges),
               el(
                 "button",
                 {

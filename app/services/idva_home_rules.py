@@ -168,7 +168,7 @@ HOME_PROFILES: dict[str, dict[str, Any]] = {
         "region": "Western Illinois (Adams County)",
         "street_address": "1707 N. 12th Street, Quincy, IL 62301",
         "admissions_phone": "(217) 640-2488 • (217) 222-8641, x02454",
-        "official_capacity_summary": "366 Licensed Skilled Beds (2025 $300M 210-Private-Room LTC Building) + 88 Independent Living Apts",
+        "official_capacity_summary": "210 Private Skilled Nursing & Memory Care Rooms + 88 Independent Living Apartments",
         "care_levels": ["skilled_nursing", "memory_care", "independent_living"],
         "care_level_labels": ["Skilled Nursing", "Memory Care", "Independent Living"],
         "accepts_spouses": True,
@@ -176,7 +176,7 @@ HOME_PROFILES: dict[str, dict[str, Any]] = {
         "has_dedicated_memory_care": True,
         "has_independent_living": True,
         "prince_home_status": None,
-        "campus_tagline": "2025 $300M Campus • 210 Private LTC + 88 Independent Apts • Memory Care & Spouses Welcome",
+        "campus_tagline": "210 Private Skilled Nursing & Memory Care Rooms • 88 Independent Living Apartments • Spouses Welcome",
         "highlights": [
             "2025 New 210 Private LTC Rooms & Baths",
             "88 Studio/1BR Independent Living Apts",
