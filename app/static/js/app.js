@@ -1501,20 +1501,8 @@
             el("span", { class: "font-body text-body-sm text-muted", text: headingSub }),
           ]),
           el("div", { class: "vc-row", style: "gap:6px;" }, [
-            pill(summary.pending + " Pending Human Review", summary.pending > 0 ? "warning" : "success"),
+            pill(summary.pending + " Pending Review", summary.pending > 0 ? "warning" : "success"),
             pill(summary.approved + " Approved", "success"),
-            pill("0 Autonomous AI Actions", "secondary", "verified_user"),
-          ]),
-        ]),
-
-        el("div", { class: "vc-hitl-guard" }, [
-          icon("verified_user"),
-          el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
-            el("strong", { class: "font-title text-title-sm", text: "Human-in-the-Loop Safeguard Active — No Autonomous Decisions Taken" }),
-            el("span", {
-              class: "font-body text-body-sm",
-              text: "AI surfaces priorities and drafts recommendations from overnight charts, orders, and unit schedules. Every clinical hold, care action, notice, or staffing decision requires explicit staff sign-off.",
-            }),
           ]),
         ]),
 
@@ -1593,7 +1581,6 @@
               el("span", { class: "vc-pill", style: "background:rgba(255,255,255,0.16); color:#ffffff;", text: (scoped.residents_count || 0) + " Assigned Residents" }),
               el("span", { class: "vc-pill", style: "background:rgba(254,226,226,0.22); color:#fecaca;", text: urgentCnt + " Urgent / High Priorities Ready" }),
               el("span", { class: "vc-pill", style: "background:rgba(255,255,255,0.16); color:#ffffff;", text: (scoped.meds_due_count || 0) + " Morning Meds Due" }),
-              el("span", { class: "vc-pill", style: "background:rgba(220,252,231,0.2); color:#bbf7d0;", text: "Human Decision Required on All AI Recommendations" }),
             ]),
 
             urgentRec
