@@ -92,7 +92,10 @@ def _extract_name(text: str) -> str:
         up = ln.upper()
         if any(m in up for m in name_label_markers) and idx + 1 < len(lines):
             val_line = lines[idx + 1]
-            m = re.match(r"^([A-Z][A-Za-z'\-]+,\s+[A-Z][A-Za-z'\-]+(?:\s+[A-Z]\.?)?)", val_line)
+            m = re.match(
+                r"^([A-Z][A-Za-z'\-]+,\s+[A-Z][A-Za-z'\-]+(?:\s+(?!U\.S\.|VA\b)[A-Z]\.(?=\s|$))?)",
+                val_line,
+            )
             if m:
                 return _title_case_name(m.group(1))
     # Fallback inline labels (e.g. "Patient: DELGADO, RAYMOND" or "Name: Navarro, Hector R.")

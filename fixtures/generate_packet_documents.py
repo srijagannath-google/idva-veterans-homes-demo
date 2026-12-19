@@ -595,24 +595,47 @@ def _build_poa_directives(
     c.save()
 
 
-def _build_va_benefits_medicare(path: Path) -> None:
+def _build_va_benefits_medicare(
+    path: Path,
+    *,
+    veteran_name: str = "NAVARRO, HECTOR R.",
+    claim_ref: str = "VA-FILE-900-0194",
+    rating_pct: int = 40,
+    rating_note: str = "40% (Increase Review Pending)",
+    monthly_comp: str = "$774.16 / month (Tax-Exempt)",
+    conditions: list[list[str]] | None = None,
+    medicare_eff: str = "2013-06-01",
+    county_label: str = "Adams County, IL (Quincy)",
+    years_il: str = "24 Years (Exceeds 12-Month Statutory Minimum)",
+    doc_code: str = "PKT-NAV-BEN-2027",
+) -> None:
     c = canvas.Canvas(str(path), pagesize=letter)
     y = _draw_chrome(
         c,
         "VA DISABILITY RATING, MEDICARE & ILLINOIS RESIDENCY SUMMARY",
         "IDVA Maintenance Fee & Statutory Eligibility Verification (20 ILCS 2805 • 38 CFR § 51.41)",
-        "PKT-NAV-BEN-2027",
+        doc_code,
         1,
         1,
+    )
+    exempt_note = (
+        "QUALIFIED — $0/mo Nursing Home Charge (38 CFR § 51.41)"
+        if rating_pct >= 70
+        else "Not Yet Triggered (Auto-Monitored if ≥70%)"
+    )
+    fee_tier = (
+        "$0.00 / Month — 100% Federal VA Per-Diem Covered (38 CFR § 51.41)"
+        if rating_pct >= 70
+        else "Standard Income-Adjusted Tier (Assets Excluded • $1,659/mo Cap)"
     )
     y = _draw_section_heading(c, y, "1. U.S. Department of Veterans Affairs Benefit Summary")
     y = _draw_kv_grid(
         c,
         y,
         [
-            (("Veteran Name", "NAVARRO, HECTOR R."), ("VA Claim Reference (Test ID)", "VA-FILE-900-0194")),
-            (("Combined Service-Connected Rating", "40% (Increase Review Pending)"), ("Monthly VA Compensation", "$774.16 / month (Tax-Exempt)")),
-            (("38 CFR § 51.41 70%+ Fee Exemption", "Not Yet Triggered (Auto-Monitored if ≥70%)"), ("VA Aid & Attendance / Pension", "Not Currently Receiving")),
+            (("Veteran Name", veteran_name), ("VA Claim Reference (Test ID)", claim_ref)),
+            (("Combined Service-Connected Rating", rating_note), ("Monthly VA Compensation", monthly_comp)),
+            (("38 CFR § 51.41 70%+ Fee Exemption", exempt_note), ("VA Aid & Attendance / Pension", "Not Currently Receiving")),
         ],
     )
     y = _draw_table(
@@ -624,7 +647,8 @@ def _build_va_benefits_medicare(path: Path) -> None:
             ("Effective Date", 1.3 * inch),
             ("Review Status", 1.6 * inch),
         ],
-        [
+        conditions
+        or [
             ["Ischemic Heart Disease (Vietnam Presumptive)", "20%", "2019-03-01", "Active — Increase Claim"],
             ["Left Knee Degenerative Joint Disease", "20%", "2016-07-15", "Static / Active"],
             ["Bilateral Tinnitus", "10%", "2016-07-15", "Static / Active"],
@@ -636,7 +660,7 @@ def _build_va_benefits_medicare(path: Path) -> None:
         c,
         y,
         [
-            (("Medicare Part A (Hospital Insurance)", "Active — Effective 2013-06-01"), ("Medicare Part B (Medical Insurance)", "Active — Effective 2013-06-01")),
+            (("Medicare Part A (Hospital Insurance)", f"Active — Effective {medicare_eff}"), ("Medicare Part B (Medical Insurance)", f"Active — Effective {medicare_eff}")),
             (("Medicare Part D / VA Pharmacy", "VA Consolidated Mail Outpatient Pharmacy"), ("Supplemental Coverage", "Medicare Supplement Plan G Active")),
         ],
     )
@@ -646,8 +670,8 @@ def _build_va_benefits_medicare(path: Path) -> None:
         c,
         y,
         [
-            (("Illinois County of Residence", "Adams County, IL (Quincy)"), ("Continuous Illinois Residency", "24 Years (Exceeds 12-Month Statutory Minimum)")),
-            (("5-Year Asset Lookback Declaration", "No Disqualifying Transfers Reported"), ("Estimated IDVA Monthly Fee Tier", "Standard Income-Adjusted Tier (Cap Applies)")),
+            (("Illinois County of Residence", county_label), ("Continuous Illinois Residency", years_il)),
+            (("5-Year Asset Lookback Declaration", "No Disqualifying Transfers Reported"), ("Estimated IDVA Monthly Fee Tier", fee_tier)),
         ],
     )
     c.showPage()
@@ -979,6 +1003,377 @@ def generate_all_packet_documents(out_dir: Path | None = None) -> list[Path]:
         doc_code="POA-SUL-2027",
     )
     written.append(p9)
+
+    # -----------------------------------------------------------------------
+    # Additional Clearly Type-Prefixed Multi-Scenario Sample Veteran Packets
+    # -----------------------------------------------------------------------
+
+    # Packet A: Patricia A. Grant — U.S. Air Force (Persian Gulf) • 70% VA SC ($0/mo) • Skilled Nursing
+    p10 = target / "DD-214_Patricia_Grant_USAF_GulfWar.pdf"
+    _build_dd214_summary(
+        p10,
+        veteran_name="GRANT, PATRICIA A.",
+        dob="09/11/1959",
+        masked_id="XXX-XX-0551 (Test Record)",
+        branch="U.S. Air Force — Active Duty (USAF)",
+        grade="TSGT / E-6",
+        specialty="4N071 — Aerospace Medical Service",
+        entry_date="1986-04-02",
+        sep_date="1994-04-01",
+        net_service="08 Years, 00 Months, 00 Days",
+        foreign_service="00 Years, 09 Months, 12 Days (Southwest Asia)",
+        conflict_era="Persian Gulf / OEF-OIF — Tier 1 Wartime Priority",
+        decorations="Southwest Asia Service Medal w/ 2 Bronze Stars • Air Force Commendation Medal • National Defense Service Medal • Air Force Good Conduct Medal",
+        character="HONORABLE",
+        sep_reason="Completion of Required Active Service",
+        home_of_record="Peoria, Peoria County, Illinois",
+        doc_code="DD214-GRT-2027",
+    )
+    written.append(p10)
+
+    p11 = target / "HP_90Day_Notes_Patricia_Grant.pdf"
+    _build_hp_90day_notes(
+        p11,
+        veteran_name="GRANT, PATRICIA A.",
+        dob_age="09/11/1959 (Age 67)",
+        county="Peoria County, Illinois (31 yrs continuous)",
+        allergies="LATEX (Hives), CODEINE (Nausea/Rash)",
+        diagnoses="Post-Stroke Left Hemiparesis, Atrial Fibrillation, Hypertension",
+        vitals_row=[
+            (("Blood Pressure", "126 / 78 mmHg (Sitting)"), ("Heart Rate / Rhythm", "74 bpm • Controlled A-Fib")),
+            (("Oxygen Saturation (SpO2)", "98% on Room Air"), ("Temperature / Resp Rate", "98.1 °F • 16 / min")),
+            (("Current Weight", "148.6 lbs (Stable)"), ("VA Rating / Fee", "70% SC ($0/mo • 38 CFR § 51.41)")),
+        ],
+        mobility_diet="Rolling Walker (1-Person Assist) • Heart-Healthy Diet • Whole Tablets OK",
+        meds=[
+            ["Apixaban", "5 mg PO", "BID", "Atrial fibrillation • Monitor for bruising/bleeding"],
+            ["Metoprolol", "25 mg PO", "BID", "Rate control • Hold if HR < 55 or SBP < 100"],
+            ["Losartan", "50 mg PO", "Daily", "Hypertension • Monitor potassium"],
+            ["Rosuvastatin", "10 mg PO", "QHS", "Secondary stroke prevention"],
+        ],
+        notes_90d=[
+            ("2026-10-22 (Day -83)", "Neurology Rehab Follow-Up", "Steady motor recovery in left lower extremity post-ischemic CVA. Speech clear; swallow study normal for thin liquids and whole tablets."),
+            ("2026-12-05 (Day -39)", "Occupational & Physical Therapy", "Transfers independently with rolling walker and 1-person stand-by assist. Motivated for skilled rehab at Quincy Veterans' Home."),
+            ("2027-01-06 (Day -7)", "Pre-Transfer Primary Care H&P", "A-Fib rate well controlled on Metoprolol and Apixaban. Strictly latex-free gloves and room supplies required. TB 2-step negative; vaccines current."),
+        ],
+        physician="Dr. S. Ramanathan, MD (Physical Medicine & Rehab)",
+        doc_code="HP90-GRT-2027",
+        fall_note="No falls reported in past 90 days.",
+    )
+    written.append(p11)
+
+    p12 = target / "POA_LivingWill_Patricia_Grant.pdf"
+    _build_poa_directives(
+        p12,
+        principal_name="GRANT, PATRICIA A.",
+        principal_address="412 W. Moss Ave., Peoria, IL 61606 (Peoria County)",
+        agent_name="David Grant",
+        agent_relation="Spouse",
+        agent_phone="(309) 555-0183",
+        successor_name="Rachel Grant (Sister) • (309) 555-0188",
+        code_status="FULL CODE — Attempt CPR / Full Treatment (Verified with Spouse POA)",
+        doc_code="POA-GRT-2027",
+    )
+    written.append(p12)
+
+    p13 = target / "VA_Benefits_Medicare_Patricia_Grant_70pct.pdf"
+    _build_va_benefits_medicare(
+        p13,
+        veteran_name="GRANT, PATRICIA A.",
+        claim_ref="VA-FILE-900-0551",
+        rating_pct=70,
+        rating_note="70% Service-Connected (38 CFR § 51.41 Eligible)",
+        monthly_comp="$1,759.19 / month (Tax-Exempt)",
+        conditions=[
+            ["Cerebrovascular Residual Hemiparesis", "50%", "2024-08-01", "Active — Service-Connected"],
+            ["Gulf War Respiratory / Asthma", "30%", "2018-04-01", "Static / Active"],
+            ["Bilateral Tinnitus", "10%", "2015-02-01", "Static / Active"],
+        ],
+        medicare_eff="2024-09-01",
+        county_label="Peoria County, IL (Peoria)",
+        years_il="31 Years (Exceeds 12-Month Statutory Minimum)",
+        doc_code="BEN-GRT-2027",
+    )
+    written.append(p13)
+
+    # Packet B: Frank M. Kowalski — U.S. Marine Corps (Vietnam) • Memory Care • 50% VA SC
+    p14 = target / "DD-214_Frank_Kowalski_USMC_Vietnam.pdf"
+    _build_dd214_summary(
+        p14,
+        veteran_name="KOWALSKI, FRANK M.",
+        dob="11/04/1946",
+        masked_id="XXX-XX-0512 (Test Record)",
+        branch="U.S. Marine Corps — Active Duty (USMC)",
+        grade="CPL / E-4",
+        specialty="0311 — Rifleman",
+        entry_date="1966-08-15",
+        sep_date="1969-08-14",
+        net_service="03 Years, 00 Months, 00 Days",
+        foreign_service="01 Year, 01 Month, 02 Days (Republic of Vietnam)",
+        conflict_era="Vietnam Era — Tier 1 Wartime Priority",
+        decorations="Purple Heart • Combat Action Ribbon • Vietnam Service Medal w/ 3 Bronze Stars • Republic of Vietnam Campaign Medal • Marine Corps Good Conduct Medal",
+        character="HONORABLE",
+        sep_reason="Completion of Required Active Service",
+        home_of_record="Kankakee, Kankakee County, Illinois",
+        doc_code="DD214-KOW-2027",
+    )
+    written.append(p14)
+
+    p15 = target / "HP_90Day_Notes_Frank_Kowalski_MemoryCare.pdf"
+    _build_hp_90day_notes(
+        p15,
+        veteran_name="KOWALSKI, FRANK M.",
+        dob_age="11/04/1946 (Age 80)",
+        county="Kankakee County, Illinois (42 yrs continuous)",
+        allergies="ASPIRIN (GI Bleeding), IODINE",
+        diagnoses="Alzheimer's Dementia (Memory Care), Hypertension, Benign Prostatic Hyperplasia",
+        vitals_row=[
+            (("Blood Pressure", "130 / 78 mmHg (Sitting)"), ("Heart Rate / Rhythm", "70 bpm • Regular")),
+            (("Oxygen Saturation (SpO2)", "97% on Room Air"), ("Temperature / Resp Rate", "98.3 °F • 16 / min")),
+            (("Current Weight", "168.4 lbs (Stable)"), ("Code Status", "Selective Treatment (POA Reviewed)")),
+        ],
+        mobility_diet="Rolling Walker (1-Person Assist) • Heart-Healthy Diet • Hearing Aids",
+        meds=[
+            ["Donepezil", "10 mg PO", "QHS", "Memory care cognition support"],
+            ["Memantine", "10 mg PO", "BID", "Moderate dementia management"],
+            ["Amlodipine", "5 mg PO", "Daily", "Hypertension • Hold if SBP < 100"],
+            ["Tamsulosin", "0.4 mg PO", "QHS", "BPH • Orthostatic fall precaution"],
+        ],
+        notes_90d=[
+            ("2026-10-30 (Day -75)", "Memory Clinic — Hines VA", "Calm and pleasant; responds warmly to Polish greetings and big-band music. Mild evening sundowning redirects well with non-pharmacological comfort cues."),
+            ("2026-12-14 (Day -30)", "Geriatric Social Work", "Family requesting secured Memory Care placement at Manteno or Chicago Veterans' Home. No combative behavior; uses rolling walker steadily."),
+            ("2027-01-08 (Day -5)", "Pre-Admission Physical", "TB 2-step negative, Influenza/COVID-19/Pneumovax current. Cleared for Memory Care skilled nursing unit."),
+        ],
+        physician="Dr. E. Novak, MD (Geriatric Neurology)",
+        doc_code="HP90-KOW-2027",
+        fall_note="Active fall precaution — orthostatic watch with evening Tamsulosin.",
+    )
+    written.append(p15)
+
+    p16 = target / "POA_LivingWill_Frank_Kowalski.pdf"
+    _build_poa_directives(
+        p16,
+        principal_name="KOWALSKI, FRANK M.",
+        principal_address="825 E. Court St., Kankakee, IL 60901 (Kankakee County)",
+        agent_name="Danuta Kowalski",
+        agent_relation="Daughter",
+        agent_phone="(815) 555-0164",
+        successor_name="Marek Kowalski (Son) • (815) 555-0169",
+        code_status="Selective Treatment — Comfort & Non-Pharmacological Memory Care First",
+        doc_code="POA-KOW-2027",
+    )
+    written.append(p16)
+
+    p17 = target / "VA_Benefits_Medicare_Frank_Kowalski_50pct.pdf"
+    _build_va_benefits_medicare(
+        p17,
+        veteran_name="KOWALSKI, FRANK M.",
+        claim_ref="VA-FILE-900-0512",
+        rating_pct=50,
+        rating_note="50% Service-Connected",
+        monthly_comp="$1,102.04 / month (Tax-Exempt)",
+        conditions=[
+            ["Left Shoulder Shrapnel Residual (Purple Heart)", "30%", "1970-02-01", "Static / Active"],
+            ["Bilateral Sensorineural Hearing Loss", "20%", "2014-05-01", "Static / Active"],
+            ["Bilateral Tinnitus", "10%", "2014-05-01", "Static / Active"],
+        ],
+        medicare_eff="2011-11-01",
+        county_label="Kankakee County, IL (Kankakee)",
+        years_il="42 Years (Exceeds 12-Month Statutory Minimum)",
+        doc_code="BEN-KOW-2027",
+    )
+    written.append(p17)
+
+    # Packet C: Rosa Morales — U.S. Army (Persian Gulf) • Independent Living / Domiciliary • 30% VA SC
+    p18 = target / "DD-214_Rosa_Morales_USArmy_GulfWar.pdf"
+    _build_dd214_summary(
+        p18,
+        veteran_name="MORALES, ROSA",
+        dob="05/19/1961",
+        masked_id="XXX-XX-0493 (Test Record)",
+        branch="U.S. Army — Active Duty (RA)",
+        grade="SSG / E-6",
+        specialty="92Y — Unit Supply Specialist",
+        entry_date="1984-09-10",
+        sep_date="1992-09-09",
+        net_service="08 Years, 00 Months, 00 Days",
+        foreign_service="00 Years, 11 Months, 18 Days (Persian Gulf)",
+        conflict_era="Persian Gulf / OEF-OIF — Tier 1 Wartime Priority",
+        decorations="Army Commendation Medal • Southwest Asia Service Medal • Kuwait Liberation Medal • National Defense Service Medal • Army Good Conduct Medal",
+        character="HONORABLE",
+        sep_reason="Completion of Required Active Service",
+        home_of_record="Chicago, Cook County, Illinois",
+        doc_code="DD214-MOR-2027",
+    )
+    written.append(p18)
+
+    p19 = target / "HP_90Day_Notes_Rosa_Morales_IndependentLiving.pdf"
+    _build_hp_90day_notes(
+        p19,
+        veteran_name="MORALES, ROSA",
+        dob_age="05/19/1961 (Age 65)",
+        county="Cook County, Illinois (34 yrs continuous)",
+        allergies="NKDA (No Known Drug Allergies)",
+        diagnoses="Well-Controlled Type 2 Diabetes, Mild Osteoarthritis",
+        vitals_row=[
+            (("Blood Pressure", "122 / 74 mmHg (Sitting)"), ("Heart Rate / Rhythm", "68 bpm • Regular")),
+            (("Oxygen Saturation (SpO2)", "99% on Room Air"), ("Temperature / Resp Rate", "98.0 °F • 14 / min")),
+            (("Current Weight", "142.0 lbs (Stable)"), ("Functional Status", "Independent ADLs — Domiciliary Ready")),
+        ],
+        mobility_diet="Independent Ambulation • Heart-Healthy Diet • Whole Tablets OK",
+        meds=[
+            ["Metformin", "500 mg PO", "Daily", "Type 2 Diabetes • A1c 6.4%"],
+            ["Vitamin D3", "1000 IU PO", "Daily", "Preventive bone health"],
+        ],
+        notes_90d=[
+            ("2026-11-12 (Day -62)", "Jesse Brown VA Primary Care", "Fully independent in all ADLs and IADLs; manages own medications reliably. Applying for Independent Living / Domiciliary apartment at Quincy or Anna Veterans' Home."),
+            ("2027-01-05 (Day -8)", "Pre-Admission Wellness Screening", "No falls in past 90 days. TB 2-step negative, Influenza & Pneumovax current. Medically cleared for Independent Living residency."),
+        ],
+        physician="Dr. L. Reyes, MD (Family Medicine)",
+        doc_code="HP90-MOR-2027",
+        fall_note="No falls reported in past 90 days.",
+    )
+    written.append(p19)
+
+    p20 = target / "POA_LivingWill_Rosa_Morales.pdf"
+    _build_poa_directives(
+        p20,
+        principal_name="MORALES, ROSA",
+        principal_address="2840 N. Milwaukee Ave., Chicago, IL 60618 (Cook County)",
+        agent_name="Carlos Morales",
+        agent_relation="Son",
+        agent_phone="(312) 555-0172",
+        successor_name="Lucia Morales (Daughter) • (312) 555-0176",
+        code_status="FULL CODE — Attempt CPR / Full Treatment",
+        doc_code="POA-MOR-2027",
+    )
+    written.append(p20)
+
+    p21 = target / "VA_Benefits_Medicare_Rosa_Morales_30pct.pdf"
+    _build_va_benefits_medicare(
+        p21,
+        veteran_name="MORALES, ROSA",
+        claim_ref="VA-FILE-900-0493",
+        rating_pct=30,
+        rating_note="30% Service-Connected",
+        monthly_comp="$537.42 / month (Tax-Exempt)",
+        conditions=[
+            ["Lumbar Spine Strain", "20%", "2008-06-01", "Static / Active"],
+            ["Right Knee Tendonitis", "10%", "2008-06-01", "Static / Active"],
+        ],
+        medicare_eff="2026-05-01",
+        county_label="Cook County, IL (Chicago)",
+        years_il="34 Years (Exceeds 12-Month Statutory Minimum)",
+        doc_code="BEN-MOR-2027",
+    )
+    written.append(p21)
+
+    # Packet D: Walter J. Bennett — U.S. Army (WWII / Korea) • 100% VA P&T ($0/mo) • Skilled Nursing
+    p22 = target / "DD-214_Walter_Bennett_USArmy_WWII_Korea.pdf"
+    _build_dd214_summary(
+        p22,
+        veteran_name="BENNETT, WALTER J.",
+        dob="02/08/1931",
+        masked_id="XXX-XX-0388 (Test Record)",
+        branch="U.S. Army — Active Duty (RA)",
+        grade="SFC / E-7",
+        specialty="12B — Combat Engineer",
+        entry_date="1950-09-05",
+        sep_date="1954-09-04",
+        net_service="04 Years, 00 Months, 00 Days",
+        foreign_service="01 Year, 08 Months, 19 Days (Korean Theater)",
+        conflict_era="Korean War Era — Tier 1 Wartime Priority",
+        decorations="Bronze Star Medal • Korean Service Medal w/ 4 Bronze Stars • United Nations Service Medal • National Defense Service Medal • Army Good Conduct Medal",
+        character="HONORABLE",
+        sep_reason="Expiration of Term of Service",
+        home_of_record="Carbondale, Jackson County, Illinois",
+        doc_code="DD214-BEN-2027",
+    )
+    written.append(p22)
+
+    p23 = target / "HP_90Day_Notes_Walter_Bennett.pdf"
+    _build_hp_90day_notes(
+        p23,
+        veteran_name="BENNETT, WALTER J.",
+        dob_age="02/08/1931 (Age 95)",
+        county="Jackson County, Illinois (60 yrs continuous)",
+        allergies="SULFA (Rash)",
+        diagnoses="Coronary Artery Disease, Chronic Kidney Disease Stage 3, Osteoarthritis",
+        vitals_row=[
+            (("Blood Pressure", "132 / 72 mmHg (Sitting)"), ("Heart Rate / Rhythm", "66 bpm • Regular")),
+            (("Oxygen Saturation (SpO2)", "96% on Room Air"), ("Temperature / Resp Rate", "98.0 °F • 16 / min")),
+            (("Current Weight", "159.0 lbs (Stable)"), ("VA Rating / Fee", "100% P&T ($0/mo • 38 CFR § 51.41)")),
+        ],
+        mobility_diet="Rolling Walker (1-Person Assist) • Low-Sodium Cardiac Diet • Hearing Aids",
+        meds=[
+            ["Atorvastatin", "20 mg PO", "QHS", "Coronary artery disease"],
+            ["Metoprolol", "25 mg PO", "Daily", "Cardiac protection • Hold if HR < 55"],
+            ["Furosemide", "20 mg PO", "Daily AM", "Fluid balance • Daily weight monitoring"],
+        ],
+        notes_90d=[
+            ("2026-11-04 (Day -70)", "Marion VA Geriatrics", "Alert, warm, and engaged; enjoys Southern Illinois Cardinals radio broadcasts. Family applying to Anna and Quincy Veterans' Homes."),
+            ("2027-01-03 (Day -10)", "Pre-Admission Physical & Labs", "Stable CKD Stage 3 (eGFR 48). TB 2-step negative; Pneumovax & seasonal influenza current. Cleared for Skilled Nursing."),
+        ],
+        physician="Dr. H. Caldwell, MD (Geriatric Medicine)",
+        doc_code="HP90-BEN-2027",
+        fall_note="No falls reported in past 90 days.",
+    )
+    written.append(p23)
+
+    p24 = target / "POA_LivingWill_Walter_Bennett.pdf"
+    _build_poa_directives(
+        p24,
+        principal_name="BENNETT, WALTER J.",
+        principal_address="610 S. Illinois Ave., Carbondale, IL 62901 (Jackson County)",
+        agent_name="Susan Bennett",
+        agent_relation="Daughter",
+        agent_phone="(618) 555-0127",
+        successor_name="Robert Bennett (Son) • (618) 555-0129",
+        code_status="Selective Treatment — Prioritize Comfort & Family Consultation",
+        doc_code="POA-BEN-2027",
+    )
+    written.append(p24)
+
+    p25 = target / "VA_Benefits_Medicare_Walter_Bennett_100pct.pdf"
+    _build_va_benefits_medicare(
+        p25,
+        veteran_name="BENNETT, WALTER J.",
+        claim_ref="VA-FILE-900-0388",
+        rating_pct=100,
+        rating_note="100% Permanent & Total (38 CFR § 51.41 Eligible)",
+        monthly_comp="$3,831.30 / month (Tax-Exempt)",
+        conditions=[
+            ["Coronary Artery Disease", "60%", "2012-03-01", "Permanent & Total"],
+            ["Cold Weather Injury Residuals (Korea)", "50%", "1998-11-01", "Permanent & Total"],
+            ["Bilateral Hearing Loss", "30%", "2005-01-01", "Permanent & Total"],
+        ],
+        medicare_eff="1996-02-01",
+        county_label="Jackson County, IL (Carbondale)",
+        years_il="60 Years (Exceeds 12-Month Statutory Minimum)",
+        doc_code="BEN-BEN-2027",
+    )
+    written.append(p25)
+
+    # Also mirror cleanly type-prefixed copies into ../sample_documents/ when running in local workspace
+    workspace_samples = REPO_ROOT.parent / "sample_documents"
+    if REPO_ROOT.parent.exists() and REPO_ROOT.parent.name == "VA":
+        import shutil
+
+        workspace_samples.mkdir(parents=True, exist_ok=True)
+        friendly_aliases = {
+            "DD-214_Honorable_Discharge.pdf": "DD-214_Hector_Navarro_USArmy_Vietnam.pdf",
+            "Recent_HP_and_90Day_Progress_Notes.pdf": "HP_90Day_Notes_Hector_Navarro.pdf",
+            "Healthcare_Financial_POA_LivingWill.pdf": "POA_LivingWill_Hector_Navarro.pdf",
+            "VA_Benefits_Rating_and_Medicare_Verification.pdf": "VA_Benefits_Medicare_Hector_Navarro_40pct.pdf",
+            "IDVA_2026_Admission_Application_IL497-0290.pdf": "IL497-0290_Application_Hector_Navarro.pdf",
+            "Illinois_POLST_Advance_Directive.pdf": "POLST_Hector_Navarro.pdf",
+            "Sullivan_DD214_USN_Korea.pdf": "DD-214_George_Sullivan_USNavy_Korea.pdf",
+            "Sullivan_HP_90Day_Notes.pdf": "HP_90Day_Notes_George_Sullivan.pdf",
+            "Sullivan_POA_Directives.pdf": "POA_LivingWill_George_Sullivan.pdf",
+        }
+        for pdf_file in written:
+            dest_name = friendly_aliases.get(pdf_file.name, pdf_file.name)
+            shutil.copy2(pdf_file, workspace_samples / dest_name)
 
     return written
 
