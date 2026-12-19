@@ -1095,13 +1095,71 @@ def test_track_a_session_isolation_rbac_compliance_and_scheduler_guards(isolated
         assert pdf_resp.status_code == 200
         assert pdf_resp.content.startswith(b"%PDF-")
 
-    dd214_bytes = client_guest.get("/static/docs/DD-214_Honorable_Discharge.pdf").content
-    up_dd214 = client_guest.post(
+    # Verify real end-to-end PDF upload extraction into intake_staging, live_extracted_facts & adaptive voice interview!
+    client_guest.post("/api/demo/reset")
+    client_guest.post("/api/valorcare/auth/switch", json={"profile_id": "public_guest"})
+
+    sul_dd214_bytes = client_guest.get("/static/docs/Sullivan_DD214_USN_Korea.pdf").content
+    up_sul = client_guest.post(
         "/api/valorcare/intake/upload",
-        files={"file": ("DD-214_Honorable_Discharge.pdf", dd214_bytes, "application/pdf")},
+        data={"doc_category": "dd214"},
+        files={"file": ("Sullivan_DD214_USN_Korea.pdf", sul_dd214_bytes, "application/pdf")},
     )
-    assert up_dd214.status_code == 200
-    assert up_dd214.json()["state"]["intake_staging"]["idva_form_2026"]["required_docs"]["dd214"] is True
+    assert up_sul.status_code == 200
+    sul_body = up_sul.json()
+    sul_stg = sul_body["state"]["intake_staging"]
+    assert sul_stg["full_name"] == "Sullivan, George T."
+    assert "U.S. Navy" in sul_stg["service_era"] and "Korean War" in sul_stg["service_era"]
+    assert sul_stg["rule_signals"]["active_duty_verified"] is True
+    assert sul_stg["rule_signals"]["wartime_priority"] is True
+    assert sul_stg["rule_signals"]["il_residency_verified"] is True
+    assert sul_stg["idva_form_2026"]["required_docs"]["dd214"] is True
+    fact_keys = {f["key"] for f in sul_stg["live_extracted_facts"]}
+    assert {"veteran_name", "military_service", "il_residency", "documents"}.issubset(fact_keys)
+
+    # Starting the live voice interview after uploading DD-214 acknowledges extracted facts & skips name/branch questions!
+    live_open = client_guest.post(
+        "/api/valorcare/intake/turn",
+        json={"start_session": True, "language": "en"},
+    )
+    assert live_open.status_code == 200
+    open_spoken = live_open.json()["assistant_reply"]["spoken_text"]
+    assert "George" in open_spoken
+    assert "who are we applying for" not in open_spoken.lower()
+
+    # Upload H&P + 90-Day Notes & POA -> extracts allergies, meds, mobility & POA contact directly into staging
+    hp_bytes = client_guest.get("/static/docs/Recent_HP_and_90Day_Progress_Notes.pdf").content
+    up_hp = client_guest.post(
+        "/api/valorcare/intake/upload",
+        data={"doc_category": "hp_90d"},
+        files={"file": ("Recent_HP_and_90Day_Progress_Notes.pdf", hp_bytes, "application/pdf")},
+    )
+    assert up_hp.status_code == 200
+    hp_stg = up_hp.json()["state"]["intake_staging"]
+    assert hp_stg["idva_form_2026"]["required_docs"]["hp_90d"] is True
+    assert any("penicillin" in a.lower() for a in hp_stg.get("live_allergies", []))
+    assert any("lisinopril" in m.lower() for m in hp_stg.get("reconciled_meds", []))
+    assert "walker" in hp_stg.get("mobility_diet", "").lower()
+
+    poa_bytes = client_guest.get("/static/docs/Healthcare_Financial_POA_LivingWill.pdf").content
+    up_poa = client_guest.post(
+        "/api/valorcare/intake/upload",
+        data={"doc_category": "poa_directives"},
+        files={"file": ("Healthcare_Financial_POA_LivingWill.pdf", poa_bytes, "application/pdf")},
+    )
+    assert up_poa.status_code == 200
+    poa_stg = up_poa.json()["state"]["intake_staging"]
+    assert poa_stg["idva_form_2026"]["required_docs"]["poa_directives"] is True
+    assert "Elena Navarro" in poa_stg["poa"]
+
+    polst_bytes = client_guest.get("/static/docs/Illinois_POLST_Advance_Directive.pdf").content
+    up_polst = client_guest.post(
+        "/api/valorcare/intake/upload",
+        data={"doc_category": "polst"},
+        files={"file": ("Illinois_POLST_Advance_Directive.pdf", polst_bytes, "application/pdf")},
+    )
+    assert up_polst.status_code == 200
+    assert up_polst.json()["extracted"]["polst_requires_visual_review"] is True
 
     # Clean reset
     client_exec.post("/api/demo/reset")

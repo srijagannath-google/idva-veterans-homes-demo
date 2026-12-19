@@ -21,6 +21,8 @@
     intakeAutoPlaying: false,
     intakePacketOpen: false,
     intakeRulesOpen: false,
+    intakeUploading: false,
+    intakePendingUploadCategory: "",
     admissionsHomeFilter: "all",
     admissionsStageFilter: "all",
     selectedApplicationPacketId: null,
@@ -2782,21 +2784,45 @@
     const filePicker = el("input", {
       type: "file",
       hidden: true,
-      accept: ".pdf,.png,.jpg,.jpeg,.wav,.mp3,.m4a,.mp4",
+      id: "vc-intake-file-picker",
+      accept: ".pdf,.png,.jpg,.jpeg,.webp,.txt,.docx",
       onChange: async function (e) {
         const f = e.target.files && e.target.files[0];
         if (!f) return;
-        const fd = new FormData();
-        fd.append("file", f);
-        const res = await fetch("/api/valorcare/intake/upload", { method: "POST", body: fd });
-        const payload = await res.json();
-        if (res.ok && payload.state) {
-          state.data = payload.state;
-          showToast("Document attached to 2026 IDVA Application.");
+        const cat = state.intakePendingUploadCategory || "";
+        state.intakePendingUploadCategory = "";
+        state.intakeUploading = true;
+        renderScreen();
+        try {
+          const fd = new FormData();
+          fd.append("file", f);
+          if (cat) fd.append("doc_category", cat);
+          const res = await fetch("/api/valorcare/intake/upload", { method: "POST", body: fd });
+          const payload = await res.json();
+          state.intakeUploading = false;
+          if (res.ok && payload.state) {
+            state.data = payload.state;
+            const extSummary = (payload.extracted && payload.extracted.document_summary) || ("Extracted & attached " + f.name);
+            showToast(extSummary);
+            updateRailAndTopbar();
+            renderScreen();
+          } else {
+            showToast((payload && payload.detail) || "Unable to process uploaded document.");
+            renderScreen();
+          }
+        } catch (_err) {
+          state.intakeUploading = false;
+          showToast("Upload failed. Please check the file and try again.");
           renderScreen();
         }
       },
     });
+
+    function openDocFilePicker(category) {
+      state.intakePendingUploadCategory = category || "";
+      filePicker.value = "";
+      filePicker.click();
+    }
 
     // Slim 5-milestone progress strip mapped directly to the official 8-page 2026 IDVA Application & Health Questionnaire
     const milestonesDef = [
@@ -2893,11 +2919,11 @@
             },
             [
               icon("fact_check", "text-primary"),
-              el("span", { class: "font-title text-title-md text-on-surface", text: "Key Facts Extracted Live From Voice" }),
+              el("span", { class: "font-title text-title-md text-on-surface", text: "Key Facts Extracted Live From Voice & Documents" }),
               el("p", {
                 class: "font-body text-body-md text-muted text-pretty",
                 style: "margin:0; max-width:560px;",
-                text: "Click Start Live Two-Way Interview and speak naturally — verified eligibility, homes, benefits, allergies, and mobility facts appear here automatically as you talk.",
+                text: "Upload a DD-214, H&P, or POA below — or click Start Live Two-Way Interview — and verified eligibility, medications, allergies, and representative facts appear here automatically.",
               }),
             ]
           )
@@ -3264,12 +3290,13 @@
           }),
         ]),
 
-        // Official Required 2026 IDVA Documents Strip (DD-214, H&P + 90-Day Notes, POA/Directives + PDF Previews)
+        // Official Required 2026 IDVA Documents Strip (Real OS File Picker Upload + Live AI/PDF Extraction)
         el("div", { class: "vc-card-low vc-stack-sm", style: "gap:10px;" }, [
           el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
-            el("div", { class: "vc-row" }, [
+            el("div", { class: "vc-row", style: "gap:8px;" }, [
               icon("folder_open", "text-primary"),
-              el("span", { class: "font-label text-label-md text-on-surface", text: "Required Packet Documents:" }),
+              el("span", { class: "font-label text-label-md text-on-surface", text: "Upload Packet Documents (Auto-Extracted Into Intake):" }),
+              state.intakeUploading ? pill("Extracting facts from document…", "warning", "hourglass_top") : null,
             ]),
             el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:6px;" }, [
               filePicker,
@@ -3278,69 +3305,102 @@
                 {
                   type: "button",
                   class: "vc-btn vc-btn-sm " + (reqDocs.dd214 ? "vc-btn-success" : "vc-btn-outline"),
-                  onClick: function () {
-                    attachRequiredDoc("DD-214_Honorable_Discharge.pdf", "dd214", "Verified U.S. Army Vietnam honorable discharge");
-                  },
+                  disabled: Boolean(state.intakeUploading),
+                  title: "Choose a DD-214 PDF or image from your computer to upload & extract service details",
+                  onClick: function () { openDocFilePicker("dd214"); },
                 },
-                [icon(reqDocs.dd214 ? "check_circle" : "military_tech"), el("span", { text: reqDocs.dd214 ? "DD-214 Verified" : "+ DD-214" })]
+                [icon(reqDocs.dd214 ? "check_circle" : "military_tech"), el("span", { text: reqDocs.dd214 ? "DD-214 Uploaded ✓" : "Upload DD-214" })]
               ),
               el(
                 "button",
                 {
                   type: "button",
                   class: "vc-btn vc-btn-sm " + (reqDocs.hp_90d ? "vc-btn-success" : "vc-btn-outline"),
-                  onClick: function () {
-                    attachRequiredDoc("Recent_HP_and_90Day_Progress_Notes.pdf", "hp_90d", "Parsed H&P, 90-day notes, active MAR & vaccines");
-                  },
+                  disabled: Boolean(state.intakeUploading),
+                  title: "Choose an H&P / 90-Day Notes PDF from your computer to upload & extract allergies, meds, and ADLs",
+                  onClick: function () { openDocFilePicker("hp_90d"); },
                 },
-                [icon(reqDocs.hp_90d ? "check_circle" : "description"), el("span", { text: reqDocs.hp_90d ? "H&P + 90-Day Notes" : "+ H&P & 90-Day Notes" })]
+                [icon(reqDocs.hp_90d ? "check_circle" : "description"), el("span", { text: reqDocs.hp_90d ? "H&P + 90-Day Uploaded ✓" : "Upload H&P & 90-Day Notes" })]
               ),
               el(
                 "button",
                 {
                   type: "button",
                   class: "vc-btn vc-btn-sm " + (reqDocs.poa_directives ? "vc-btn-success" : "vc-btn-outline"),
-                  onClick: function () {
-                    attachRequiredDoc("Healthcare_Financial_POA_LivingWill.pdf", "poa_directives", "Legal representative POA & Living Will attached");
-                  },
+                  disabled: Boolean(state.intakeUploading),
+                  title: "Choose a POA / Living Will / POLST PDF from your computer to upload & extract legal representative",
+                  onClick: function () { openDocFilePicker("poa_directives"); },
                 },
-                [icon(reqDocs.poa_directives ? "check_circle" : "gavel"), el("span", { text: reqDocs.poa_directives ? "POA / Directives" : "+ POA / Directives" })]
+                [icon(reqDocs.poa_directives ? "check_circle" : "gavel"), el("span", { text: reqDocs.poa_directives ? "POA / Directives Uploaded ✓" : "Upload POA / Directives" })]
               ),
               el(
                 "button",
                 {
                   type: "button",
                   class: "vc-btn vc-btn-outline vc-btn-sm",
-                  onClick: function () { filePicker.click(); },
+                  disabled: Boolean(state.intakeUploading),
+                  title: "Upload VA Benefits letter, IL 497-0290 form, or other supporting clinical document",
+                  onClick: function () { openDocFilePicker(""); },
                 },
-                [icon("upload_file", "text-primary"), el("span", { text: "Upload PDF" })]
+                [icon("upload_file", "text-primary"), el("span", { text: "Upload Other PDF" })]
               ),
             ]),
           ]),
+
+          // Uploaded & Extracted Files Summary List
+          mediaList.length > 0
+            ? el(
+                "div",
+                { class: "vc-stack-xs", style: "gap:6px; padding-top:8px; border-top:1px solid var(--vc-outline-variant);" },
+                mediaList.map(function (m) {
+                  return el("div", { class: "vc-row-between", style: "background:#ffffff; border:1px solid var(--vc-outline-variant); border-radius:6px; padding:8px 10px; gap:8px; flex-wrap:wrap;" }, [
+                    el("div", { class: "vc-stack-xs", style: "gap:2px; flex:1; min-width:220px;" }, [
+                      el("div", { class: "vc-row", style: "gap:6px;" }, [
+                        icon(m.icon || "description", "text-primary"),
+                        el("strong", { class: "font-title text-title-sm text-on-surface", style: "font-size:13px;", text: m.filename }),
+                        pill(m.status || "Verified", "success"),
+                      ]),
+                      el("span", { class: "font-body text-body-sm text-muted", text: m.meta || "" }),
+                    ]),
+                    m.url
+                      ? el("a", {
+                          href: m.url,
+                          target: "_blank",
+                          rel: "noopener noreferrer",
+                          class: "vc-btn vc-btn-outline vc-btn-sm",
+                          style: "text-decoration:none; min-height:30px; padding:3px 10px;",
+                        }, [icon("open_in_new"), el("span", { text: "View PDF" })])
+                      : null,
+                  ]);
+                })
+              )
+            : null,
+
+          // Downloadable Sample Documents Bar (save to computer to test real upload & extraction)
           el("div", {
             class: "vc-row",
             style: "flex-wrap:wrap; gap:6px; padding-top:8px; border-top:1px solid var(--vc-outline-variant); align-items:center;",
           }, [
-            el("span", { class: "font-label text-label-sm text-muted", text: "Open / Download Packet PDFs:" }),
+            el("span", { class: "font-label text-label-sm text-muted", text: "Download Sample PDFs to Upload:" }),
             ...[
-              { label: "DD-214", file: "DD-214_Honorable_Discharge.pdf" },
-              { label: "H&P & 90-Day Notes (3p)", file: "Recent_HP_and_90Day_Progress_Notes.pdf" },
-              { label: "POA & Living Will (2p)", file: "Healthcare_Financial_POA_LivingWill.pdf" },
+              { label: "DD-214 (Navarro)", file: "DD-214_Honorable_Discharge.pdf" },
+              { label: "DD-214 (Sullivan)", file: "Sullivan_DD214_USN_Korea.pdf" },
+              { label: "H&P & 90-Day Notes", file: "Recent_HP_and_90Day_Progress_Notes.pdf" },
+              { label: "POA & Living Will", file: "Healthcare_Financial_POA_LivingWill.pdf" },
               { label: "VA Rating & Medicare", file: "VA_Benefits_Rating_and_Medicare_Verification.pdf" },
-              { label: "IL 497-0290 Application (2p)", file: "IDVA_2026_Admission_Application_IL497-0290.pdf" },
+              { label: "IL 497-0290 App", file: "IDVA_2026_Admission_Application_IL497-0290.pdf" },
               { label: "Illinois POLST", file: "Illinois_POLST_Advance_Directive.pdf" },
             ].map(function (doc) {
               return el(
                 "a",
                 {
                   href: "/static/docs/" + doc.file,
-                  target: "_blank",
-                  rel: "noopener noreferrer",
+                  download: doc.file,
                   class: "vc-pill neutral",
                   style: "text-decoration:none; cursor:pointer;",
-                  title: "Open " + doc.file + " in a new tab",
+                  title: "Download " + doc.file + " to your computer so you can upload & test extraction",
                 },
-                [icon("picture_as_pdf", "text-primary"), el("span", { text: doc.label })]
+                [icon("download", "text-primary"), el("span", { text: doc.label })]
               );
             }),
           ]),

@@ -22,9 +22,20 @@ from app.models import SBARDraft, TelemetryRecord
 
 
 class MedicalDocumentExtraction(BaseModel):
-    """Structured clinical findings extracted from a medical document or image."""
+    """Structured clinical and intake findings extracted from a medical or admission document."""
 
     document_summary: str
+    veteran_name: str = ""
+    dob: str = ""
+    military_branch: str = ""
+    service_era: str = ""
+    discharge_character: str = ""
+    il_residency_confirmed: bool = False
+    poa_contact: str = ""
+    va_rating_pct: int = 0
+    medicare_ab_active: bool = False
+    mobility_diet: str = ""
+    recent_falls: str = ""
     extracted_medications: list[str] = Field(default_factory=list)
     extracted_diagnoses: list[str] = Field(default_factory=list)
     extracted_allergies: list[str] = Field(default_factory=list)

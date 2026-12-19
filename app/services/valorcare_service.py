@@ -1437,8 +1437,17 @@ class ValorCareService:
         staging["last_asked_step"] = next_q["step"]
 
         if is_opening:
-            en_text = next_q["en"]
-            tr_text = next_q["tr"]
+            if steps_done and next_q["step"] != "veteran_name":
+                prefix_en = (
+                    f"Hi there! I've already extracted {first_name}'s details from your uploaded documents. "
+                    if first_name
+                    else "Hi there! I've already extracted details from your uploaded documents. "
+                )
+                en_text = prefix_en + next_q["en"]
+                tr_text = next_q["tr"]
+            else:
+                en_text = next_q["en"]
+                tr_text = next_q["tr"]
         else:
             # Check if the user asked a direct policy / cost / waitlist / eligibility question
             direct_answer = ""
@@ -2100,22 +2109,35 @@ class ValorCareService:
         mime_type: str = "application/pdf",
         doc_category: str = "",
     ) -> dict[str, Any]:
-        """Record an uploaded multi-modal intake record (parsed by MedGemma 2 when LIVE)."""
-        state = self._load_state()
-        extracted_summary = meta_summary
+        """Parse an uploaded intake document (MedGemma 2 in LIVE mode + real PDF/text extraction) and hydrate intake staging."""
+        from app.services.intake_document_extractor import extract_intake_fields_from_document
 
-        if self.settings.demo_mode.upper() == "LIVE" and file_bytes:
-            med_out = MedGemmaService(self.settings).transcribe_medical_document(
-                document_bytes=file_bytes,
-                mime_type=mime_type,
-                filename=filename,
-            )
-            ext = med_out["extraction"]
-            meds = ", ".join(ext.get("extracted_medications", [])[:3])
-            extracted_summary = (
-                f"{ext.get('document_summary', meta_summary)}"
-                + (f" • Meds: {meds}" if meds else "")
-            )
+        state = self._load_state()
+        staging = state["intake_staging"]
+        extracted_summary = meta_summary
+        ai_extraction: dict[str, Any] | None = None
+        is_polst_name = "polst" in (doc_category or "").lower() or "polst" in (filename or "").lower()
+
+        if self.settings.demo_mode.upper() == "LIVE" and file_bytes and not is_polst_name:
+            try:
+                med_out = MedGemmaService(self.settings).transcribe_medical_document(
+                    document_bytes=file_bytes,
+                    mime_type=mime_type,
+                    filename=filename,
+                )
+                ai_extraction = med_out.get("extraction") or {}
+            except Exception:
+                ai_extraction = None
+
+        doc_ext = extract_intake_fields_from_document(
+            file_bytes=file_bytes,
+            filename=filename,
+            mime_type=mime_type,
+            doc_category=doc_category,
+            ai_extraction=ai_extraction,
+        )
+        if file_bytes or ai_extraction:
+            extracted_summary = doc_ext["document_summary"]
 
         icon_map = {
             "photo": "photo_camera",
@@ -2126,7 +2148,7 @@ class ValorCareService:
         docs_dir = Path(__file__).resolve().parent.parent / "static" / "docs"
         resolved_doc_url = f"/static/docs/{filename}" if (docs_dir / filename).exists() else ""
         if not resolved_doc_url:
-            low_name = (doc_category or filename).lower()
+            low_name = (doc_category or doc_ext["document_type"] or filename).lower()
             if "dd214" in low_name or "dd-214" in low_name:
                 resolved_doc_url = "/static/docs/DD-214_Honorable_Discharge.pdf"
             elif "poa" in low_name or "will" in low_name:
@@ -2140,46 +2162,162 @@ class ValorCareService:
             elif "hp" in low_name or "90" in low_name or "note" in low_name:
                 resolved_doc_url = "/static/docs/Recent_HP_and_90Day_Progress_Notes.pdf"
 
-        new_item = {
-            "id": f"media-{len(state['intake_staging']['uploaded_media']) + 1}",
-            "filename": filename,
-            "icon": icon_map.get(media_type, "description"),
-            "meta": extracted_summary,
-            "status": "Ready",
-            "url": resolved_doc_url,
-        }
-        state["intake_staging"]["uploaded_media"].insert(0, new_item)
-
-        # Auto-mark official 2026 IDVA required packet documents & milestones
-        form26 = state["intake_staging"].setdefault("idva_form_2026", {})
+        # Hydrate intake_staging, idva_form_2026, rule_signals, milestones & intake_steps_done from real extracted data!
+        form26 = staging.setdefault("idva_form_2026", {})
         req_docs = form26.setdefault("required_docs", {"dd214": False, "hp_90d": False, "poa_directives": False})
-        milestones = set(state["intake_staging"].setdefault("milestones_completed", []))
-        cat = (doc_category or filename).lower()
+        signals = staging.setdefault("rule_signals", {})
+        milestones = set(staging.setdefault("milestones_completed", []))
+        steps_done = set(staging.setdefault("intake_steps_done", []))
+        fields_updated: list[str] = []
+
+        if doc_ext["veteran_name"]:
+            staging["full_name"] = doc_ext["veteran_name"]
+            steps_done.add("veteran_name")
+            fields_updated.append("veteran_name")
+        if doc_ext["dob"]:
+            staging["dob"] = doc_ext["dob"]
+            fields_updated.append("dob")
+        if doc_ext["military_branch"] or doc_ext["service_era"]:
+            svc_parts = [p for p in (doc_ext["military_branch"], doc_ext["service_era"]) if p]
+            staging["service_era"] = " • ".join(svc_parts)
+            steps_done.add("military_service")
+            milestones.add("eligibility")
+            fields_updated.append("military_service")
+        if doc_ext["discharge_character"]:
+            form26["discharge_type"] = f"{doc_ext['discharge_character']} (DD-214 Extracted)"
+            fields_updated.append("discharge_type")
+        if doc_ext["active_duty_verified"]:
+            signals["active_duty_verified"] = True
+            steps_done.add("military_service")
+            milestones.add("eligibility")
+        if doc_ext["wartime_priority"]:
+            signals["wartime_priority"] = True
+        if doc_ext["il_residency_verified"]:
+            signals["il_residency_verified"] = True
+            steps_done.add("il_residency")
+            milestones.add("eligibility")
+            if doc_ext["il_county"]:
+                form26["il_residency_12mo"] = f"Confirmed — Continuous Illinois Resident ({doc_ext['il_county']})"
+            fields_updated.append("il_residency")
+        if doc_ext["poa_contact"]:
+            staging["poa"] = doc_ext["poa_contact"]
+            steps_done.add("poa_contact")
+            milestones.add("family_care")
+            fields_updated.append("poa_contact")
+        if doc_ext["advance_directives"]:
+            form26["advance_directives"] = doc_ext["advance_directives"]
+            milestones.add("benefits_directives")
+            fields_updated.append("advance_directives")
+        if int(doc_ext["va_rating_pct"] or 0) > 0:
+            pct = int(doc_ext["va_rating_pct"])
+            signals["va_rating_pct"] = pct
+            form26["va_claim_rating"] = f"VA Service-Connected Rating: {pct}%" + (
+                " ($0/mo under 38 CFR § 51.41)" if pct >= 70 else ""
+            )
+            steps_done.add("benefits_va")
+            milestones.add("benefits_directives")
+            fields_updated.append("va_rating_pct")
+        if doc_ext["medicare_ab_verified"]:
+            signals["medicare_ab_verified"] = True
+            form26["medicare_ab"] = "Medicare Part A & Part B Active (Verified from Document)"
+            steps_done.add("benefits_va")
+            milestones.add("benefits_directives")
+            fields_updated.append("medicare_ab")
+        if doc_ext["diagnoses"]:
+            staging["diagnosis"] = doc_ext["diagnoses"]
+            fields_updated.append("diagnosis")
+        if doc_ext["allergies"]:
+            allerg_list = list(doc_ext["allergies"])
+            staging["live_allergies"] = allerg_list
+            staging["allergies"] = ", ".join(allerg_list)
+            steps_done.add("meds_allergies")
+            milestones.add("health_adls")
+            fields_updated.append("allergies")
+        if doc_ext["medications"]:
+            meds_list = list(doc_ext["medications"])
+            staging["live_meds"] = meds_list
+            staging["reconciled_meds"] = meds_list
+            steps_done.add("meds_allergies")
+            milestones.add("health_adls")
+            fields_updated.append("medications")
+        if doc_ext["mobility_diet"]:
+            staging["mobility_diet"] = doc_ext["mobility_diet"]
+            staging["live_mobility_summary"] = doc_ext["mobility_diet"]
+            steps_done.add("mobility_safety")
+            milestones.add("health_adls")
+            fields_updated.append("mobility_diet")
+        if doc_ext["recent_falls"]:
+            form26["recent_falls"] = doc_ext["recent_falls"]
+            staging["live_falls_summary"] = doc_ext["recent_falls"]
+            steps_done.add("mobility_safety")
+            milestones.add("health_adls")
+            fields_updated.append("recent_falls")
+        if doc_ext["vaccinations"]:
+            form26["vaccinations"] = doc_ext["vaccinations"]
+            milestones.add("health_adls")
+            fields_updated.append("vaccinations")
+        if doc_ext["selected_homes"]:
+            staging["selected_homes"] = list(doc_ext["selected_homes"])
+            staging["home_id"] = doc_ext["selected_homes"][0]
+            steps_done.add("homes_confirm")
+            fields_updated.append("selected_homes")
+
+        # Mark official 2026 IDVA required packet documents & milestones
+        cat = (doc_category or doc_ext["document_type"] or filename).lower()
         if "dd214" in cat or "dd-214" in cat or "discharge_cert" in cat:
             req_docs["dd214"] = True
             milestones.add("eligibility")
-            state["intake_staging"].setdefault("rule_signals", {})["active_duty_verified"] = True
+            signals["active_duty_verified"] = True
         elif "poa" in cat or "polst" in cat or "directive" in cat or "will" in cat:
             req_docs["poa_directives"] = True
             milestones.add("benefits_directives")
+        elif "497" in cat or "il497" in cat:
+            milestones.add("eligibility")
+            milestones.add("family_care")
         elif "benefit" in cat or "medicare" in cat:
             milestones.add("benefits_directives")
-            state["intake_staging"].setdefault("rule_signals", {})["medicare_ab_verified"] = True
+            signals["medicare_ab_verified"] = True
         else:
             req_docs["hp_90d"] = True
             milestones.add("health_adls")
         if all(req_docs.values()):
             milestones.add("packet_docs")
-        state["intake_staging"]["milestones_completed"] = sorted(milestones)
+
+        staging["milestones_completed"] = sorted(milestones)
+        staging["intake_steps_done"] = sorted(steps_done)
+
+        new_item = {
+            "id": f"media-{len(staging['uploaded_media']) + 1}",
+            "filename": filename,
+            "icon": icon_map.get(media_type, "description"),
+            "meta": extracted_summary,
+            "status": "Verified" if fields_updated else "Ready",
+            "url": resolved_doc_url,
+            "document_type": doc_ext["document_type"],
+            "extracted_badges": doc_ext["extracted_badges"][:6],
+            "fields_updated": fields_updated,
+        }
+        staging["uploaded_media"].insert(0, new_item)
+
         self._sync_captured_facts(
-            state["intake_staging"],
-            set(state["intake_staging"].get("intake_steps_done") or []),
-            "",
+            staging,
+            steps_done,
+            doc_ext.get("raw_text", ""),
             is_scripted=False,
         )
 
         self._save_state(state)
-        return {"item": new_item, "uploaded_media": state["intake_staging"]["uploaded_media"]}
+        return {
+            "item": new_item,
+            "uploaded_media": staging["uploaded_media"],
+            "extracted": {
+                "document_type": doc_ext["document_type"],
+                "document_summary": doc_ext["document_summary"],
+                "extracted_badges": doc_ext["extracted_badges"],
+                "fields_updated": fields_updated,
+                "polst_requires_visual_review": doc_ext["polst_requires_visual_review"],
+            },
+        }
 
     def send_intake_interview_message(
         self,

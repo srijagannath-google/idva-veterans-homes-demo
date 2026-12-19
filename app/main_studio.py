@@ -711,7 +711,11 @@ def valorcare_add_quick_media(req: ValorCareMediaQuickRequest, request: Request)
 
 
 @app.post("/api/valorcare/intake/upload")
-async def valorcare_upload_file(file: Annotated[UploadFile, File()], request: Request) -> dict[str, Any]:
+async def valorcare_upload_file(
+    file: Annotated[UploadFile, File()],
+    request: Request,
+    doc_category: Annotated[str, Form()] = "",
+) -> dict[str, Any]:
     vc = _vc()
     data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
@@ -738,7 +742,14 @@ async def valorcare_upload_file(file: Annotated[UploadFile, File()], request: Re
     )
     size_mb = max(round(len(data) / (1024 * 1024), 1), 0.1)
     summary = f"{mtype.upper()} • {size_mb} MB • Clinical details extracted for admission baseline"
-    res = vc.add_intake_media(fname, mtype, summary, file_bytes=data, mime_type=mime)
+    res = vc.add_intake_media(
+        fname,
+        mtype,
+        summary,
+        file_bytes=data,
+        mime_type=mime,
+        doc_category=doc_category,
+    )
     return {**res, "state": _state_for_req(vc, request)}
 
 
