@@ -715,6 +715,7 @@ async def valorcare_upload_file(
     file: Annotated[UploadFile, File()],
     request: Request,
     doc_category: Annotated[str, Form()] = "",
+    replace_media_id: Annotated[str, Form()] = "",
 ) -> dict[str, Any]:
     vc = _vc()
     data = await file.read()
@@ -749,8 +750,34 @@ async def valorcare_upload_file(
         file_bytes=data,
         mime_type=mime,
         doc_category=doc_category,
+        replace_media_id=replace_media_id,
     )
     return {**res, "state": _state_for_req(vc, request)}
+
+
+@app.delete("/api/valorcare/intake/media/{media_id}")
+def valorcare_delete_intake_media(media_id: str, request: Request) -> dict[str, Any]:
+    vc = _vc()
+    try:
+        res = vc.delete_intake_media(media_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {**res, "state": _state_for_req(vc, request)}
+
+
+@app.get("/api/valorcare/intake/media/{media_id}/file")
+def valorcare_serve_uploaded_media_file(media_id: str) -> Response:
+    vc = _vc()
+    try:
+        raw_bytes, mime_type, filename = vc.get_uploaded_media_file(media_id)
+    except (KeyError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    safe_fn = re.sub(r"[^A-Za-z0-9._\-]", "_", filename)
+    return Response(
+        content=raw_bytes,
+        media_type=mime_type,
+        headers={"Content-Disposition": f'inline; filename="{safe_fn}"'},
+    )
 
 
 class ValorCareIntakeConfigureRequest(BaseModel):

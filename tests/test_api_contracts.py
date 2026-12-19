@@ -1163,3 +1163,146 @@ def test_track_a_session_isolation_rbac_compliance_and_scheduler_guards(isolated
 
     # Clean reset
     client_exec.post("/api/demo/reset")
+
+
+def test_intake_document_lifecycle_view_replace_delete_and_state_per_home_packets(
+    isolated_replay_env: Path,
+) -> None:
+    """Verify View, Replace (versioning), Delete, and State-accurate per-location Illinois packet checklists."""
+    client = TestClient(studio_app)
+    client.post("/api/demo/reset")
+    client.post("/api/valorcare/auth/switch", json={"profile_id": "public_guest"})
+
+    # 1. Upload DD-214 (v1) -> verify exact uploaded bytes served via GET /api/valorcare/intake/media/{id}/file
+    dd214_v1_bytes = client.get("/static/docs/DD-214_Honorable_Discharge.pdf").content
+    up1 = client.post(
+        "/api/valorcare/intake/upload",
+        data={"doc_category": "dd214"},
+        files={"file": ("DD-214_Navarro_v1.pdf", dd214_v1_bytes, "application/pdf")},
+    )
+    assert up1.status_code == 200
+    body1 = up1.json()
+    item1 = body1["item"]
+    assert item1["slot_key"] == "dd214"
+    assert item1["version"] == 1
+    assert item1["url"] == f"/api/valorcare/intake/media/{item1['id']}/file"
+    assert body1["state"]["intake_staging"]["full_name"] == "Navarro, Hector R."
+
+    served1 = client.get(item1["url"])
+    assert served1.status_code == 200
+    assert served1.content == dd214_v1_bytes
+
+    # 2. Replace DD-214 with new version (Patricia Grant 70% USAF) -> single slot updated cleanly, version == 2
+    grant_resp = client.get("/static/docs/DD-214_Patricia_Grant_USAF_GulfWar.pdf")
+    assert grant_resp.status_code == 200
+    dd214_v2_bytes = grant_resp.content
+    up2 = client.post(
+        "/api/valorcare/intake/upload",
+        data={"doc_category": "dd214", "replace_media_id": item1["id"]},
+        files={"file": ("DD-214_Grant_USAF_v2.pdf", dd214_v2_bytes, "application/pdf")},
+    )
+    assert up2.status_code == 200
+    body2 = up2.json()
+    assert body2["replaced"] is True
+    item2 = body2["item"]
+    assert item2["version"] == 2
+    assert item2["filename"] == "DD-214_Grant_USAF_v2.pdf"
+    dd214_items = [m for m in body2["state"]["intake_staging"]["uploaded_media"] if m["slot_key"] == "dd214"]
+    assert len(dd214_items) == 1
+    assert body2["state"]["intake_staging"]["full_name"] == "Grant, Patricia A."
+    assert client.get(item2["url"]).content == dd214_v2_bytes
+    # Old replaced file is cleaned up
+    assert client.get(item1["url"]).status_code == 404
+
+    # 3. Delete uploaded DD-214 -> removed cleanly, required_docs.dd214 flips False, file returns 404
+    del_resp = client.delete(f"/api/valorcare/intake/media/{item2['id']}")
+    assert del_resp.status_code == 200
+    del_body = del_resp.json()
+    assert del_body["deleted"] is True
+    assert del_body["state"]["intake_staging"]["uploaded_media"] == []
+    assert del_body["state"]["intake_staging"]["idva_form_2026"]["required_docs"]["dd214"] is False
+    assert client.get(item2["url"]).status_code == 404
+
+    # 4. State of Illinois Per-Location Packet Requirements match official IDVA statutory differences!
+    # 4a. Quincy Independent Living (20 ILCS 2805/2.01(d)) -> NO 90-day SNF pack, NO PASRR (uses Domiciliary gate)
+    cfg_il = client.post(
+        "/api/valorcare/intake/configure",
+        json={"selected_homes": ["quincy", "anna"], "applicant_type": "veteran", "care_level": "independent_living"},
+    )
+    assert cfg_il.status_code == 200
+    pkts_il = cfg_il.json()["state"]["intake_staging"]["per_home_packets"]
+    q_il = pkts_il["quincy"]
+    assert "20 ILCS 2805/2.01(d)" in q_il["statutory_standard"]
+    assert "217" in q_il["adjutant_fax"] and "222-8641" in q_il["adjutant_fax"]
+    q_keys = {d["key"] for d in q_il["required_documents"]}
+    assert "dd214" in q_keys and "hp_60d" in q_keys and "immunizations_tb" in q_keys and "financial_insurance" in q_keys
+    assert "snf_90d" not in q_keys
+    assert any("Domiciliary" in g["title"] for g in q_il["admission_day_gates"])
+    assert not any("PASRR" in g["title"] for g in q_il["admission_day_gates"])
+
+    # 4b. Spouse at Quincy & Anna -> adds Certified Marriage Cert (>= 5 yrs) + 20 ILCS 2805/2.05 Spouse Trust Account
+    cfg_sp = client.post(
+        "/api/valorcare/intake/configure",
+        json={"selected_homes": ["quincy", "anna"], "applicant_type": "spouse", "care_level": "skilled_nursing"},
+    )
+    assert cfg_sp.status_code == 200
+    a_sp = cfg_sp.json()["state"]["intake_staging"]["per_home_packets"]["anna"]
+    assert any("20 ILCS 2805/2.05" in f["code"] for f in a_sp["state_and_va_forms"])
+    assert any(d["key"] == "dependent_proof" and "Marriage Certificate" in d["title"] for d in a_sp["required_documents"])
+    assert "(618) 833-3603" in a_sp["adjutant_fax"]
+
+    # 4c. Chicago & LaSalle Memory Care (20 ILCS 2805/2.01(e)) -> requires 90-day SNF, Memory Care eval & PASRR!
+    cfg_mc = client.post(
+        "/api/valorcare/intake/configure",
+        json={"selected_homes": ["chicago", "lasalle"], "applicant_type": "gold_star_parent", "care_level": "memory_care"},
+    )
+    assert cfg_mc.status_code == 200
+    chi_mc = cfg_mc.json()["state"]["intake_staging"]["per_home_packets"]["chicago"]
+    assert "20 ILCS 2805/2.01(e)" in chi_mc["statutory_standard"]
+    chi_keys = {d["key"] for d in chi_mc["required_documents"]}
+    assert {"dd214", "hp_60d", "snf_90d", "immunizations_tb", "financial_insurance", "poa_directives", "memory_care_eval", "dependent_proof"}.issubset(chi_keys)
+    assert any("PASRR" in g["title"] for g in chi_mc["admission_day_gates"])
+    assert any("Gold Star" in d["title"] for d in chi_mc["required_documents"])
+    form_codes = {f["code"] for f in chi_mc["state_and_va_forms"]}
+    assert {"IL 497-0290", "IL 497-0462", "VA Form 10-10EZ & 10-10SH"}.issubset(form_codes)
+
+    # 5. Re-upload real DD-214 & H&P, submit multi-home packets -> queued apps retain state_packet_checklist + real file URLs!
+    client.post(
+        "/api/valorcare/intake/configure",
+        json={"selected_homes": ["quincy", "lasalle"], "applicant_type": "veteran", "care_level": "skilled_nursing"},
+    )
+    up_dd = client.post(
+        "/api/valorcare/intake/upload",
+        data={"doc_category": "dd214"},
+        files={"file": ("DD-214_Honorable_Discharge.pdf", dd214_v1_bytes, "application/pdf")},
+    )
+    assert up_dd.status_code == 200
+    dd_url = up_dd.json()["item"]["url"]
+
+    hp_bytes = client.get("/static/docs/Recent_HP_and_90Day_Progress_Notes.pdf").content
+    up_hp = client.post(
+        "/api/valorcare/intake/upload",
+        data={"doc_category": "hp_90d"},
+        files={"file": ("Recent_HP_and_90Day_Progress_Notes.pdf", hp_bytes, "application/pdf")},
+    )
+    assert up_hp.status_code == 200
+    # H&P contains TB/Mantoux & vaccines -> immunizations_tb auto-verified via H&P!
+    slots_after_hp = {s["slot_key"]: s for s in up_hp.json()["state"]["intake_staging"]["upload_slots"]}
+    assert slots_after_hp["immunizations_tb"]["verified"] is True
+    assert slots_after_hp["immunizations_tb"]["included_in_hp"] is True
+
+    sub = client.post(
+        "/api/valorcare/intake/submit-multi-home",
+        json={"selected_homes": ["quincy", "lasalle"], "applicant_type": "veteran", "care_level_code": "skilled_nursing"},
+    )
+    assert sub.status_code == 200
+    created_apps = sub.json()["applications"]
+    assert len(created_apps) == 2
+    for app_rec in created_apps:
+        chk = app_rec["state_packet_checklist"]
+        assert chk["home_id"] == app_rec["home_id"]
+        dd_req = next(d for d in chk["required_documents"] if d["key"] == "dd214")
+        assert dd_req["verified"] is True
+        assert dd_req["uploaded_file"]["url"] == dd_url
+
+    client.post("/api/demo/reset")

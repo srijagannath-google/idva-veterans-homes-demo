@@ -29,6 +29,7 @@ import sqlite3
 import subprocess
 import tempfile
 import threading
+import uuid
 import wave
 from datetime import datetime
 from pathlib import Path
@@ -51,6 +52,8 @@ from app.services.idva_home_rules import (
     HOME_PROFILES,
     STAGE_META_BY_CODE,
     STATEWIDE_IDVA_RULES,
+    build_home_packet_requirements,
+    build_unified_upload_slots,
     check_home_fit,
     compute_priority_tier,
     estimate_monthly_fee_summary,
@@ -397,6 +400,8 @@ class ValorCareService:
         self.store = store
         self.db_path = Path(settings.offline_sqlite_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.upload_dir = self.db_path.parent / "uploaded_intake_docs"
+        self.upload_dir.mkdir(parents=True, exist_ok=True)
         self._init_table()
 
     def _connect(self) -> sqlite3.Connection:
@@ -460,6 +465,12 @@ class ValorCareService:
     def reset_workspace(self) -> dict[str, Any]:
         """Reset both ValorCare workspace and shared overlay state cleanly."""
         self.store.reset_state()
+        if self.upload_dir.exists():
+            for old_f in self.upload_dir.glob("*"):
+                try:
+                    old_f.unlink()
+                except OSError:
+                    pass
         seed = load_valorcare_seed()
         self._recompute_waitlists(seed)
         return self._save_state(seed)
@@ -853,6 +864,77 @@ class ValorCareService:
         staging["multi_home_evaluation"] = self._evaluate_multi_home(staging)
         staging["live_extracted_facts"] = self._build_live_extracted_facts(staging)
 
+        sel_homes = [
+            str(h).lower()
+            for h in (staging.get("selected_homes") or [staging.get("home_id") or "quincy"])
+            if str(h).lower() in HOME_PROFILES
+        ] or ["quincy"]
+        stg_app_type = str(staging.get("applicant_type") or "veteran")
+        stg_care = str(staging.get("care_level_code") or "skilled_nursing")
+        stg_form26 = staging.get("idva_form_2026") or {}
+        stg_req_docs = stg_form26.get("required_docs") or {}
+        stg_signals = staging.get("rule_signals") or {}
+        stg_media = staging.get("uploaded_media") or []
+
+        staging["upload_slots"] = build_unified_upload_slots(
+            selected_homes=sel_homes,
+            applicant_type=stg_app_type,
+            care_level=stg_care,
+            uploaded_media=stg_media,
+            req_docs=stg_req_docs,
+            signals=stg_signals,
+        )
+        staging["per_home_packets"] = {
+            hid: build_home_packet_requirements(
+                home_id=hid,
+                applicant_type=stg_app_type,
+                care_level=stg_care,
+                uploaded_media=stg_media,
+                req_docs=stg_req_docs,
+                signals=stg_signals,
+                form_details=stg_form26,
+            )
+            for hid in sel_homes
+        }
+
+        # Enrich every queued application with its exact State of Illinois per-location packet checklist
+        for app_rec in state.get("admissions_applications", []):
+            if not app_rec.get("state_packet_checklist"):
+                pseudo_media = [
+                    {
+                        "id": f"att-{idx}",
+                        "filename": att.get("filename", ""),
+                        "url": att.get("url") or (
+                            f"/static/docs/{att.get('filename', '')}"
+                            if (Path(__file__).resolve().parent.parent / "static" / "docs" / str(att.get("filename", ""))).exists()
+                            else ""
+                        ),
+                        "slot_key": att.get("slot_key", ""),
+                        "meta": att.get("label", ""),
+                        "version": att.get("version", 1),
+                    }
+                    for idx, att in enumerate(app_rec.get("attachments") or [])
+                    if att.get("verified")
+                ]
+                app_rec["state_packet_checklist"] = build_home_packet_requirements(
+                    home_id=str(app_rec.get("home_id") or "quincy"),
+                    applicant_type=str(app_rec.get("applicant_type") or "veteran"),
+                    care_level=str(app_rec.get("care_level_code") or "skilled_nursing"),
+                    uploaded_media=pseudo_media,
+                    req_docs={
+                        "dd214": any("dd-214" in str(a.get("label", "")).lower() and a.get("verified") for a in (app_rec.get("attachments") or [])),
+                        "hp_90d": any(("h&p" in str(a.get("label", "")).lower() or "90-day" in str(a.get("label", "")).lower()) and a.get("verified") for a in (app_rec.get("attachments") or [])),
+                        "poa_directives": any(("poa" in str(a.get("label", "")).lower() or "directive" in str(a.get("label", "")).lower()) and a.get("verified") for a in (app_rec.get("attachments") or [])),
+                        "immunizations_tb": bool((app_rec.get("form_details") or {}).get("vaccinations")),
+                        "financial_insurance": bool((app_rec.get("form_details") or {}).get("medicare_ab")),
+                    },
+                    signals={
+                        "medicare_ab_verified": bool((app_rec.get("form_details") or {}).get("medicare_ab")),
+                        "va_rating_pct": int(app_rec.get("va_rating_pct") or 0),
+                    },
+                    form_details=app_rec.get("form_details") or {},
+                )
+
         # Evaluate P.A. 100-0632 24-hour infectious disease reporting compliance + live step attestations
         pa_notice = evaluate_infectious_disease_notice(
             cases_in_30_days=2,
@@ -1235,15 +1317,21 @@ class ValorCareService:
             attached_names.append("H&P + 90-Day Notes")
         if req_docs.get("poa_directives"):
             attached_names.append("POA / Directives")
+        if req_docs.get("financial_insurance"):
+            attached_names.append("Financial / VA & Medicare")
+        if req_docs.get("dependent_proof"):
+            attached_names.append("Dependent / Gold Star Proof")
         if attached_names:
             captured["documents"] = {
                 "key": "documents",
-                "label": "Attached Packet Documents",
+                "label": "Uploaded Packet Documents",
                 "icon": "folder_open",
                 "value": ", ".join(attached_names),
-                "detail": f"{len(attached_names)}/3 pre-review documents attached",
-                "tone": "success" if len(attached_names) == 3 else "secondary",
+                "detail": f"{len(staging.get('uploaded_media') or []) or len(attached_names)} uploaded file(s) verified",
+                "tone": "success" if len(attached_names) >= 3 else "secondary",
             }
+        else:
+            captured.pop("documents", None)
 
     def _build_live_extracted_facts(self, staging: dict[str, Any]) -> list[dict[str, str]]:
         """Assemble ordered live-extracted fact cards populated strictly from spoken intake & docs."""
@@ -2100,6 +2188,72 @@ class ValorCareService:
             "rules_evaluation": staging["rules_evaluation"],
         }
 
+    def _resolve_upload_slot(self, doc_category: str, detected_type: str, filename: str) -> str:
+        cat = (doc_category or detected_type or filename or "").strip().lower()
+        if "dd214" in cat or "dd-214" in cat or "discharge_cert" in cat:
+            return "dd214"
+        if "polst" in cat:
+            return "polst"
+        if "poa" in cat or "directive" in cat or "will" in cat or "guardian" in cat:
+            return "poa_directives"
+        if "financial" in cat or "benefit" in cat or "medicare" in cat or "insurance" in cat or "tax" in cat:
+            return "financial_insurance"
+        if "immun" in cat or "vaccin" in cat or "mantoux" in cat or "tb_" in cat or cat == "tb":
+            return "immunizations_tb"
+        if "dependent" in cat or "marriage" in cat or "death" in cat or "gold_star" in cat or "goldstar" in cat:
+            return "dependent_proof"
+        if "497" in cat or "il497" in cat:
+            return "il497_app"
+        if "hp" in cat or "90d" in cat or "90-day" in cat or "90day" in cat or "note" in cat or "clinical" in cat:
+            return "hp_90d"
+        return "other"
+
+    def _recompute_doc_flags_from_media(self, staging: dict[str, Any]) -> None:
+        """Recompute required_docs flags strictly from currently uploaded files."""
+        form26 = staging.setdefault("idva_form_2026", {})
+        media = staging.get("uploaded_media") or []
+        flags = {
+            "dd214": False,
+            "hp_90d": False,
+            "poa_directives": False,
+            "financial_insurance": False,
+            "immunizations_tb": False,
+            "dependent_proof": False,
+        }
+        for item in media:
+            sk = self._resolve_upload_slot(
+                str(item.get("slot_key") or ""),
+                str(item.get("document_type") or ""),
+                str(item.get("filename") or ""),
+            )
+            if sk == "dd214":
+                flags["dd214"] = True
+            elif sk == "hp_90d":
+                flags["hp_90d"] = True
+                if "vaccinations" in (item.get("fields_updated") or []) or "tb" in str(item.get("meta") or "").lower():
+                    flags["immunizations_tb"] = True
+            elif sk in ("poa_directives", "polst"):
+                flags["poa_directives"] = True
+            elif sk == "financial_insurance":
+                flags["financial_insurance"] = True
+            elif sk == "immunizations_tb":
+                flags["immunizations_tb"] = True
+            elif sk == "dependent_proof":
+                flags["dependent_proof"] = True
+            elif sk == "il497_app":
+                # Official application summary covers demographics & form check
+                pass
+            else:
+                flags["hp_90d"] = True
+
+        form26["required_docs"] = flags
+        milestones = set(staging.setdefault("milestones_completed", []))
+        if all(flags[k] for k in ("dd214", "hp_90d", "poa_directives")):
+            milestones.add("packet_docs")
+        else:
+            milestones.discard("packet_docs")
+        staging["milestones_completed"] = sorted(milestones)
+
     def add_intake_media(
         self,
         filename: str,
@@ -2108,6 +2262,7 @@ class ValorCareService:
         file_bytes: bytes | None = None,
         mime_type: str = "application/pdf",
         doc_category: str = "",
+        replace_media_id: str = "",
     ) -> dict[str, Any]:
         """Parse an uploaded intake document (MedGemma 2 in LIVE mode + real PDF/text extraction) and hydrate intake staging."""
         from app.services.intake_document_extractor import extract_intake_fields_from_document
@@ -2139,32 +2294,82 @@ class ValorCareService:
         if file_bytes or ai_extraction:
             extracted_summary = doc_ext["document_summary"]
 
+        slot_key = self._resolve_upload_slot(doc_category, doc_ext["document_type"], filename)
+        slot_labels = {
+            "dd214": "DD Form 214",
+            "hp_90d": "H&P & 90-Day Clinical Notes",
+            "poa_directives": "POA & Advance Directives",
+            "financial_insurance": "Financial, VA Rating & Medicare",
+            "immunizations_tb": "Immunizations & TB Screening",
+            "dependent_proof": "Dependent / Gold Star Proof",
+            "polst": "Illinois POLST Scan",
+            "il497_app": "IDVA Form IL 497-0290",
+            "other": "Supporting Clinical Record",
+        }
+
         icon_map = {
             "photo": "photo_camera",
             "pdf": "description",
             "audio": "graphic_eq",
             "video": "videocam",
         }
-        docs_dir = Path(__file__).resolve().parent.parent / "static" / "docs"
-        resolved_doc_url = f"/static/docs/{filename}" if (docs_dir / filename).exists() else ""
-        if not resolved_doc_url:
-            low_name = (doc_category or doc_ext["document_type"] or filename).lower()
-            if "dd214" in low_name or "dd-214" in low_name:
+
+        # Handle Replace / New Version cleanly!
+        media_list: list[dict[str, Any]] = staging.setdefault("uploaded_media", [])
+        prev_version = 0
+        single_slots = {"dd214", "hp_90d", "poa_directives", "financial_insurance", "immunizations_tb", "dependent_proof", "polst"}
+        replaced_idx = -1
+        if replace_media_id:
+            for idx, existing in enumerate(media_list):
+                if existing.get("id") == replace_media_id:
+                    replaced_idx = idx
+                    slot_key = str(existing.get("slot_key") or slot_key)
+                    break
+        elif slot_key in single_slots:
+            for idx, existing in enumerate(media_list):
+                if existing.get("slot_key") == slot_key:
+                    replaced_idx = idx
+                    break
+
+        if replaced_idx >= 0:
+            old_item = media_list.pop(replaced_idx)
+            prev_version = int(old_item.get("version") or 1)
+            old_bin = self.upload_dir / f"{old_item.get('id', '')}.bin"
+            if old_bin.exists():
+                try:
+                    old_bin.unlink()
+                except OSError:
+                    pass
+
+        media_id = f"media-{uuid.uuid4().hex[:10]}"
+        size_kb = max(round(len(file_bytes) / 1024.0, 1), 0.1) if file_bytes else 0.0
+        now_lbl = datetime.now().strftime("%H:%M CST")
+
+        # Save actual uploaded bytes so "View" opens the exact uploaded document!
+        resolved_doc_url = ""
+        if file_bytes:
+            self.upload_dir.mkdir(parents=True, exist_ok=True)
+            (self.upload_dir / f"{media_id}.bin").write_bytes(file_bytes)
+            resolved_doc_url = f"/api/valorcare/intake/media/{media_id}/file"
+        else:
+            docs_dir = Path(__file__).resolve().parent.parent / "static" / "docs"
+            if (docs_dir / filename).exists():
+                resolved_doc_url = f"/static/docs/{filename}"
+            elif slot_key == "dd214":
                 resolved_doc_url = "/static/docs/DD-214_Honorable_Discharge.pdf"
-            elif "poa" in low_name or "will" in low_name:
+            elif slot_key == "poa_directives":
                 resolved_doc_url = "/static/docs/Healthcare_Financial_POA_LivingWill.pdf"
-            elif "polst" in low_name:
+            elif slot_key == "polst":
                 resolved_doc_url = "/static/docs/Illinois_POLST_Advance_Directive.pdf"
-            elif "benefit" in low_name or "medicare" in low_name or "va_" in low_name:
+            elif slot_key == "financial_insurance":
                 resolved_doc_url = "/static/docs/VA_Benefits_Rating_and_Medicare_Verification.pdf"
-            elif "497" in low_name or "application" in low_name:
+            elif slot_key == "il497_app":
                 resolved_doc_url = "/static/docs/IDVA_2026_Admission_Application_IL497-0290.pdf"
-            elif "hp" in low_name or "90" in low_name or "note" in low_name:
+            else:
                 resolved_doc_url = "/static/docs/Recent_HP_and_90Day_Progress_Notes.pdf"
 
         # Hydrate intake_staging, idva_form_2026, rule_signals, milestones & intake_steps_done from real extracted data!
         form26 = staging.setdefault("idva_form_2026", {})
-        req_docs = form26.setdefault("required_docs", {"dd214": False, "hp_90d": False, "poa_directives": False})
         signals = staging.setdefault("rule_signals", {})
         milestones = set(staging.setdefault("milestones_completed", []))
         steps_done = set(staging.setdefault("intake_steps_done", []))
@@ -2262,42 +2467,40 @@ class ValorCareService:
             steps_done.add("homes_confirm")
             fields_updated.append("selected_homes")
 
-        # Mark official 2026 IDVA required packet documents & milestones
-        cat = (doc_category or doc_ext["document_type"] or filename).lower()
-        if "dd214" in cat or "dd-214" in cat or "discharge_cert" in cat:
-            req_docs["dd214"] = True
+        if slot_key == "dd214":
             milestones.add("eligibility")
             signals["active_duty_verified"] = True
-        elif "poa" in cat or "polst" in cat or "directive" in cat or "will" in cat:
-            req_docs["poa_directives"] = True
+        elif slot_key in ("poa_directives", "polst", "financial_insurance"):
             milestones.add("benefits_directives")
-        elif "497" in cat or "il497" in cat:
-            milestones.add("eligibility")
-            milestones.add("family_care")
-        elif "benefit" in cat or "medicare" in cat:
-            milestones.add("benefits_directives")
-            signals["medicare_ab_verified"] = True
-        else:
-            req_docs["hp_90d"] = True
+            if slot_key == "financial_insurance":
+                signals["medicare_ab_verified"] = True
+        elif slot_key in ("hp_90d", "immunizations_tb"):
             milestones.add("health_adls")
-        if all(req_docs.values()):
-            milestones.add("packet_docs")
-
-        staging["milestones_completed"] = sorted(milestones)
-        staging["intake_steps_done"] = sorted(steps_done)
+        elif slot_key in ("dependent_proof", "il497_app"):
+            milestones.add("eligibility")
 
         new_item = {
-            "id": f"media-{len(staging['uploaded_media']) + 1}",
+            "id": media_id,
             "filename": filename,
+            "mime_type": mime_type or "application/pdf",
+            "slot_key": slot_key,
+            "slot_label": slot_labels.get(slot_key, "Supporting Record"),
+            "version": prev_version + 1,
+            "uploaded_at": now_lbl,
+            "size_kb": size_kb,
             "icon": icon_map.get(media_type, "description"),
             "meta": extracted_summary,
-            "status": "Verified" if fields_updated else "Ready",
+            "status": "Replaced (v" + str(prev_version + 1) + ")" if prev_version else ("Verified" if fields_updated else "Uploaded"),
             "url": resolved_doc_url,
             "document_type": doc_ext["document_type"],
             "extracted_badges": doc_ext["extracted_badges"][:6],
             "fields_updated": fields_updated,
         }
-        staging["uploaded_media"].insert(0, new_item)
+        media_list.insert(0, new_item)
+
+        staging["milestones_completed"] = sorted(milestones)
+        staging["intake_steps_done"] = sorted(steps_done)
+        self._recompute_doc_flags_from_media(staging)
 
         self._sync_captured_facts(
             staging,
@@ -2309,6 +2512,7 @@ class ValorCareService:
         self._save_state(state)
         return {
             "item": new_item,
+            "replaced": prev_version > 0,
             "uploaded_media": staging["uploaded_media"],
             "extracted": {
                 "document_type": doc_ext["document_type"],
@@ -2318,6 +2522,53 @@ class ValorCareService:
                 "polst_requires_visual_review": doc_ext["polst_requires_visual_review"],
             },
         }
+
+    def delete_intake_media(self, media_id: str) -> dict[str, Any]:
+        """Delete an uploaded intake document cleanly and recompute document checklists & facts."""
+        state = self._load_state()
+        staging = state["intake_staging"]
+        media_list: list[dict[str, Any]] = staging.setdefault("uploaded_media", [])
+        target_idx = next((i for i, m in enumerate(media_list) if m.get("id") == media_id), -1)
+        if target_idx < 0:
+            raise KeyError(f"Uploaded document '{media_id}' not found.")
+
+        removed = media_list.pop(target_idx)
+        cached_bin = self.upload_dir / f"{media_id}.bin"
+        if cached_bin.exists():
+            try:
+                cached_bin.unlink()
+            except OSError:
+                pass
+
+        self._recompute_doc_flags_from_media(staging)
+        self._sync_captured_facts(
+            staging,
+            set(staging.get("intake_steps_done") or []),
+            "",
+            is_scripted=False,
+        )
+        self._save_state(state)
+        return {
+            "deleted": True,
+            "removed": removed,
+            "uploaded_media": staging["uploaded_media"],
+        }
+
+    def get_uploaded_media_file(self, media_id: str) -> tuple[bytes, str, str]:
+        """Return (bytes, mime_type, filename) for a previously uploaded intake document."""
+        state = self._load_state()
+        media_list = (state.get("intake_staging") or {}).get("uploaded_media") or []
+        item = next((m for m in media_list if m.get("id") == media_id), None)
+        if item is None:
+            raise KeyError(f"Uploaded document '{media_id}' not found.")
+        cached_bin = self.upload_dir / f"{media_id}.bin"
+        if not cached_bin.exists():
+            raise FileNotFoundError(f"File payload for '{media_id}' is not stored on disk.")
+        return (
+            cached_bin.read_bytes(),
+            str(item.get("mime_type") or "application/pdf"),
+            str(item.get("filename") or f"{media_id}.pdf"),
+        )
 
     def send_intake_interview_message(
         self,
@@ -2518,28 +2769,53 @@ class ValorCareService:
                 app_id = existing["id"]
                 pkt_id = existing["packet_id"]
 
-            attachments = [
-                {
-                    "label": "DD-214 Honorable Discharge",
-                    "filename": f"{surname_slug.title()}_DD214_Honorable_Discharge.pdf",
-                    "verified": bool(req_docs.get("dd214")),
-                },
-                {
-                    "label": "Recent H&P (<60d) & 90-Day Clinical Notes",
-                    "filename": f"{surname_slug.title()}_HP_90Day_Notes.pdf",
-                    "verified": bool(req_docs.get("hp_90d")),
-                },
-                {
-                    "label": "Healthcare & Financial POA / Living Will",
-                    "filename": f"{surname_slug.title()}_POA_Directives.pdf",
-                    "verified": bool(req_docs.get("poa_directives")),
-                },
-            ]
-            # Append any extra uploaded files from the session
+            home_checklist = build_home_packet_requirements(
+                home_id=hid,
+                applicant_type=applicant_type,
+                care_level=care_level,
+                uploaded_media=staging.get("uploaded_media") or [],
+                req_docs=req_docs,
+                signals=signals,
+                form_details=form26,
+            )
+
+            attachments: list[dict[str, Any]] = []
+            seen_filenames: set[str] = set()
+            for req_it in home_checklist["required_documents"]:
+                uf = req_it.get("uploaded_file")
+                fname = (uf or {}).get("filename") or "Pending Upload"
+                attachments.append(
+                    {
+                        "label": req_it["title"],
+                        "slot_key": req_it["upload_slot"],
+                        "statute": req_it["statute"],
+                        "filename": fname,
+                        "url": (uf or {}).get("url") or "",
+                        "version": (uf or {}).get("version") or 1,
+                        "verified": bool(req_it["verified"]),
+                    }
+                )
+                if uf and uf.get("filename"):
+                    seen_filenames.add(str(uf["filename"]))
+            # Append any extra uploaded files (e.g. POLST scan, IL 497-0290, Chest X-Ray)
             for up in staging.get("uploaded_media") or []:
                 fname = str(up.get("filename") or "")
-                if fname and not any(att["filename"] == fname for att in attachments):
-                    attachments.append({"label": "Uploaded Intake Document", "filename": fname, "verified": True})
+                if fname and fname not in seen_filenames:
+                    attachments.append(
+                        {
+                            "label": str(up.get("slot_label") or "Uploaded Intake Document"),
+                            "slot_key": str(up.get("slot_key") or "other"),
+                            "filename": fname,
+                            "url": str(up.get("url") or ""),
+                            "version": int(up.get("version") or 1),
+                            "verified": True,
+                        }
+                    )
+                    seen_filenames.add(fname)
+
+            home_forms = [
+                f"{f['code']} — {f['title']}" for f in home_checklist["state_and_va_forms"]
+            ]
 
             packet_record = {
                 "id": app_id,
@@ -2572,14 +2848,12 @@ class ValorCareService:
                 "priority_statute": priority["statute"],
                 "statutory_pathway": get_statutory_pathway(hid),
                 "estimated_monthly_fee": fee_summary,
-                "completeness_passed": docs_complete,
-                "isp_background_status": "Pending — Initiated Upon ARC Approval",
+                "completeness_passed": home_checklist["completeness_ready"],
+                "isp_background_status": "Pending — Initiated Upon ARC Approval (210 ILCS 45/2-201.5)",
                 "clinical_refresh_status": "Current (<60 days)" if req_docs.get("hp_90d") else "Awaiting Recent H&P (<60d)",
-                "forms": [
-                    "IL 497-0290 (Form 26-1803) — Application for Admission",
-                    "IL 497-0462 (Form 25-2100) — Health Questionnaire",
-                ],
+                "forms": home_forms,
                 "attachments": attachments,
+                "state_packet_checklist": home_checklist,
                 "signoffs": {
                     "applicant_rep": f"Signed — {poa.split('•')[0].strip()}",
                     "adjutant": "In Review — Completeness Gate Passed" if docs_complete else "Pending Completeness Gate",

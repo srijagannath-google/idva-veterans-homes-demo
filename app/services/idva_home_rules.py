@@ -168,6 +168,7 @@ HOME_PROFILES: dict[str, dict[str, Any]] = {
         "region": "Western Illinois (Adams County)",
         "street_address": "1707 N. 12th Street, Quincy, IL 62301",
         "admissions_phone": "(217) 640-2488 • (217) 222-8641, x02454",
+        "admissions_fax": "(217) 222-8641 (Attn: Office of the Adjutant)",
         "official_capacity_summary": "210 Private Skilled Nursing & Memory Care Rooms + 88 Independent Living Apartments",
         "care_levels": ["skilled_nursing", "memory_care", "independent_living"],
         "care_level_labels": ["Skilled Nursing", "Memory Care", "Independent Living"],
@@ -296,6 +297,7 @@ HOME_PROFILES: dict[str, dict[str, Any]] = {
         "region": "Southern Illinois (Union County)",
         "street_address": "792 N. Main Street, Anna, IL 62906",
         "admissions_phone": "(618) 833-5394",
+        "admissions_fax": "(618) 833-3603",
         "official_capacity_summary": "50 Skilled Nursing Beds + 6 Independent Living / Domiciliary Apartments (12 Residents)",
         "care_levels": ["skilled_nursing", "independent_living"],
         "care_level_labels": ["Skilled Nursing", "Independent Living"],
@@ -918,3 +920,449 @@ def _build_next_guided_question(
         }
 
     return None
+
+
+# ---------------------------------------------------------------------------
+# Official State of Illinois Per-Location Packet Requirements Builder
+# Aligned 1:1 with idva_veterans_homes_admission_process.md (§§ 2–6)
+# ---------------------------------------------------------------------------
+def _find_uploaded_for_slot(
+    uploaded_media: list[dict[str, Any]],
+    slot_keys: tuple[str, ...],
+) -> dict[str, Any] | None:
+    for item in uploaded_media or []:
+        sk = str(item.get("slot_key") or item.get("document_type") or "").lower()
+        fn = str(item.get("filename") or "").lower()
+        if sk in slot_keys:
+            return item
+        if "dd214" in slot_keys and ("dd-214" in fn or "dd214" in fn):
+            return item
+        if "hp_90d" in slot_keys and ("hp_" in fn or "h&p" in fn or "90day" in fn or "90-day" in fn or "progress_notes" in fn):
+            return item
+        if "poa_directives" in slot_keys and ("poa" in fn or "livingwill" in fn or "directive" in fn):
+            return item
+        if "financial_insurance" in slot_keys and ("benefit" in fn or "medicare" in fn or "financial" in fn or "tax" in fn):
+            return item
+        if "polst" in slot_keys and "polst" in fn:
+            return item
+        if "immunizations_tb" in slot_keys and ("tb" in fn or "mantoux" in fn or "immun" in fn or "vaccin" in fn):
+            return item
+        if "dependent_proof" in slot_keys and ("marriage" in fn or "death" in fn or "gold_star" in fn or "goldstar" in fn):
+            return item
+        if "il497_app" in slot_keys and ("497" in fn or "application" in fn):
+            return item
+    return None
+
+
+def build_home_packet_requirements(
+    *,
+    home_id: str,
+    applicant_type: str = "veteran",
+    care_level: str = "skilled_nursing",
+    uploaded_media: list[dict[str, Any]] | None = None,
+    req_docs: dict[str, Any] | None = None,
+    signals: dict[str, Any] | None = None,
+    form_details: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build the exact State of Illinois admission packet checklist for one Illinois Veterans' Home."""
+    home = get_home_profile(home_id)
+    app_type = (applicant_type or "veteran").strip().lower()
+    if app_type not in APPLICANT_LABELS:
+        app_type = "veteran"
+    care = (care_level or "skilled_nursing").strip().lower()
+    if care not in CARE_LEVEL_LABELS:
+        care = "skilled_nursing"
+
+    media = list(uploaded_media or [])
+    rdocs = dict(req_docs or {})
+    sigs = dict(signals or {})
+    fdet = dict(form_details or {})
+
+    is_anna_or_quincy = home["id"] in ("quincy", "anna")
+    is_nursing_care = care in ("skilled_nursing", "memory_care") or not is_anna_or_quincy
+    is_memory_care = care == "memory_care"
+
+    statutory_standard = (
+        "20 ILCS 2805/2.01(d) — Disabled & incapable of earning a living (Skilled Nursing & Domiciliary/Independent Living; Veterans, Spouses ≥5 yrs, Widows/Widowers & Gold Star Family)"
+        if is_anna_or_quincy
+        else "20 ILCS 2805/2.01(e) — Disability requiring licensed nursing care (Skilled Nursing & Memory Care ONLY; Veterans & Gold Star Family ONLY — no Domiciliary or non-Gold-Star Spouses)"
+    )
+
+    state_and_va_forms: list[dict[str, str]] = [
+        {
+            "code": "IL 497-0290",
+            "title": "Application for Admission to an Illinois Veterans Home",
+            "completed_by": "Applicant or Authorized POA / Legal Guardian",
+            "status": "Auto-Assembled from Intake",
+        },
+        {
+            "code": "IL 497-0462",
+            "title": "Health Questionnaire (4-Page Clinical Screening)",
+            "completed_by": "Licensed Physician, CNP, or PA (Mandatory Completeness Gate)",
+            "status": "Requires Provider Signature + H&P",
+        },
+        {
+            "code": "VA Form 10-10EZ & 10-10SH",
+            "title": "Federal VA Health Enrollment & State Home Medical Certification",
+            "completed_by": "Veteran / IDVA Medical Staff -> VA Medical Center (38 CFR Part 51)",
+            "status": "Filed at Admission for VA Per Diem / 70%+ Rate",
+        },
+    ]
+    if is_anna_or_quincy and app_type == "spouse":
+        state_and_va_forms.append(
+            {
+                "code": "20 ILCS 2805/2.05",
+                "title": "Resident Spouse Trust Account Authorization",
+                "completed_by": "Veteran Spouse & Facility Business Office (Anna/Quincy Only)",
+                "status": "Required Prior to Move-In",
+            }
+        )
+
+    dd214_file = _find_uploaded_for_slot(media, ("dd214",))
+    hp_file = _find_uploaded_for_slot(media, ("hp_90d",))
+    imm_file = _find_uploaded_for_slot(media, ("immunizations_tb",))
+    fin_file = _find_uploaded_for_slot(media, ("financial_insurance", "va_benefits"))
+    poa_file = _find_uploaded_for_slot(media, ("poa_directives",))
+    polst_file = _find_uploaded_for_slot(media, ("polst",))
+    dep_file = _find_uploaded_for_slot(media, ("dependent_proof",))
+
+    tb_extracted_in_hp = bool(
+        hp_file
+        and (
+            "tb" in str(hp_file.get("meta") or "").lower()
+            or "vaccin" in str(hp_file.get("meta") or "").lower()
+            or "vaccinations" in (hp_file.get("fields_updated") or [])
+        )
+    )
+    medicare_or_va_in_hp = bool(
+        hp_file
+        and (
+            "va " in str(hp_file.get("meta") or "").lower()
+            or "va_rating_pct" in (hp_file.get("fields_updated") or [])
+        )
+    )
+
+    def _file_ref(f: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not f:
+            return None
+        return {
+            "id": f.get("id", ""),
+            "filename": f.get("filename", ""),
+            "url": f.get("url", ""),
+            "version": f.get("version", 1),
+            "uploaded_at": f.get("uploaded_at", ""),
+            "size_kb": f.get("size_kb", 0),
+        }
+
+    req_items: list[dict[str, Any]] = [
+        {
+            "key": "dd214",
+            "upload_slot": "dd214",
+            "title": "DD Form 214 (or Official Report of Separation)",
+            "statute": "20 ILCS 2805/2.01",
+            "validity": "Certified / legible copy (honorable discharge, active duty dates & IL accreditation)",
+            "required": True,
+            "verified": bool(dd214_file or rdocs.get("dd214")),
+            "uploaded_file": _file_ref(dd214_file),
+            "note": "Verifies honorable discharge, wartime priority tier (§ 2.01(f)), and Illinois service credit.",
+        },
+        {
+            "key": "hp_60d",
+            "upload_slot": "hp_90d",
+            "title": "Recent History & Physical (H&P) or Hospital Discharge Summary",
+            "statute": "IL 497-0462 Mandatory Gate",
+            "validity": "Signed by MD/DO/CNP/PA within past 60 days (incomplete packets will not be reviewed)",
+            "required": True,
+            "verified": bool(hp_file or rdocs.get("hp_90d")),
+            "uploaded_file": _file_ref(hp_file),
+            "note": "Required clinical foundation for ARC care-level determination.",
+        },
+    ]
+
+    if is_nursing_care:
+        req_items.append(
+            {
+                "key": "snf_90d",
+                "upload_slot": "hp_90d",
+                "title": "90-Day Skilled Nursing Clinical Pack (Nursing Notes, Care Plan, PT/OT/ST & MDS)",
+                "statute": "77 Ill. Adm. Code § 340.1310",
+                "validity": "Most recent 90 days (mandatory for Skilled Nursing & Memory Care at " + home["short_name"] + ")",
+                "required": True,
+                "verified": bool(hp_file or rdocs.get("hp_90d")),
+                "uploaded_file": _file_ref(hp_file),
+                "note": "Validates nursing acuity, staffing fit, and behavioral program capability (§ 340.1310(c)).",
+            }
+        )
+
+    req_items.append(
+        {
+            "key": "immunizations_tb",
+            "upload_slot": "immunizations_tb",
+            "title": "Immunization & 2-Step TB / Mantoux Screening Records",
+            "statute": "210 ILCS 45/2-213 • § 340.1500(b)",
+            "validity": "2-Step TB/Mantoux (+ CXR if indicated), Pneumococcal/Prevnar, Flu, COVID-19, Tdap, Shingles & MDRO/C-Diff status",
+            "required": True,
+            "verified": bool(imm_file or tb_extracted_in_hp or rdocs.get("immunizations_tb")),
+            "uploaded_file": _file_ref(imm_file or (hp_file if tb_extracted_in_hp else None)),
+            "note": "Included in uploaded H&P clinical pack or upload standalone immunization/TB sheet.",
+        }
+    )
+
+    req_items.append(
+        {
+            "key": "financial_insurance",
+            "upload_slot": "financial_insurance",
+            "title": "Financial, Insurance & 5-Year Asset Look-Back Package",
+            "statute": "95 Ill. Adm. Code Part 108 (§ 108.60)",
+            "validity": "Medicare A/B & supplemental cards, VA Disability Rating letter, SSA/pension/bank statements & tax returns",
+            "required": True,
+            "verified": bool(
+                fin_file
+                or rdocs.get("financial_insurance")
+                or (sigs.get("medicare_ab_verified") and int(sigs.get("va_rating_pct") or 0) > 0)
+            ),
+            "uploaded_file": _file_ref(fin_file or (hp_file if medicare_or_va_in_hp else None)),
+            "note": "Income-only fee (90% countable income up to cap; $0/mo for 70%–100% SC nursing care under 38 CFR § 51.41; 5-yr transfer check).",
+        }
+    )
+
+    req_items.append(
+        {
+            "key": "poa_directives",
+            "upload_slot": "poa_directives",
+            "title": "Legal Authority & Advance Directives (POA, Guardianship, Living Will & POLST)",
+            "statute": "755 ILCS 45 • 755 ILCS 35",
+            "validity": "Executed Healthcare & Property POA, Guardianship Letters (if applicable), Living Will & original POLST scan",
+            "required": True,
+            "verified": bool(poa_file or polst_file or rdocs.get("poa_directives")),
+            "uploaded_file": _file_ref(poa_file or polst_file),
+            "note": "POLST checkboxes are always verified visually by RN/MD — never auto-decided by AI.",
+        }
+    )
+
+    if is_memory_care and home["has_dedicated_memory_care"]:
+        req_items.append(
+            {
+                "key": "memory_care_eval",
+                "upload_slot": "hp_90d",
+                "title": "Dementia / Cognitive Assessment & Behavioral Safety Plan",
+                "statute": "77 Ill. Adm. Code § 340.1310(c)",
+                "validity": "Current neurology/geriatric cognitive evaluation for secured Memory Care placement at " + home["short_name"],
+                "required": True,
+                "verified": bool(hp_file or rdocs.get("hp_90d")),
+                "uploaded_file": _file_ref(hp_file),
+                "note": "Confirms secured Memory Care unit fit and non-combative behavioral support plan.",
+            }
+        )
+
+    if app_type == "spouse":
+        req_items.append(
+            {
+                "key": "dependent_proof",
+                "upload_slot": "dependent_proof",
+                "title": "Certified Marriage Certificate (≥ 5 Years) / Death Certificate & Support Affidavit",
+                "statute": "20 ILCS 2805/2.02, 2.05 • 95 Ill. Adm. Code §§ 107.20–107.30",
+                "validity": "Certified vital records proving ≥ 5-year marriage (or surviving spouse) + 1-year IL residency + inability to earn a living",
+                "required": True,
+                "verified": bool(dep_file or rdocs.get("dependent_proof")),
+                "uploaded_file": _file_ref(dep_file),
+                "note": "Required specifically at Anna & Quincy (the only two homes admitting non-Gold-Star spouses/widows).",
+            }
+        )
+    elif app_type == "gold_star_parent":
+        req_items.append(
+            {
+                "key": "dependent_proof",
+                "upload_slot": "dependent_proof",
+                "title": "USDVA Gold Star Family Eligibility Determination & 1-Year IL Residency Proof",
+                "statute": "20 ILCS 2805/2.02a",
+                "validity": "Official USDVA Gold Star determination letter + 12-month continuous Illinois residency",
+                "required": True,
+                "verified": bool(dep_file or rdocs.get("dependent_proof")),
+                "uploaded_file": _file_ref(dep_file),
+                "note": "Eligible at all 5 Illinois Veterans' Homes (subject to veterans-first priority & 75% VA veteran occupancy floor).",
+            }
+        )
+
+    admission_day_gates = [
+        {
+            "title": "ISP UCIA Criminal History & Sex Offender / Identified Offender Screening",
+            "statute": "210 ILCS 45/2-201.5 • § 340.1305",
+            "timing": "Completed within 30 days prior to admission or within 24 hours after admission",
+        },
+        {
+            "title": "Mandatory Physician Admission Physical Examination",
+            "statute": "77 Ill. Adm. Code § 340.1500(b)",
+            "timing": "Within 5 days prior to admission OR within 72 hours after admission (height, weight, TB & skin check)",
+        },
+        {
+            "title": "Written Resident Admission Contract",
+            "statute": "77 Ill. Adm. Code § 340.1420",
+            "timing": "Executed BEFORE admission (15-day guardianship petition exception for incapacitated applicants)",
+        },
+    ]
+    if is_nursing_care:
+        admission_day_gates.insert(
+            0,
+            {
+                "title": "PASRR Level I / Level II Preadmission Screening",
+                "statute": "Federal Medicaid / IDPH Nursing Home Protocol",
+                "timing": "Required prior to Skilled Nursing / Memory Care admission at " + home["short_name"],
+            },
+        )
+    else:
+        admission_day_gates.insert(
+            0,
+            {
+                "title": "Independent Living (Domiciliary) Self-Care & ADL Verification",
+                "statute": "20 ILCS 2805/2.01(d) • Anna/Quincy Domiciliary Standard",
+                "timing": "Confirms ability to manage daily self-care independently without 24/7 skilled nursing",
+            },
+        )
+
+    verified_cnt = sum(1 for it in req_items if it["required"] and it["verified"])
+    total_req = sum(1 for it in req_items if it["required"])
+    missing_labels = [it["title"] for it in req_items if it["required"] and not it["verified"]]
+
+    return {
+        "home_id": home["id"],
+        "home_name": home["full_name"],
+        "home_short_name": home["short_name"],
+        "adjutant_address": home["street_address"],
+        "adjutant_phone": home["admissions_phone"],
+        "adjutant_fax": home.get("admissions_fax", ""),
+        "care_level_code": care,
+        "care_level_label": CARE_LEVEL_LABELS[care],
+        "applicant_type": app_type,
+        "applicant_label": APPLICANT_LABELS[app_type],
+        "statutory_standard": statutory_standard,
+        "state_and_va_forms": state_and_va_forms,
+        "required_documents": req_items,
+        "admission_day_gates": admission_day_gates,
+        "verified_count": verified_cnt,
+        "required_count": total_req,
+        "missing_labels": missing_labels,
+        "completeness_ready": verified_cnt >= total_req,
+        "move_in_reminder": "Bring 10-day supply of medications in original containers + 10 days of labeled clothing + personal DME (walker/glasses/hearing aids).",
+    }
+
+
+def build_unified_upload_slots(
+    *,
+    selected_homes: list[str],
+    applicant_type: str = "veteran",
+    care_level: str = "skilled_nursing",
+    uploaded_media: list[dict[str, Any]] | None = None,
+    req_docs: dict[str, Any] | None = None,
+    signals: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Build the deduplicated master upload checklist across all selected Illinois Veterans' Homes."""
+    homes = selected_homes or ["quincy"]
+    any_nursing = care_level in ("skilled_nursing", "memory_care") or any(
+        h not in ("quincy", "anna") for h in homes
+    )
+    media = list(uploaded_media or [])
+    rdocs = dict(req_docs or {})
+    sigs = dict(signals or {})
+
+    hp_file = _find_uploaded_for_slot(media, ("hp_90d",))
+    imm_file = _find_uploaded_for_slot(media, ("immunizations_tb",))
+    tb_in_hp = bool(
+        hp_file
+        and (
+            "tb" in str(hp_file.get("meta") or "").lower()
+            or "vaccin" in str(hp_file.get("meta") or "").lower()
+            or "vaccinations" in (hp_file.get("fields_updated") or [])
+        )
+    )
+    dd214_file = _find_uploaded_for_slot(media, ("dd214",))
+    poa_file = _find_uploaded_for_slot(media, ("poa_directives", "polst"))
+    fin_file = _find_uploaded_for_slot(media, ("financial_insurance", "va_benefits"))
+    dep_file = _find_uploaded_for_slot(media, ("dependent_proof",))
+
+    slots: list[dict[str, Any]] = [
+        {
+            "slot_key": "dd214",
+            "title": "DD Form 214 (Honorable Discharge / Report of Separation)",
+            "statute": "20 ILCS 2805/2.01 • Required at all 5 homes",
+            "required": True,
+            "uploaded_file": dd214_file,
+            "verified": bool(dd214_file or rdocs.get("dd214")),
+            "included_in_hp": False,
+        },
+        {
+            "slot_key": "hp_90d",
+            "title": (
+                "History & Physical (< 60d) + 90-Day SNF Notes, Care Plan & MDS"
+                if any_nursing
+                else "History & Physical (< 60d) / Provider Clinical Evaluation"
+            ),
+            "statute": (
+                "IL 497-0462 • 77 Ill. Adm. Code § 340.1310"
+                if any_nursing
+                else "IL 497-0462 • 20 ILCS 2805/2.01(d) (Domiciliary / Independent Living)"
+            ),
+            "required": True,
+            "uploaded_file": hp_file,
+            "verified": bool(hp_file or rdocs.get("hp_90d")),
+            "included_in_hp": False,
+        },
+        {
+            "slot_key": "immunizations_tb",
+            "title": "Immunization & 2-Step TB / Mantoux Screening Records",
+            "statute": "210 ILCS 45/2-213 • 77 Ill. Adm. Code § 340.1500(b)",
+            "required": True,
+            "uploaded_file": imm_file,
+            "verified": bool(imm_file or tb_in_hp or rdocs.get("immunizations_tb")),
+            "included_in_hp": bool(not imm_file and tb_in_hp),
+        },
+        {
+            "slot_key": "financial_insurance",
+            "title": "Financial & Insurance Package (VA Rating Letter, Medicare A/B, Income / 5-Yr Check)",
+            "statute": "95 Ill. Adm. Code Part 108 (§ 108.60) • 38 CFR § 51.41",
+            "required": True,
+            "uploaded_file": fin_file,
+            "verified": bool(
+                fin_file
+                or rdocs.get("financial_insurance")
+                or (sigs.get("medicare_ab_verified") and int(sigs.get("va_rating_pct") or 0) > 0)
+            ),
+            "included_in_hp": False,
+        },
+        {
+            "slot_key": "poa_directives",
+            "title": "Healthcare & Property POA, Guardianship, Living Will / POLST",
+            "statute": "755 ILCS 45 • 755 ILCS 35 • Required at all 5 homes",
+            "required": True,
+            "uploaded_file": poa_file,
+            "verified": bool(poa_file or rdocs.get("poa_directives")),
+            "included_in_hp": False,
+        },
+    ]
+
+    if applicant_type == "spouse":
+        slots.append(
+            {
+                "slot_key": "dependent_proof",
+                "title": "Certified Marriage Certificate (≥ 5 Years) / Veteran Death Certificate",
+                "statute": "20 ILCS 2805/2.02, 2.05 • Required for Spouses/Widow(er)s at Quincy & Anna",
+                "required": True,
+                "uploaded_file": dep_file,
+                "verified": bool(dep_file or rdocs.get("dependent_proof")),
+                "included_in_hp": False,
+            }
+        )
+    elif applicant_type == "gold_star_parent":
+        slots.append(
+            {
+                "slot_key": "dependent_proof",
+                "title": "USDVA Gold Star Family Eligibility Determination Letter",
+                "statute": "20 ILCS 2805/2.02a • Required for Gold Star Family at all 5 homes",
+                "required": True,
+                "uploaded_file": dep_file,
+                "verified": bool(dep_file or rdocs.get("dependent_proof")),
+                "included_in_hp": False,
+            }
+        )
+
+    return slots

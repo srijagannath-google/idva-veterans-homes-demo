@@ -23,6 +23,8 @@
     intakeRulesOpen: false,
     intakeUploading: false,
     intakePendingUploadCategory: "",
+    intakeReplaceMediaId: "",
+    intakePacketPreviewHomeId: "",
     admissionsHomeFilter: "all",
     admissionsStageFilter: "all",
     selectedApplicationPacketId: null,
@@ -2790,19 +2792,26 @@
         const f = e.target.files && e.target.files[0];
         if (!f) return;
         const cat = state.intakePendingUploadCategory || "";
+        const repId = state.intakeReplaceMediaId || "";
         state.intakePendingUploadCategory = "";
+        state.intakeReplaceMediaId = "";
         state.intakeUploading = true;
         renderScreen();
         try {
           const fd = new FormData();
           fd.append("file", f);
           if (cat) fd.append("doc_category", cat);
+          if (repId) fd.append("replace_media_id", repId);
           const res = await fetch("/api/valorcare/intake/upload", { method: "POST", body: fd });
           const payload = await res.json();
           state.intakeUploading = false;
           if (res.ok && payload.state) {
             state.data = payload.state;
-            const extSummary = (payload.extracted && payload.extracted.document_summary) || ("Extracted & attached " + f.name);
+            const verNum = (payload.item && payload.item.version) || 1;
+            const extSummary =
+              payload.replaced
+                ? "Replaced with v" + verNum + " (" + f.name + ") — " + ((payload.extracted && payload.extracted.document_summary) || "re-extracted into packet")
+                : ((payload.extracted && payload.extracted.document_summary) || ("Extracted & attached " + f.name));
             showToast(extSummary);
             updateRailAndTopbar();
             renderScreen();
@@ -2818,10 +2827,31 @@
       },
     });
 
-    function openDocFilePicker(category) {
+    function openDocFilePicker(category, replaceId) {
       state.intakePendingUploadCategory = category || "";
+      state.intakeReplaceMediaId = replaceId || "";
       filePicker.value = "";
       filePicker.click();
+    }
+
+    async function deleteUploadedDoc(mediaId, filename) {
+      if (!mediaId) return;
+      try {
+        const res = await fetch("/api/valorcare/intake/media/" + encodeURIComponent(mediaId), {
+          method: "DELETE",
+        });
+        const payload = await res.json();
+        if (res.ok && payload.state) {
+          state.data = payload.state;
+          showToast("Deleted " + (filename || "document") + " from admission packet.");
+          updateRailAndTopbar();
+          renderScreen();
+        } else {
+          showToast((payload && payload.detail) || "Unable to delete uploaded document.");
+        }
+      } catch (_err) {
+        showToast("Unable to delete document right now.");
+      }
     }
 
     // Slim 5-milestone progress strip mapped directly to the official 8-page 2026 IDVA Application & Health Questionnaire
@@ -3290,121 +3320,252 @@
           }),
         ]),
 
-        // Official Required 2026 IDVA Documents Strip (Real OS File Picker Upload + Live AI/PDF Extraction)
-        el("div", { class: "vc-card-low vc-stack-sm", style: "gap:10px;" }, [
-          el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
-            el("div", { class: "vc-row", style: "gap:8px;" }, [
-              icon("folder_open", "text-primary"),
-              el("span", { class: "font-label text-label-md text-on-surface", text: "Upload Packet Documents (Auto-Extracted Into Intake):" }),
-              state.intakeUploading ? pill("Extracting facts from document…", "warning", "hourglass_top") : null,
-            ]),
-            el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:6px;" }, [
-              filePicker,
+        // Uploaded Documents & Official State of Illinois Packet Checklist (View, Replace Version, Delete)
+        (function () {
+          const uploadSlots = staging.upload_slots || [];
+          const perHomePackets = staging.per_home_packets || {};
+          const verifiedSlotsCount = uploadSlots.filter(function (s) { return s.verified; }).length;
+          const shownIds = new Set();
+          uploadSlots.forEach(function (s) {
+            if (s.uploaded_file && s.uploaded_file.id) shownIds.add(s.uploaded_file.id);
+          });
+          const extraMedia = mediaList.filter(function (m) { return !shownIds.has(m.id); });
+
+          function buildDocActions(fileObj, slotKey) {
+            return el("div", { class: "vc-row", style: "gap:6px; flex-wrap:wrap; flex-shrink:0;" }, [
+              fileObj.url
+                ? el(
+                    "a",
+                    {
+                      href: fileObj.url,
+                      target: "_blank",
+                      rel: "noopener noreferrer",
+                      class: "vc-btn vc-btn-outline vc-btn-sm",
+                      style: "text-decoration:none; min-height:30px; padding:3px 10px;",
+                      title: "View uploaded file " + fileObj.filename,
+                    },
+                    [icon("visibility"), el("span", { text: "View" })]
+                  )
+                : null,
               el(
                 "button",
                 {
                   type: "button",
-                  class: "vc-btn vc-btn-sm " + (reqDocs.dd214 ? "vc-btn-success" : "vc-btn-outline"),
+                  class: "vc-btn vc-btn-outline vc-btn-sm",
+                  style: "min-height:30px; padding:3px 10px;",
                   disabled: Boolean(state.intakeUploading),
-                  title: "Choose a DD-214 PDF or image from your computer to upload & extract service details",
-                  onClick: function () { openDocFilePicker("dd214"); },
+                  title: "Upload a new version to replace " + fileObj.filename,
+                  onClick: function () { openDocFilePicker(slotKey || fileObj.slot_key || "", fileObj.id); },
                 },
-                [icon(reqDocs.dd214 ? "check_circle" : "military_tech"), el("span", { text: reqDocs.dd214 ? "DD-214 Uploaded ✓" : "Upload DD-214" })]
-              ),
-              el(
-                "button",
-                {
-                  type: "button",
-                  class: "vc-btn vc-btn-sm " + (reqDocs.hp_90d ? "vc-btn-success" : "vc-btn-outline"),
-                  disabled: Boolean(state.intakeUploading),
-                  title: "Choose an H&P / 90-Day Notes PDF from your computer to upload & extract allergies, meds, and ADLs",
-                  onClick: function () { openDocFilePicker("hp_90d"); },
-                },
-                [icon(reqDocs.hp_90d ? "check_circle" : "description"), el("span", { text: reqDocs.hp_90d ? "H&P + 90-Day Uploaded ✓" : "Upload H&P & 90-Day Notes" })]
-              ),
-              el(
-                "button",
-                {
-                  type: "button",
-                  class: "vc-btn vc-btn-sm " + (reqDocs.poa_directives ? "vc-btn-success" : "vc-btn-outline"),
-                  disabled: Boolean(state.intakeUploading),
-                  title: "Choose a POA / Living Will / POLST PDF from your computer to upload & extract legal representative",
-                  onClick: function () { openDocFilePicker("poa_directives"); },
-                },
-                [icon(reqDocs.poa_directives ? "check_circle" : "gavel"), el("span", { text: reqDocs.poa_directives ? "POA / Directives Uploaded ✓" : "Upload POA / Directives" })]
+                [icon("sync"), el("span", { text: "Replace" })]
               ),
               el(
                 "button",
                 {
                   type: "button",
                   class: "vc-btn vc-btn-outline vc-btn-sm",
+                  style: "min-height:30px; padding:3px 10px; color:var(--vc-error); border-color:rgba(195,55,30,0.35);",
                   disabled: Boolean(state.intakeUploading),
-                  title: "Upload VA Benefits letter, IL 497-0290 form, or other supporting clinical document",
-                  onClick: function () { openDocFilePicker(""); },
+                  title: "Delete " + fileObj.filename + " from this admission packet",
+                  onClick: function () { deleteUploadedDoc(fileObj.id, fileObj.filename); },
                 },
-                [icon("upload_file", "text-primary"), el("span", { text: "Upload Other PDF" })]
+                [icon("delete"), el("span", { text: "Delete" })]
+              ),
+            ]);
+          }
+
+          return el("div", { class: "vc-card-low vc-stack-sm", style: "gap:12px;" }, [
+            filePicker,
+            // Header Row
+            el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+              el("div", { class: "vc-row", style: "gap:8px; flex-wrap:wrap;" }, [
+                icon("folder_open", "text-primary"),
+                el("span", { class: "font-title text-title-sm text-on-surface", text: "Uploaded Documents & Illinois State Packet Checklist" }),
+                pill(
+                  verifiedSlotsCount + " / " + uploadSlots.length + " Required Ready • " + mediaList.length + " File" + (mediaList.length === 1 ? "" : "s"),
+                  verifiedSlotsCount >= uploadSlots.length ? "success" : "primary"
+                ),
+                state.intakeUploading ? pill("Extracting facts from document…", "warning", "hourglass_top") : null,
+              ]),
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: "vc-btn vc-btn-outline vc-btn-sm",
+                  disabled: Boolean(state.intakeUploading),
+                  title: "Upload an additional supporting document (POLST, IL 497-0290, Chest X-Ray, Lab Report, etc.)",
+                  onClick: function () { openDocFilePicker("", ""); },
+                },
+                [icon("upload_file", "text-primary"), el("span", { text: "Upload Additional Document" })]
               ),
             ]),
-          ]),
 
-          // Uploaded & Extracted Files Summary List
-          mediaList.length > 0
-            ? el(
-                "div",
-                { class: "vc-stack-xs", style: "gap:6px; padding-top:8px; border-top:1px solid var(--vc-outline-variant);" },
-                mediaList.map(function (m) {
-                  return el("div", { class: "vc-row-between", style: "background:#ffffff; border:1px solid var(--vc-outline-variant); border-radius:6px; padding:8px 10px; gap:8px; flex-wrap:wrap;" }, [
-                    el("div", { class: "vc-stack-xs", style: "gap:2px; flex:1; min-width:220px;" }, [
-                      el("div", { class: "vc-row", style: "gap:6px;" }, [
-                        icon(m.icon || "description", "text-primary"),
-                        el("strong", { class: "font-title text-title-sm text-on-surface", style: "font-size:13px;", text: m.filename }),
-                        pill(m.status || "Verified", "success"),
+            // Structured State-Required Document Slots Table
+            el(
+              "div",
+              { class: "vc-stack-xs", style: "gap:8px;", id: "vc-uploaded-docs-checklist" },
+              uploadSlots.map(function (slot) {
+                const uf = slot.uploaded_file || null;
+                const isDone = Boolean(slot.verified);
+                const borderCol = isDone ? "rgba(21,128,61,0.30)" : "var(--vc-outline-variant)";
+                const bgCol = isDone ? "rgba(240,253,244,0.75)" : "#ffffff";
+
+                return el(
+                  "div",
+                  {
+                    class: "vc-row-between",
+                    style:
+                      "background:" +
+                      bgCol +
+                      "; border:1px solid " +
+                      borderCol +
+                      "; border-radius:8px; padding:10px 12px; gap:10px; flex-wrap:wrap; align-items:flex-start;",
+                  },
+                  [
+                    el("div", { class: "vc-stack-xs", style: "gap:3px; flex:1; min-width:260px;" }, [
+                      el("div", { class: "vc-row", style: "gap:6px; flex-wrap:wrap;" }, [
+                        icon(isDone ? "check_circle" : "upload_file", isDone ? "text-success" : "text-warning"),
+                        el("strong", { class: "font-title text-title-sm text-on-surface", style: "font-size:13px;", text: slot.title }),
+                        isDone
+                          ? pill(slot.included_in_hp ? "Verified via H&P ✓" : "Uploaded ✓", "success")
+                          : pill("Missing", "warning"),
                       ]),
-                      el("span", { class: "font-body text-body-sm text-muted", text: m.meta || "" }),
+                      el("span", { class: "font-mono text-mono-sm text-muted", style: "font-size:11px;", text: slot.statute }),
+                      uf
+                        ? el("div", { class: "vc-row", style: "gap:8px; flex-wrap:wrap; margin-top:3px;" }, [
+                            el("span", { class: "font-label text-label-sm text-primary", text: uf.filename }),
+                            pill("v" + (uf.version || 1), "secondary"),
+                            uf.size_kb ? el("span", { class: "font-mono text-mono-sm text-muted", style: "font-size:11px;", text: uf.size_kb + " KB" }) : null,
+                            uf.uploaded_at ? el("span", { class: "font-mono text-mono-sm text-muted", style: "font-size:11px;", text: "Uploaded " + uf.uploaded_at }) : null,
+                          ])
+                        : slot.included_in_hp
+                          ? el("span", {
+                              class: "font-body text-body-sm text-success",
+                              text: "TB/Mantoux & vaccine records extracted from your uploaded H&P clinical pack — or upload a standalone sheet if needed.",
+                            })
+                          : null,
+                      uf && uf.meta
+                        ? el("span", { class: "font-body text-body-sm text-muted", text: uf.meta })
+                        : null,
                     ]),
-                    m.url
-                      ? el("a", {
-                          href: m.url,
-                          target: "_blank",
-                          rel: "noopener noreferrer",
-                          class: "vc-btn vc-btn-outline vc-btn-sm",
-                          style: "text-decoration:none; min-height:30px; padding:3px 10px;",
-                        }, [icon("open_in_new"), el("span", { text: "View PDF" })])
-                      : null,
-                  ]);
-                })
-              )
-            : null,
+                    uf
+                      ? buildDocActions(uf, slot.slot_key)
+                      : el(
+                          "button",
+                          {
+                            type: "button",
+                            class: "vc-btn vc-btn-sm " + (slot.included_in_hp ? "vc-btn-outline" : "vc-btn-primary"),
+                            style: "min-height:32px; padding:4px 12px;",
+                            disabled: Boolean(state.intakeUploading),
+                            onClick: function () { openDocFilePicker(slot.slot_key, ""); },
+                          },
+                          [
+                            icon("upload_file"),
+                            el("span", { text: slot.included_in_hp ? "Upload Standalone" : "Upload File" }),
+                          ]
+                        ),
+                  ]
+                );
+              })
+            ),
 
-          // Downloadable Sample Documents Bar (save to computer to test real upload & extraction)
-          el("div", {
-            class: "vc-row",
-            style: "flex-wrap:wrap; gap:6px; padding-top:8px; border-top:1px solid var(--vc-outline-variant); align-items:center;",
-          }, [
-            el("span", { class: "font-label text-label-sm text-muted", text: "Download Sample PDFs to Upload:" }),
-            ...[
-              { label: "DD-214 (Navarro)", file: "DD-214_Honorable_Discharge.pdf" },
-              { label: "DD-214 (Sullivan)", file: "Sullivan_DD214_USN_Korea.pdf" },
-              { label: "H&P & 90-Day Notes", file: "Recent_HP_and_90Day_Progress_Notes.pdf" },
-              { label: "POA & Living Will", file: "Healthcare_Financial_POA_LivingWill.pdf" },
-              { label: "VA Rating & Medicare", file: "VA_Benefits_Rating_and_Medicare_Verification.pdf" },
-              { label: "IL 497-0290 App", file: "IDVA_2026_Admission_Application_IL497-0290.pdf" },
-              { label: "Illinois POLST", file: "Illinois_POLST_Advance_Directive.pdf" },
-            ].map(function (doc) {
-              return el(
-                "a",
-                {
-                  href: "/static/docs/" + doc.file,
-                  download: doc.file,
-                  class: "vc-pill neutral",
-                  style: "text-decoration:none; cursor:pointer;",
-                  title: "Download " + doc.file + " to your computer so you can upload & test extraction",
-                },
-                [icon("download", "text-primary"), el("span", { text: doc.label })]
-              );
-            }),
-          ]),
-        ]),
+            // Additional Uploaded Files (e.g., Illinois POLST, IL 497-0290, Chest X-Ray)
+            extraMedia.length > 0
+              ? el("div", { class: "vc-stack-xs", style: "gap:6px; padding-top:8px; border-top:1px solid var(--vc-outline-variant);" }, [
+                  el("span", { class: "font-label text-label-sm text-primary", text: "ADDITIONAL SUPPORTING FILES UPLOADED (" + extraMedia.length + ")" }),
+                  ...extraMedia.map(function (m) {
+                    return el("div", { class: "vc-row-between", style: "background:#ffffff; border:1px solid var(--vc-outline-variant); border-radius:8px; padding:8px 12px; gap:8px; flex-wrap:wrap;" }, [
+                      el("div", { class: "vc-stack-xs", style: "gap:2px; flex:1; min-width:240px;" }, [
+                        el("div", { class: "vc-row", style: "gap:6px; flex-wrap:wrap;" }, [
+                          icon(m.icon || "description", "text-primary"),
+                          el("strong", { class: "font-title text-title-sm text-on-surface", style: "font-size:13px;", text: m.filename }),
+                          pill("v" + (m.version || 1), "secondary"),
+                          pill(m.status || "Verified", "success"),
+                          m.size_kb ? el("span", { class: "font-mono text-mono-sm text-muted", style: "font-size:11px;", text: m.size_kb + " KB" }) : null,
+                          m.uploaded_at ? el("span", { class: "font-mono text-mono-sm text-muted", style: "font-size:11px;", text: m.uploaded_at }) : null,
+                        ]),
+                        el("span", { class: "font-body text-body-sm text-muted", text: m.meta || "" }),
+                      ]),
+                      buildDocActions(m, m.slot_key || ""),
+                    ]);
+                  }),
+                ])
+              : null,
+
+            // Per-Location State Requirements Preview Strip (1 click opens location-specific packet breakdown!)
+            selectedHomes.length > 0
+              ? el("div", { class: "vc-stack-xs", style: "gap:6px; padding-top:8px; border-top:1px solid var(--vc-outline-variant);" }, [
+                  el("span", { class: "font-label text-label-sm text-primary", text: "STATE OF ILLINOIS PACKET REQUIREMENTS BY SELECTED LOCATION (CLICK TO INSPECT):" }),
+                  el(
+                    "div",
+                    { class: "vc-row", style: "gap:8px; flex-wrap:wrap;" },
+                    selectedHomes.map(function (hid) {
+                      const pkt = perHomePackets[hid];
+                      if (!pkt) return null;
+                      const statTag = hid === "quincy" || hid === "anna" ? "20 ILCS 2805/2.01(d)" : "20 ILCS 2805/2.01(e)";
+                      return el(
+                        "button",
+                        {
+                          type: "button",
+                          class: "vc-btn vc-btn-outline vc-btn-sm",
+                          style: "min-height:34px; padding:4px 10px; background:#ffffff;",
+                          title: "Inspect exact Illinois State packet checklist for " + pkt.home_name,
+                          onClick: function () {
+                            state.intakePacketPreviewHomeId = hid;
+                            state.intakePacketOpen = true;
+                            renderScreen();
+                          },
+                        },
+                        [
+                          icon(pkt.completeness_ready ? "verified" : "checklist", pkt.completeness_ready ? "text-success" : "text-primary"),
+                          el("span", {
+                            text:
+                              pkt.home_short_name.replace(" Home", "") +
+                              " (" +
+                              statTag +
+                              "): " +
+                              pkt.verified_count +
+                              "/" +
+                              pkt.required_count +
+                              " Ready",
+                          }),
+                        ]
+                      );
+                    })
+                  ),
+                ])
+              : null,
+
+            // Downloadable Sample Documents Bar (save to computer to test real upload & extraction)
+            el("div", {
+              class: "vc-row",
+              style: "flex-wrap:wrap; gap:6px; padding-top:8px; border-top:1px solid var(--vc-outline-variant); align-items:center;",
+            }, [
+              el("span", { class: "font-label text-label-sm text-muted", text: "Download Sample PDFs to Upload:" }),
+              ...[
+                { label: "DD-214 (Navarro)", file: "DD-214_Honorable_Discharge.pdf" },
+                { label: "DD-214 (Grant 70%)", file: "DD-214_Patricia_Grant_USAF_GulfWar.pdf" },
+                { label: "H&P & 90-Day Notes", file: "Recent_HP_and_90Day_Progress_Notes.pdf" },
+                { label: "POA & Living Will", file: "Healthcare_Financial_POA_LivingWill.pdf" },
+                { label: "VA Rating & Medicare", file: "VA_Benefits_Rating_and_Medicare_Verification.pdf" },
+                { label: "IL 497-0290 App", file: "IDVA_2026_Admission_Application_IL497-0290.pdf" },
+                { label: "Illinois POLST", file: "Illinois_POLST_Advance_Directive.pdf" },
+              ].map(function (doc) {
+                return el(
+                  "a",
+                  {
+                    href: "/static/docs/" + doc.file,
+                    download: doc.file,
+                    class: "vc-pill neutral",
+                    style: "text-decoration:none; cursor:pointer;",
+                    title: "Download " + doc.file + " to your computer so you can upload & test extraction",
+                  },
+                  [icon("download", "text-primary"), el("span", { text: doc.label })]
+                );
+              }),
+            ]),
+          ]);
+        })(),
 
         // Auto-dispatched multi-home confirmation strip
         submittedBanner,
@@ -3465,17 +3626,24 @@
 
     main.appendChild(stageCard);
 
-    // On-Demand Official 2026 IDVA Application & Health Questionnaire Review Modal (hidden unless user opens it!)
+    // On-Demand Official 2026 IDVA Application & Per-Location State Packet Requirements Modal
     if (state.intakePacketOpen) {
       const signoffs = form26.signoffs || {};
-      const modalHome = getHomeById(staging.home_id);
+      const perHomePackets = staging.per_home_packets || {};
+      const previewHomeId =
+        state.intakePacketPreviewHomeId && perHomePackets[state.intakePacketPreviewHomeId]
+          ? state.intakePacketPreviewHomeId
+          : selectedHomes[0] || staging.home_id || "quincy";
+      const activePkt = perHomePackets[previewHomeId] || null;
+      const modalHome = getHomeById(previewHomeId);
+
       const modal = el(
         "div",
         {
           class: "vc-modal-backdrop",
           role: "dialog",
           "aria-modal": "true",
-          "aria-label": "2026 IDVA Admission Application Summary",
+          "aria-label": "2026 IDVA Admission Application & State Packet Requirements",
           onClick: function (e) {
             if (e.target === modal) {
               state.intakePacketOpen = false;
@@ -3487,11 +3655,11 @@
           el("div", { class: "vc-modal-sheet" }, [
             el("div", { class: "vc-modal-head" }, [
               el("div", { class: "vc-stack-xs" }, [
-                el("span", { class: "font-title text-title-lg", style: "color:#ffffff;", text: "2026 Application for Admission & Health Questionnaire" }),
+                el("span", { class: "font-title text-title-lg", style: "color:#ffffff;", text: "2026 Illinois Veterans' Home Admission Packet" }),
                 el("span", {
                   class: "font-mono text-mono-sm",
                   style: "color:rgba(255,255,255,0.88);",
-                  text: "Illinois Department of Veterans' Affairs • Forms 26-1803 & 25-2100 • " + (modalHome ? modalHome.full_name : "Illinois Veterans' Home at Quincy"),
+                  text: "IL 497-0290 (Form 26-1803) • IL 497-0462 (Form 25-2100) • VA 10-10EZ / 10-10SH • " + (modalHome ? modalHome.full_name : "Illinois Veterans' Home"),
                 }),
               ]),
               el(
@@ -3506,6 +3674,139 @@
               ),
             ]),
             el("div", { class: "vc-modal-body" }, [
+              // Location Switcher Tabs (inspect exact State of Illinois requirements for each selected home)
+              selectedHomes.length > 1
+                ? el(
+                    "div",
+                    { class: "vc-row", style: "gap:8px; flex-wrap:wrap; align-items:center;" },
+                    [
+                      el("span", { class: "font-label text-label-sm text-muted", text: "LOCATION PACKET:" }),
+                      ...selectedHomes.map(function (hid) {
+                        const hp = perHomePackets[hid];
+                        if (!hp) return null;
+                        const active = hid === previewHomeId;
+                        return el(
+                          "button",
+                          {
+                            type: "button",
+                            class: "vc-btn vc-btn-sm " + (active ? "vc-btn-primary" : "vc-btn-outline"),
+                            onClick: function () {
+                              state.intakePacketPreviewHomeId = hid;
+                              renderScreen();
+                            },
+                          },
+                          [
+                            el("span", {
+                              text: hp.home_short_name + " (" + hp.verified_count + "/" + hp.required_count + ")",
+                            }),
+                          ]
+                        );
+                      }),
+                    ]
+                  )
+                : null,
+
+              // Per-Location Official State of Illinois Packet Requirements Card
+              activePkt
+                ? el("div", { class: "vc-card-low vc-stack-sm", style: "gap:10px; border-left:4px solid var(--vc-primary);" }, [
+                    el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+                      el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+                        el("span", { class: "font-label text-label-sm text-primary", text: "OFFICE OF THE ADJUTANT & GOVERNING ILLINOIS STATUTE" }),
+                        el("strong", { class: "font-title text-title-md text-on-surface", text: activePkt.home_name }),
+                        el("span", {
+                          class: "font-mono text-mono-sm text-muted",
+                          text:
+                            activePkt.adjutant_address +
+                            " • Phone: " +
+                            activePkt.adjutant_phone +
+                            (activePkt.adjutant_fax ? " • Fax: " + activePkt.adjutant_fax : ""),
+                        }),
+                      ]),
+                      pill(
+                        activePkt.verified_count + " / " + activePkt.required_count + " State Requirements Ready",
+                        activePkt.completeness_ready ? "success" : "warning"
+                      ),
+                    ]),
+                    el("span", { class: "font-body text-body-sm text-on-surface", text: activePkt.statutory_standard }),
+
+                    // Official State & Federal VA Forms
+                    el("div", { class: "vc-stack-xs", style: "gap:4px;" }, [
+                      el("span", { class: "font-label text-label-sm text-primary", text: "REQUIRED STATE & FEDERAL VA FORMS (" + (activePkt.state_and_va_forms || []).length + ")" }),
+                      el(
+                        "div",
+                        { class: "vc-grid-2", style: "gap:6px;" },
+                        (activePkt.state_and_va_forms || []).map(function (frm) {
+                          return el("div", { style: "background:#ffffff; border:1px solid var(--vc-outline-variant); border-radius:6px; padding:7px 10px;" }, [
+                            el("div", { class: "vc-row-between", style: "gap:6px;" }, [
+                              el("strong", { class: "font-label text-label-sm text-primary", text: frm.code }),
+                              el("span", { class: "font-mono text-mono-sm text-muted", style: "font-size:10px;", text: frm.status }),
+                            ]),
+                            el("div", { class: "font-body text-body-sm text-on-surface", text: frm.title }),
+                            el("div", { class: "font-body text-body-sm text-muted", style: "font-size:11px;", text: frm.completed_by }),
+                          ]);
+                        })
+                      ),
+                    ]),
+
+                    // Location-Specific Required Supporting Documents
+                    el("div", { class: "vc-stack-xs", style: "gap:5px;" }, [
+                      el("span", { class: "font-label text-label-sm text-primary", text: "REQUIRED SUPPORTING DOCUMENTS FOR " + activePkt.home_short_name.toUpperCase() + " (" + activePkt.care_level_label.toUpperCase() + ")" }),
+                      ...(activePkt.required_documents || []).map(function (docReq) {
+                        const uf = docReq.uploaded_file || null;
+                        return el("div", {
+                          class: "vc-row-between",
+                          style: "background:#ffffff; border:1px solid var(--vc-outline-variant); border-radius:6px; padding:7px 10px; gap:8px; flex-wrap:wrap;",
+                        }, [
+                          el("div", { class: "vc-stack-xs", style: "gap:2px; flex:1; min-width:220px;" }, [
+                            el("div", { class: "vc-row", style: "gap:6px; flex-wrap:wrap;" }, [
+                              icon(docReq.verified ? "check_circle" : "pending", docReq.verified ? "text-success" : "text-warning"),
+                              el("strong", { class: "font-label text-label-sm text-on-surface", text: docReq.title }),
+                              pill(docReq.verified ? "Ready ✓" : "Needed", docReq.verified ? "success" : "warning"),
+                            ]),
+                            el("span", { class: "font-mono text-mono-sm text-muted", style: "font-size:11px;", text: docReq.statute + " • " + docReq.validity }),
+                          ]),
+                          uf && uf.url
+                            ? el("a", {
+                                href: uf.url,
+                                target: "_blank",
+                                rel: "noopener noreferrer",
+                                class: "vc-btn vc-btn-outline vc-btn-sm",
+                                style: "text-decoration:none; min-height:28px; padding:2px 8px;",
+                              }, [icon("picture_as_pdf"), el("span", { text: uf.filename + " (v" + (uf.version || 1) + ")" })])
+                            : !docReq.verified
+                              ? el("button", {
+                                  type: "button",
+                                  class: "vc-btn vc-btn-primary vc-btn-sm",
+                                  style: "min-height:28px; padding:2px 10px;",
+                                  onClick: function () {
+                                    state.intakePacketOpen = false;
+                                    openDocFilePicker(docReq.upload_slot || "", "");
+                                  },
+                                }, [icon("upload_file"), el("span", { text: "Upload" })])
+                              : null,
+                        ]);
+                      }),
+                    ]),
+
+                    // Admission-Day Statutory Gates
+                    el("div", { class: "vc-stack-xs", style: "gap:4px;" }, [
+                      el("span", { class: "font-label text-label-sm text-primary", text: "ADMISSION-DAY STATUTORY CLEARANCES & GATES" }),
+                      el(
+                        "div",
+                        { class: "vc-grid-2", style: "gap:6px;" },
+                        (activePkt.admission_day_gates || []).map(function (gate) {
+                          return el("div", { style: "background:#ffffff; border:1px solid var(--vc-outline-variant); border-radius:6px; padding:7px 10px;" }, [
+                            el("strong", { class: "font-label text-label-sm text-on-surface", style: "display:block;", text: gate.title }),
+                            el("span", { class: "font-mono text-mono-sm text-primary", style: "font-size:11px; display:block;", text: gate.statute }),
+                            el("span", { class: "font-body text-body-sm text-muted", style: "font-size:11px;", text: gate.timing }),
+                          ]);
+                        })
+                      ),
+                    ]),
+                    el("span", { class: "font-mono text-mono-sm text-muted", text: activePkt.move_in_reminder }),
+                  ])
+                : null,
+
               el("div", { class: "vc-grid-2" }, [
                 el("div", { class: "vc-extracted-row filled" }, [
                   el("span", { class: "font-label text-label-sm text-primary", text: "PART 1 (P.1) • APPLICANT & MILITARY ELIGIBILITY" }),
@@ -3541,10 +3842,9 @@
               el("div", { class: "vc-card-low vc-stack-xs" }, [
                 el("span", { class: "font-label text-label-sm text-primary", text: "STATEWIDE & HOME-SPECIFIC RULE SUMMARY (" + (rulesEval.status || "ELIGIBLE") + ")" }),
                 el("span", { class: "font-body text-body-md text-on-surface", text: (rulesEval.estimated_monthly_fee_note || "") + " • " + (rulesEval.leave_policy || "") }),
-                el("span", { class: "font-mono text-mono-sm text-muted", text: "Move-In Checklist: Medicare A/B Cards • TB & Pneumovax (210 ILCS 45/2-213) • 10-Day Meds in Original Containers • 10-Day Clothing" }),
               ]),
               el("div", { class: "vc-card-low vc-stack-sm" }, [
-                el("span", { class: "font-label text-label-md text-primary", text: "OFFICIAL DEPARTMENT SIGN-OFFS (FORM 26-1803 P.4 & FORM 25-2100 P.8)" }),
+                el("span", { class: "font-label text-label-md text-primary", text: "OFFICIAL DEPARTMENT SIGN-OFFS (IL 497-0290 P.4 & IL 497-0462 P.8)" }),
                 el("div", { class: "vc-grid-4", style: "gap:8px;" }, [
                   el("div", { class: "vc-mini-kpi" }, [
                     el("span", { class: "font-label text-label-sm text-muted", style: "display:block;", text: "Applicant / Rep" }),
@@ -3566,7 +3866,12 @@
               ]),
             ]),
             el("div", { class: "vc-modal-foot" }, [
-              el("span", { class: "font-mono text-mono-sm text-muted", text: "Attachments: DD-214 (" + (reqDocs.dd214 ? "✓" : "Needed") + ") • H&P + 90-Day Notes (" + (reqDocs.hp_90d ? "✓" : "Needed") + ") • POA (" + (reqDocs.poa_directives ? "✓" : "Needed") + ")" }),
+              el("span", {
+                class: "font-mono text-mono-sm text-muted",
+                text: activePkt
+                  ? activePkt.home_short_name + ": " + activePkt.verified_count + " / " + activePkt.required_count + " State Requirements Ready • " + mediaList.length + " Uploaded File(s)"
+                  : "Uploaded Files: " + mediaList.length,
+              }),
               el("div", { class: "vc-row" }, [
                 el("button", {
                   type: "button",
@@ -4375,52 +4680,148 @@
               ]),
             ]),
 
-            // Attached Official Documents Checklist (clickable PDF viewer links)
+            // Per-Location Official State of Illinois Packet Checklist (Forms, Required Docs & Admission-Day Gates)
+            (function () {
+              const chk = appRec.state_packet_checklist || null;
+              if (!chk) return null;
+              return el("div", { class: "vc-card-low vc-stack-sm", style: "gap:10px; border-left:4px solid var(--vc-primary);" }, [
+                el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+                  el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+                    el("span", { class: "font-label text-label-sm text-primary", text: "STATE OF ILLINOIS LOCATION PACKET CHECKLIST (" + chk.home_short_name.toUpperCase() + ")" }),
+                    el("span", {
+                      class: "font-mono text-mono-sm text-muted",
+                      text:
+                        chk.adjutant_address +
+                        " • Phone: " +
+                        chk.adjutant_phone +
+                        (chk.adjutant_fax ? " • Fax: " + chk.adjutant_fax : ""),
+                    }),
+                  ]),
+                  pill(
+                    chk.verified_count + " / " + chk.required_count + " Required Docs Ready",
+                    chk.completeness_ready ? "success" : "warning"
+                  ),
+                ]),
+                el("span", { class: "font-body text-body-sm text-on-surface", text: chk.statutory_standard }),
+
+                // Official State & Federal VA Forms
+                el("div", { class: "vc-stack-xs", style: "gap:4px;" }, [
+                  el("span", { class: "font-label text-label-sm text-primary", text: "REQUIRED STATE & VA FORMS (" + (chk.state_and_va_forms || []).length + ")" }),
+                  el(
+                    "div",
+                    { class: "vc-grid-2", style: "gap:6px;" },
+                    (chk.state_and_va_forms || []).map(function (frm) {
+                      return el("div", { style: "background:#ffffff; border:1px solid var(--vc-outline-variant); border-radius:6px; padding:7px 10px;" }, [
+                        el("div", { class: "vc-row-between", style: "gap:6px;" }, [
+                          el("strong", { class: "font-label text-label-sm text-primary", text: frm.code }),
+                          el("span", { class: "font-mono text-mono-sm text-muted", style: "font-size:10px;", text: frm.status }),
+                        ]),
+                        el("div", { class: "font-body text-body-sm text-on-surface", text: frm.title }),
+                        el("div", { class: "font-body text-body-sm text-muted", style: "font-size:11px;", text: frm.completed_by }),
+                      ]);
+                    })
+                  ),
+                ]),
+
+                // Required Supporting Documents with Direct Links to Uploaded Files
+                el("div", { class: "vc-stack-xs", style: "gap:5px;" }, [
+                  el("span", { class: "font-label text-label-sm text-primary", text: "REQUIRED SUPPORTING DOCUMENTS (" + chk.care_level_label.toUpperCase() + ")" }),
+                  ...(chk.required_documents || []).map(function (docReq) {
+                    const uf = docReq.uploaded_file || null;
+                    return el("div", {
+                      class: "vc-row-between",
+                      style: "background:#ffffff; border:1px solid var(--vc-outline-variant); border-radius:6px; padding:7px 10px; gap:8px; flex-wrap:wrap;",
+                    }, [
+                      el("div", { class: "vc-stack-xs", style: "gap:2px; flex:1; min-width:220px;" }, [
+                        el("div", { class: "vc-row", style: "gap:6px; flex-wrap:wrap;" }, [
+                          icon(docReq.verified ? "check_circle" : "pending", docReq.verified ? "text-success" : "text-warning"),
+                          el("strong", { class: "font-label text-label-sm text-on-surface", text: docReq.title }),
+                          pill(docReq.verified ? "Verified ✓" : "Pending Upload", docReq.verified ? "success" : "warning"),
+                        ]),
+                        el("span", { class: "font-mono text-mono-sm text-muted", style: "font-size:11px;", text: docReq.statute + " • " + docReq.validity }),
+                      ]),
+                      uf && uf.url
+                        ? el("a", {
+                            href: uf.url,
+                            target: "_blank",
+                            rel: "noopener noreferrer",
+                            class: "vc-btn vc-btn-outline vc-btn-sm",
+                            style: "text-decoration:none; min-height:28px; padding:2px 8px;",
+                          }, [icon("picture_as_pdf"), el("span", { text: uf.filename + (uf.version > 1 ? " (v" + uf.version + ")" : "") })])
+                        : null,
+                    ]);
+                  }),
+                ]),
+
+                // Admission-Day Statutory Gates
+                el("div", { class: "vc-stack-xs", style: "gap:4px;" }, [
+                  el("span", { class: "font-label text-label-sm text-primary", text: "ADMISSION-DAY STATUTORY GATES" }),
+                  el(
+                    "div",
+                    { class: "vc-grid-2", style: "gap:6px;" },
+                    (chk.admission_day_gates || []).map(function (gate) {
+                      return el("div", { style: "background:#ffffff; border:1px solid var(--vc-outline-variant); border-radius:6px; padding:7px 10px;" }, [
+                        el("strong", { class: "font-label text-label-sm text-on-surface", style: "display:block;", text: gate.title }),
+                        el("span", { class: "font-mono text-mono-sm text-primary", style: "font-size:11px; display:block;", text: gate.statute }),
+                        el("span", { class: "font-body text-body-sm text-muted", style: "font-size:11px;", text: gate.timing }),
+                      ]);
+                    })
+                  ),
+                ]),
+                el("span", { class: "font-mono text-mono-sm text-muted", text: chk.move_in_reminder }),
+              ]);
+            })(),
+
+            // Attached Packet Files (direct links to actual uploaded files or verified static PDFs)
             el("div", { class: "vc-card-low vc-stack-xs" }, [
-              el("span", { class: "font-label text-label-sm text-primary", text: "ATTACHED PACKET DOCUMENTS (" + (appRec.attachments || []).length + ") — CLICK ANY DOCUMENT TO OPEN PDF" }),
+              el("span", { class: "font-label text-label-sm text-primary", text: "ATTACHED PACKET FILES (" + (appRec.attachments || []).length + ") — CLICK ANY DOCUMENT TO OPEN" }),
               el(
                 "div",
                 { class: "vc-row", style: "gap:8px; flex-wrap:wrap;" },
                 (appRec.attachments || []).map(function (att) {
-                  const knownDocs = new Set([
-                    "DD-214_Honorable_Discharge.pdf",
-                    "Recent_HP_and_90Day_Progress_Notes.pdf",
-                    "Healthcare_Financial_POA_LivingWill.pdf",
-                    "VA_Benefits_Rating_and_Medicare_Verification.pdf",
-                    "IDVA_2026_Admission_Application_IL497-0290.pdf",
-                    "Illinois_POLST_Advance_Directive.pdf",
-                    "Sullivan_DD214_USN_Korea.pdf",
-                    "Sullivan_HP_90Day_Notes.pdf",
-                    "Sullivan_POA_Directives.pdf",
-                  ]);
-                  let targetFile = knownDocs.has(att.filename) ? att.filename : "";
-                  if (!targetFile) {
-                    const low = ((att.label || "") + " " + (att.filename || "")).toLowerCase();
-                    if (low.includes("dd-214") || low.includes("dd214") || low.includes("discharge")) {
-                      targetFile = "DD-214_Honorable_Discharge.pdf";
-                    } else if (low.includes("poa") || low.includes("living will") || low.includes("directive")) {
-                      targetFile = "Healthcare_Financial_POA_LivingWill.pdf";
-                    } else if (low.includes("polst")) {
-                      targetFile = "Illinois_POLST_Advance_Directive.pdf";
-                    } else if (low.includes("va ") || low.includes("medicare") || low.includes("benefit")) {
-                      targetFile = "VA_Benefits_Rating_and_Medicare_Verification.pdf";
-                    } else {
-                      targetFile = "Recent_HP_and_90Day_Progress_Notes.pdf";
+                  let docUrl = att.url || "";
+                  if (!docUrl) {
+                    const knownDocs = new Set([
+                      "DD-214_Honorable_Discharge.pdf",
+                      "Recent_HP_and_90Day_Progress_Notes.pdf",
+                      "Healthcare_Financial_POA_LivingWill.pdf",
+                      "VA_Benefits_Rating_and_Medicare_Verification.pdf",
+                      "IDVA_2026_Admission_Application_IL497-0290.pdf",
+                      "Illinois_POLST_Advance_Directive.pdf",
+                      "Sullivan_DD214_USN_Korea.pdf",
+                      "Sullivan_HP_90Day_Notes.pdf",
+                      "Sullivan_POA_Directives.pdf",
+                    ]);
+                    let targetFile = knownDocs.has(att.filename) ? att.filename : "";
+                    if (!targetFile) {
+                      const low = ((att.label || "") + " " + (att.filename || "")).toLowerCase();
+                      if (low.includes("dd-214") || low.includes("dd214") || low.includes("discharge")) {
+                        targetFile = "DD-214_Honorable_Discharge.pdf";
+                      } else if (low.includes("poa") || low.includes("living will") || low.includes("directive")) {
+                        targetFile = "Healthcare_Financial_POA_LivingWill.pdf";
+                      } else if (low.includes("polst")) {
+                        targetFile = "Illinois_POLST_Advance_Directive.pdf";
+                      } else if (low.includes("va ") || low.includes("medicare") || low.includes("benefit")) {
+                        targetFile = "VA_Benefits_Rating_and_Medicare_Verification.pdf";
+                      } else {
+                        targetFile = "Recent_HP_and_90Day_Progress_Notes.pdf";
+                      }
                     }
+                    docUrl = "/static/docs/" + targetFile;
                   }
                   return el(
                     "a",
                     {
-                      href: "/static/docs/" + targetFile,
+                      href: docUrl,
                       target: "_blank",
                       rel: "noopener noreferrer",
                       class: "vc-pill " + (att.verified ? "success" : "warning"),
                       style: "text-decoration:none; cursor:pointer;",
-                      title: "Open " + targetFile + " in a new tab",
+                      title: "Open " + (att.filename || att.label) + " in a new tab",
                     },
                     [
                       icon(att.verified ? "picture_as_pdf" : "pending"),
-                      el("span", { text: att.label + " (" + att.filename + ")" }),
+                      el("span", { text: att.label + " (" + att.filename + (att.version > 1 ? " v" + att.version : "") + ")" }),
                     ]
                   );
                 })
@@ -8536,6 +8937,8 @@
         state.intakeListening = false;
         state.intakeAutoPlaying = false;
         state.intakePacketOpen = false;
+        state.intakePacketPreviewHomeId = "";
+        state.intakeReplaceMediaId = "";
         state.intakeRulesOpen = false;
         state.intakeLiveTranscript = "";
         state.roundingVitalsDraft = null;
