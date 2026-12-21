@@ -1699,11 +1699,6 @@
             el("div", { class: "vc-stack-xs", style: "gap:5px;" }, [
               el("span", { class: "font-mono text-mono-sm", style: "color:#bfdbfe;", text: "ILLINOIS DEPARTMENT OF VETERANS' AFFAIRS • ADMISSIONS PORTAL" }),
               el("h2", { class: "font-headline text-headline-lg", style: "margin:0; color:#ffffff;", text: "Apply for an Illinois Veterans' Home" }),
-              el("p", {
-                class: "font-body text-body-md",
-                style: "margin:0; color:#e2e8f0; max-width:720px;",
-                text: "Start a simple guided conversation in English, Español, Polski, or Tagalog, choose one or more Illinois Veterans' Homes, and send your completed application directly to each home.",
-              }),
             ]),
             el(
               "button",
