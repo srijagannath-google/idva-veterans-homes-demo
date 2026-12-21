@@ -66,9 +66,14 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 PUBLIC_FAQ_PATH = DEMO_ROOT / "fixtures" / "public_idva_faq.json"
 GENERATED_DIR = DEMO_ROOT / "fixtures" / "generated"
 
+_ENABLE_DOCS = os.getenv("ENABLE_DOCS", "").strip().lower() == "true"
+
 app = FastAPI(
-    title="Illinois Veterans' Homes — Voice Studio & Offline A2UI Mirror",
+    title="IDVA Unified Care Portal — Voice Studio & Offline A2UI Mirror",
     version="1.0.0",
+    docs_url="/docs" if _ENABLE_DOCS else None,
+    redoc_url="/redoc" if _ENABLE_DOCS else None,
+    openapi_url="/openapi.json" if _ENABLE_DOCS else None,
 )
 prewarm_voice_greetings()
 
@@ -97,12 +102,36 @@ def _asset_version(rel_path: str) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()[:10]
 
 
+_CSP_HEADER = (
+    "default-src 'self'; "
+    "frame-ancestors 'none'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com; "
+    "img-src 'self' data: blob:; "
+    "media-src 'self' data: blob:; "
+    "connect-src 'self' ws: wss:;"
+)
+
+
+def _is_https_request(request: Request) -> bool:
+    xf_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return xf_proto == "https" or request.url.scheme == "https"
+
+
 @app.middleware("http")
-async def _prevent_stale_static_cache(request: Any, call_next: Any) -> Any:
+async def _security_headers_and_cache(request: Any, call_next: Any) -> Any:
     response = await call_next(request)
     path = request.url.path
     if path == "/" or path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Content-Security-Policy"] = _CSP_HEADER
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "microphone=(self), camera=(), geolocation=()"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
     return response
 
 
@@ -110,11 +139,13 @@ async def _prevent_stale_static_cache(request: Any, call_next: Any) -> Any:
 def index_page() -> HTMLResponse:
     index_file = STATIC_DIR / "index.html"
     if not index_file.exists():
-        return HTMLResponse("<h1>IDVA Voice Studio UI not built yet.</h1>", status_code=503)
+        return HTMLResponse("<h1>IDVA Unified Care Portal UI not built yet.</h1>", status_code=503)
     html = index_file.read_text(encoding="utf-8")
     css_v = _asset_version("css/cloudstyle.css")
+    lg_v = _asset_version("css/liquid-glass.css")
     js_v = _asset_version("js/app.js")
     html = re.sub(r'/static/css/cloudstyle\.css\?v=[^"]+', f"/static/css/cloudstyle.css?v={css_v}", html)
+    html = re.sub(r'/static/css/liquid-glass\.css\?v=[^"]+', f"/static/css/liquid-glass.css?v={lg_v}", html)
     html = re.sub(r'/static/js/app\.js\?v=[^"]+', f"/static/js/app.js?v={js_v}", html)
     return HTMLResponse(html, headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
@@ -133,13 +164,23 @@ def healthz() -> dict[str, Any]:
 
 
 @app.get("/api/state")
-def get_demo_state() -> dict[str, Any]:
+def get_demo_state(request: Request) -> dict[str, Any]:
     settings, store, _, _ = _runtime()
+    prof = get_profile(_req_profile_id(request))
+    is_staff = prof["role_group"] in ("nurse", "admin", "executive")
     overlay = store.get_overlay()
-    resident_seed = store.get_resident_seed()
-    binder = build_survey_binder(resident_seed, overlay)
+    resident_seed = dict(store.get_resident_seed())
+    # Never expose synthetic_ssn in unauthenticated / non-staff responses
+    resident_seed.pop("synthetic_ssn", None)
+    if not is_staff:
+        resident_seed = {"synthetic_data": True, "access": "restricted"}
+    binder = build_survey_binder(store.get_resident_seed(), overlay)
     replay = ReplayService(settings)
     audio_clips = sorted(p.name for p in GENERATED_DIR.glob("*.wav")) if GENERATED_DIR.exists() else []
+
+    live_model = settings.live_model
+    if live_model == "gemini-4-live":
+        live_model = "gemini-3.8-live"
 
     return {
         "mode": settings.demo_mode,
@@ -149,23 +190,20 @@ def get_demo_state() -> dict[str, Any]:
         "models": {
             "stt": f"Cloud STT V2 ({settings.stt_medical_model}, en-US, {settings.stt_location}-speech)",
             "enterprise_gemini": settings.enterprise_gemini_model,
-            "medgemma": settings.medgemma_model,
-            "decisions": settings.decisions_model,
-            "live": settings.live_model,
+            "live": live_model,
             "live_translate": settings.live_translate_model,
-            "live_translate_alt": settings.live_translate_alt_model,
             "pinned_voices": {
                 "es": settings.live_translate_voice_es,
                 "en": settings.live_translate_voice_en,
             },
         },
-        "overlay": overlay.model_dump(),
+        "overlay": overlay.model_dump() if is_staff else {},
         "resident": resident_seed,
-        "survey_binder": binder.model_dump(),
-        "benefit_alert": store.get_benefit_alert(),
+        "survey_binder": binder.model_dump() if is_staff else {},
+        "benefit_alert": store.get_benefit_alert() if is_staff else {"billing_status": "PUBLIC_VIEW"},
         "replay_manifest": replay.get_manifest_status(),
-        "available_audio_clips": audio_clips,
-        "telemetry": list(_TELEMETRY_LOG),
+        "available_audio_clips": audio_clips if is_staff else [],
+        "telemetry": list(_TELEMETRY_LOG) if is_staff else [],
     }
 
 
@@ -174,8 +212,9 @@ class ModeSwitchRequest(BaseModel):
 
 
 @app.post("/api/demo/mode")
-def switch_demo_mode(req: ModeSwitchRequest) -> dict[str, Any]:
+def switch_demo_mode(req: ModeSwitchRequest, request: Request) -> dict[str, Any]:
     """Explicit operator toggle between LIVE and REPLAY (zero silent fallbacks)."""
+    _require_groups(request, ("nurse", "admin", "executive"))
     target = req.mode.strip().upper()
     if target not in ("LIVE", "REPLAY"):
         raise HTTPException(status_code=400, detail="Mode must be 'LIVE' or 'REPLAY'.")
@@ -476,8 +515,9 @@ class GuardrailTestRequest(BaseModel):
 
 
 @app.post("/api/guardrails/test")
-def test_guardrails(req: GuardrailTestRequest) -> JSONResponse:
+def test_guardrails(req: GuardrailTestRequest, request: Request) -> JSONResponse:
     """Execute live Cloud DLP + Model Armor check (or verified golden capture in REPLAY)."""
+    _require_groups(request, ("nurse", "admin", "executive"))
     settings = get_settings()
     if settings.demo_mode.upper() == "REPLAY":
         replay = ReplayService(settings)
@@ -508,13 +548,16 @@ class A2UIActionBody(BaseModel):
 
 @app.get("/api/a2ui/executive")
 def preview_executive_surface(
+    request: Request,
     role: Annotated[RoleType, Query()] = "DIRECTOR",
     home_filter: Annotated[str, Query()] = "all",
 ) -> dict[str, Any]:
+    prof = _require_groups(request, ("admin", "executive"))
+    eff_role = normalize_rbac_role(prof["rbac_role"])
     _, _, exec_agent, _ = _runtime()
     try:
         return exec_agent.handle_request(
-            role=role, home_filter=home_filter, render_material_png=False
+            role=eff_role, home_filter=home_filter, render_material_png=False
         )
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Executive dashboard error: {exc}") from exc
@@ -522,9 +565,11 @@ def preview_executive_surface(
 
 @app.get("/api/a2ui/care")
 def preview_care_surface(
+    request: Request,
     view: Annotated[str, Query()] = "intake",
     compare_sops: Annotated[bool, Query()] = False,
 ) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "admin", "executive"))
     _, _, _, care_agent = _runtime()
     prompt = "compare lasalle and manteno" if compare_sops else ""
     try:
@@ -539,7 +584,8 @@ def preview_care_surface(
 
 
 @app.post("/api/a2ui/action")
-def dispatch_a2ui_action(body: A2UIActionBody) -> dict[str, Any]:
+def dispatch_a2ui_action(body: A2UIActionBody, request: Request) -> dict[str, Any]:
+    _require_groups(request, ("nurse", "admin", "executive"))
     _, _, exec_agent, care_agent = _runtime()
     ev = {"name": body.event_name, "context": body.context}
     try:
@@ -605,7 +651,8 @@ def serve_capture_asset(filename: str) -> FileResponse:
 # Safe Static Binary Assets (Fax Crops, Unaltered POLST Scan, Synthetic WAVs)
 # ---------------------------------------------------------------------------
 @app.get("/api/assets/fixtures/{filename}")
-def serve_fixture_asset(filename: str) -> FileResponse:
+def serve_fixture_asset(filename: str, request: Request) -> FileResponse:
+    _require_groups(request, ("nurse", "admin", "executive"))
     safe_name = Path(filename).name
     target = GENERATED_DIR / safe_name
     if not target.exists() or not target.is_file():
@@ -657,17 +704,18 @@ def _state_for_req(vc: ValorCareService, request: Request, role: str | None = No
     pid = _req_profile_id(request)
     sid = _req_session_id(request)
     prof = get_profile(pid)
-    eff_role = normalize_rbac_role(role or prof["rbac_role"])
+    # Derive effective RBAC strictly from the verified signed session cookie — ignore client ?role= overrides
+    eff_role = normalize_rbac_role(prof["rbac_role"])
     return vc.get_full_state(role=eff_role, profile_id=pid, session_id=sid)
 
 
 @app.get("/api/valorcare/state")
 def valorcare_get_state(
     request: Request,
-    role: Annotated[str, Query()] = "DIRECTOR",
+    role: Annotated[str | None, Query()] = None,
 ) -> dict[str, Any]:
-    """Return full live workspace state scoped to the browser's signed session cookie."""
-    return _state_for_req(_vc(), request, role=role)
+    """Return full live workspace state scoped strictly to the browser's signed session cookie."""
+    return _state_for_req(_vc(), request)
 
 
 class ValorCareAdmitRequest(BaseModel):
@@ -766,7 +814,8 @@ def valorcare_delete_intake_media(media_id: str, request: Request) -> dict[str, 
 
 
 @app.get("/api/valorcare/intake/media/{media_id}/file")
-def valorcare_serve_uploaded_media_file(media_id: str) -> Response:
+def valorcare_serve_uploaded_media_file(media_id: str, request: Request) -> Response:
+    _require_groups(request, ("nurse", "admin", "executive"))
     vc = _vc()
     try:
         raw_bytes, mime_type, filename = vc.get_uploaded_media_file(media_id)
@@ -831,7 +880,7 @@ def valorcare_submit_multi_home(req: ValorCareMultiHomeSubmitRequest, request: R
     prof = get_profile(pid)
     resp = JSONResponse({**res, "state": vc.get_full_state(role=prof["rbac_role"], profile_id=pid, session_id=sid)})
     if set_sid:
-        resp.set_cookie(SESSION_COOKIE_NAME, sign_cookie_value(sid), httponly=True, samesite="lax", path="/")
+        resp.set_cookie(SESSION_COOKIE_NAME, sign_cookie_value(sid), httponly=True, secure=_is_https_request(request), samesite="lax", path="/")
     return resp
 
 
@@ -892,7 +941,7 @@ def valorcare_intake_lookup(req: ValorCareTrackingLookupRequest, request: Reques
     prof = get_profile(pid)
     resp = JSONResponse({**res, "state": vc.get_full_state(role=prof["rbac_role"], profile_id=pid, session_id=sid)})
     if set_sid:
-        resp.set_cookie(SESSION_COOKIE_NAME, sign_cookie_value(sid), httponly=True, samesite="lax", path="/")
+        resp.set_cookie(SESSION_COOKIE_NAME, sign_cookie_value(sid), httponly=True, secure=_is_https_request(request), samesite="lax", path="/")
     return resp
 
 
@@ -1124,12 +1173,13 @@ class ValorCareBillingPauseRequest(BaseModel):
 
 @app.post("/api/valorcare/executive/pause-bill")
 def valorcare_pause_bill(req: ValorCareBillingPauseRequest, request: Request) -> JSONResponse:
-    # Block unauthenticated public guests & family members regardless of client-provided role
-    _require_groups(request, ("nurse", "admin", "executive"))
+    # Derive effective role strictly from verified signed session cookie (never from client body)
+    prof = _require_groups(request, ("admin", "executive"))
+    eff_role = normalize_rbac_role(prof["rbac_role"])
     settings, store, exec_agent, _ = _runtime()
     res = exec_agent.handle_request(
-        action_event={"name": "pause_carmen_bill", "context": {"role": req.role}},
-        role=req.role,
+        action_event={"name": "pause_carmen_bill", "context": {"role": eff_role}},
+        role=eff_role,
         render_material_png=False,
     )
     vc = ValorCareService(settings, store)
@@ -1138,7 +1188,7 @@ def valorcare_pause_bill(req: ValorCareBillingPauseRequest, request: Request) ->
         {
             "ok": not blocked,
             "message": res.get("summary_text", ""),
-            "state": _state_for_req(vc, request, role=req.role),
+            "state": _state_for_req(vc, request),
         },
         status_code=403 if blocked else 200,
     )
@@ -1344,8 +1394,9 @@ def valorcare_auth_switch(req: ValorCareProfileSwitchRequest, request: Request) 
         sid = new_session_id()
     full_state = vc.get_full_state(role=prof["rbac_role"], profile_id=prof["id"], session_id=sid)
     resp = JSONResponse({**res, "state": full_state})
-    resp.set_cookie(PROFILE_COOKIE_NAME, sign_cookie_value(prof["id"]), httponly=True, samesite="lax", path="/")
-    resp.set_cookie(SESSION_COOKIE_NAME, sign_cookie_value(sid), httponly=True, samesite="lax", path="/")
+    is_sec = _is_https_request(request)
+    resp.set_cookie(PROFILE_COOKIE_NAME, sign_cookie_value(prof["id"]), httponly=True, secure=is_sec, samesite="lax", path="/")
+    resp.set_cookie(SESSION_COOKIE_NAME, sign_cookie_value(sid), httponly=True, secure=is_sec, samesite="lax", path="/")
     return resp
 
 
@@ -1358,7 +1409,8 @@ def valorcare_shift_checkin(req: ValorCareShiftCheckInRequest, request: Request)
     prof = _require_groups(request, ("nurse", "admin", "executive"))
     vc = _vc()
     try:
-        res = vc.shift_checkin(profile_id=req.profile_id or prof["id"])
+        # Strictly use verified cookie profile_id, never client-supplied body profile_id
+        res = vc.shift_checkin(profile_id=prof["id"])
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {**res, "state": _state_for_req(vc, request)}
@@ -1380,7 +1432,7 @@ def valorcare_recommendation_decision(req: ValorCareRecommendationDecisionReques
             recommendation_id=req.recommendation_id,
             decision=req.decision,
             human_note=req.human_note,
-            profile_id=req.profile_id or prof["id"],
+            profile_id=prof["id"],
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

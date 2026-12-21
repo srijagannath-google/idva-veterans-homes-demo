@@ -14,11 +14,14 @@ import os
 import re
 import secrets
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
+_CHICAGO_TZ = ZoneInfo("America/Chicago")
 from typing import Any
 
 from app.models import RoleType
 
-DEFAULT_PROFILE_ID = "nurse_alvarez"
+DEFAULT_PROFILE_ID = "public_guest"
 PROFILE_COOKIE_NAME = "vc_profile"
 SESSION_COOKIE_NAME = "vc_sid"
 _COOKIE_SECRET = os.getenv("VALORCARE_SESSION_SECRET", "idva-valorcare-signed-session-key-v1").encode("utf-8")
@@ -227,9 +230,9 @@ DEMO_LOGIN_PROFILES: list[dict[str, Any]] = [
         "home_short": "Admissions",
         "unit_label": "Admissions, Records & Family Office",
         "shift_label": "Admin Hours • 08:00–16:30",
-        "allowed_screens": ["home", "intake", "census", "schedule"],
+        "allowed_screens": ["home", "intake", "schedule"],
         "default_screen": "home",
-        "scope_summary": "New intakes, multi-home packet queue, waitlists, tours & 38 CFR § 51.41 notices",
+        "scope_summary": "New intakes, multi-home packet queue, waitlists, tours & VA 70%+ billing protection",
     },
     # -----------------------------------------------------------------------
     # 5. Executive Leadership (Lands Directly on Data-First Executive Dashboard)
@@ -249,9 +252,9 @@ DEMO_LOGIN_PROFILES: list[dict[str, Any]] = [
         "home_short": "Statewide",
         "unit_label": "IDVA Executive Leadership",
         "shift_label": "5-Home Data & Executive Oversight",
-        "allowed_screens": ["executive", "schedule", "intake", "census"],
+        "allowed_screens": ["executive", "schedule", "intake"],
         "default_screen": "executive",
-        "scope_summary": "Data-first Executive Dashboard: 5-home occupancy (742/810), staffing charts, VA survey & billing governance",
+        "scope_summary": "Data-first Executive Dashboard: 5-home occupancy, staffing charts, VA survey & billing governance",
     },
     # -----------------------------------------------------------------------
     # 6. Signed-In Veteran Family Member (Privacy-Scoped)
@@ -260,7 +263,7 @@ DEMO_LOGIN_PROFILES: list[dict[str, Any]] = [
         "id": "family_miller",
         "name": "Sarah Miller",
         "short_name": "Sarah Miller",
-        "initials": "SF",
+        "initials": "SM",
         "avatar_tone": "teal",
         "is_authenticated": True,
         "role_group": "family",
@@ -269,12 +272,34 @@ DEMO_LOGIN_PROFILES: list[dict[str, Any]] = [
         "home_id": "quincy",
         "home_name": "Quincy Veterans' Home",
         "home_short": "Quincy",
-        "unit_label": "Family of Arthur Miller • Rm 204-A",
+        "unit_label": "Family of Arthur Miller",
         "shift_label": "Family Portal • Visiting 08:00–20:00",
-        "allowed_screens": ["home", "schedule", "intake"],
+        "allowed_screens": ["home", "schedule"],
         "default_screen": "home",
         "family_resident_id": "miller",
-        "scope_summary": "Privacy-scoped view for Arthur Miller's morning care updates, visits & family application tracking",
+        "default_language": "en",
+        "scope_summary": "Privacy-scoped view for Arthur Miller's morning care updates & family visits",
+    },
+    {
+        "id": "family_delgado",
+        "name": "Carmen Delgado",
+        "short_name": "Carmen Delgado",
+        "initials": "CD",
+        "avatar_tone": "teal",
+        "is_authenticated": True,
+        "role_group": "family",
+        "role_label": "Familia de Veterano (ES/EN)",
+        "rbac_role": "FAMILY_POA",
+        "home_id": "lasalle",
+        "home_name": "LaSalle Veterans' Home",
+        "home_short": "LaSalle",
+        "unit_label": "Family of Raymond Delgado",
+        "shift_label": "Portal Familiar • Visitas 08:00–20:00",
+        "allowed_screens": ["home", "schedule"],
+        "default_screen": "home",
+        "family_resident_id": "delgado",
+        "default_language": "es",
+        "scope_summary": "Portal familiar en Español/English para Raymond Delgado (LaSalle Memory Care) — bienestar diario y protección de cuota $0/mes",
     },
 ]
 
@@ -320,7 +345,7 @@ def record_guest_applications(
     auth = ensure_auth_state(state)
     pid = profile_id or auth.get("active_profile_id")
     sid = session_id or "default"
-    if pid in ("public_guest", "family_miller"):
+    if pid in ("public_guest", "family_miller", "family_delgado"):
         by_sid: dict[str, list[str]] = auth.setdefault("guest_apps_by_sid", {})
         bucket = list(by_sid.get(sid) or [])
         for aid in app_ids:
@@ -336,20 +361,28 @@ def record_guest_applications(
             auth["guest_application_ids"] = known
 
 
+def _deidentify_exec_text(txt: str) -> str:
+    s = str(txt or "")
+    s = re.sub(r'Raymond\s+["\']?Ray["\']?\s+Delgado', "Case #LS-2027-014 (LaSalle Memory Care)", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bRay(?:mond)?\s+Delgado(?:'s)?\b", "Case #LS-2027-014", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bCarmen\s+Delgado(?:'s)?\b", "Authorized Family Representative", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bDelgado\b", "Case #LS-2027-014", s, flags=re.IGNORECASE)
+    s = re.sub(r"\$1,480(?:\.00)?/mo(?:nth)?", "applicable monthly fee", s, flags=re.IGNORECASE)
+    return s
+
+
 def apply_privacy_redaction(
     payload: dict[str, Any],
     state: dict[str, Any],
     profile_id: str | None = None,
     session_id: str | None = None,
 ) -> dict[str, Any]:
-    """Enforce backend privacy boundaries so unauthenticated/family API responses leak zero other-veteran PII."""
+    """Enforce strict server-side RBAC & minimum-necessary data projection across ALL role groups."""
     auth = ensure_auth_state(state)
     pid = profile_id or auth["active_profile_id"]
     sid = session_id or "default"
     active = get_profile(pid)
     role_group = active["role_group"]
-    if role_group not in ("public", "family"):
-        return payload
 
     by_sid = auth.get("guest_apps_by_sid") or {}
     guest_app_ids = set(by_sid.get(sid) or [])
@@ -357,9 +390,10 @@ def apply_privacy_redaction(
         guest_app_ids |= set(auth.get("guest_application_ids") or [])
     orig_sched = payload.get("facility_schedule") or {}
 
+    # 1. PUBLIC GUEST: zero resident records, zero clinical fixture URLs, zero internal schedules
     if role_group == "public":
-        # Unauthenticated public mode: ZERO resident PII, ZERO schedules, ZERO internal feeds, ZERO other applicants.
         payload["residents"] = []
+        payload["discharge_assets"] = {}
         payload["operational_feed"] = []
         payload["admissions_applications"] = [
             a for a in (payload.get("admissions_applications") or []) if a.get("id") in guest_app_ids
@@ -399,10 +433,129 @@ def apply_privacy_redaction(
         }
         return payload
 
-    # Signed-in Family Member (Sarah Miller — strictly scoped to Arthur Miller + general Quincy community events only)
+    # 2. ADMISSIONS & BUSINESS OFFICE (admin_hayes): zero resident clinical charts (no meds/SBAR/vitals/dx)
+    if role_group == "admin":
+        payload["residents"] = []
+        payload["discharge_assets"] = {}
+        payload["weight_alert"] = {}
+        payload["badges"] = {
+            **payload.get("badges", {}),
+            "census_count": 0,
+            "unread_sbar_count": 0,
+            "meds_due_count": 0,
+            "overdue_turn_count": 0,
+        }
+        return payload
+
+    # 3. STATEWIDE EXECUTIVE (exec_prince): aggregate oversight only — zero resident charts, de-identified alerts/feeds
+    if role_group == "executive":
+        payload["residents"] = []
+        payload["discharge_assets"] = {}
+        payload["weight_alert"] = {}
+        ba = {
+            k: (_deidentify_exec_text(v) if isinstance(v, str) else v)
+            for k, v in (payload.get("benefit_alert") or {}).items()
+        }
+        if ba:
+            ba["resident_display_name"] = "Case #LS-2027-014 (LaSalle Memory Care)"
+            ba["family_contact_name"] = "Authorized Family Representative"
+            ba["monthly_family_charge_usd"] = None
+            ba["summary_note"] = "1 pending 70%+ VA fee exemption routed to Business Office"
+            payload["benefit_alert"] = ba
+        sb = {
+            k: (_deidentify_exec_text(v) if isinstance(v, str) else v)
+            for k, v in (payload.get("survey_binder") or {}).items()
+        }
+        if sb:
+            sb["resident_name"] = "Case #LS-2027-014 (LaSalle Memory Care)"
+            sb["items"] = [
+                {
+                    ik: (_deidentify_exec_text(iv) if isinstance(iv, str) else iv)
+                    for ik, iv in it.items()
+                }
+                for it in (sb.get("items") or [])
+            ]
+            payload["survey_binder"] = sb
+        payload["operational_feed"] = [
+            {**ev, "message": _deidentify_exec_text(ev.get("message", ""))}
+            for ev in (payload.get("operational_feed") or [])
+        ]
+        # Keep aggregate schedule_summary, remove individual nurse shift rows
+        payload["facility_schedule"] = {
+            **orig_sched,
+            "staff_shifts": [],
+            "available_floats": [],
+        }
+        payload["badges"] = {
+            **payload.get("badges", {}),
+            "census_count": 0,
+            "unread_sbar_count": 0,
+            "meds_due_count": 0,
+            "overdue_turn_count": 0,
+        }
+        return payload
+
+    # 4. UNIT NURSES (RN/LPN): strictly scoped to assigned home_id + unit_label
+    if role_group == "nurse":
+        nurse_home = active.get("home_id") or ""
+        unit_low = str(active.get("unit_label") or "").lower()
+        all_res = payload.get("residents") or []
+        scoped_res = [r for r in all_res if r.get("home_id") == nurse_home]
+        # Further scope LaSalle Memory Care Wing A nurses strictly to Memory Care Wing A (exclude Illinois Valley Wing)
+        if "memory care" in unit_low:
+            mc_only = [
+                r for r in scoped_res
+                if "memory care" in str(r.get("wing") or "").lower() or "wing a" in str(r.get("wing") or "").lower()
+            ]
+            if mc_only:
+                scoped_res = mc_only
+        elif "oak ridge" in unit_low:
+            or_only = [
+                r for r in scoped_res
+                if "oak ridge" in str(r.get("wing") or "").lower() or "rehab" in str(r.get("wing") or "").lower()
+            ]
+            if or_only:
+                scoped_res = or_only
+
+        payload["residents"] = scoped_res
+        meds_due_cnt = sum(
+            1
+            for r in scoped_res
+            for m in (r.get("medications") or [])
+            if str(m.get("status") or "").lower() in ("due", "hold_review", "conflict", "pending")
+        )
+        sbar_cnt = sum(
+            1 for r in scoped_res if (r.get("sbar") or {}).get("status") in ("unread", "pending", "conflict")
+        )
+        payload["badges"] = {
+            **payload.get("badges", {}),
+            "census_count": len(scoped_res),
+            "unread_sbar_count": sbar_cnt,
+            "meds_due_count": meds_due_cnt,
+        }
+        return payload
+
+    # 5. SIGNED-IN FAMILY MEMBER (family_miller / family_delgado): single linked veteran only, zero internal nurse SBAR/med notes
     fam_res_id = active.get("family_resident_id") or "miller"
     fam_home_id = active.get("home_id") or "quincy"
-    owned_residents = [r for r in (payload.get("residents") or []) if r.get("id") == fam_res_id]
+    owned_raw = [r for r in (payload.get("residents") or []) if r.get("id") == fam_res_id]
+    owned_residents = []
+    for r in owned_raw:
+        owned_residents.append(
+            {
+                "id": r.get("id"),
+                "name": r.get("name"),
+                "home_id": r.get("home_id"),
+                "wing": r.get("wing"),
+                "room": r.get("room"),
+                "service_era": r.get("service_era"),
+                "vitals": r.get("vitals") or {},
+                "status": r.get("status") or "Stable",
+                "primary_nurse": r.get("primary_nurse") or ("Sarah Mitchell, RN" if fam_res_id == "delgado" else "Maria Alvarez, RN"),
+                "family_contact": r.get("family_contact") or active.get("name"),
+                "va_fee_protected": fam_res_id == "delgado",
+            }
+        )
     surname = ""
     if owned_residents:
         surname = str(owned_residents[0].get("name", "")).split(",")[0].strip().lower()
@@ -413,7 +566,6 @@ def apply_privacy_redaction(
         rname = str(act.get("resident_name") or "").lower()
         if surname and surname in rname:
             return True
-        # Allow strictly general facility-wide group activities with zero named individuals
         return any(tok in rname for tok in ("all ", "open ", "residents", "wing", "dining", "chapel"))
 
     def _is_own_visit(vst: dict[str, Any]) -> bool:
@@ -424,6 +576,7 @@ def apply_privacy_redaction(
     scoped_visits = [v for v in (orig_sched.get("visits_and_tours") or []) if _is_own_visit(v)]
 
     payload["residents"] = owned_residents
+    payload["discharge_assets"] = {}
     payload["operational_feed"] = []
     payload["admissions_applications"] = [
         a for a in (payload.get("admissions_applications") or []) if a.get("id") in guest_app_ids
@@ -449,7 +602,11 @@ def apply_privacy_redaction(
     }
     payload["overlay"] = {}
     payload["survey_binder"] = {"resident_name": "", "located_count": 0, "total_items": 0, "cfr_note": "", "items": []}
-    payload["benefit_alert"] = {"billing_status": "FAMILY_VIEW"}
+    payload["benefit_alert"] = (
+        {"billing_status": "PAUSED_NOTICE_QUEUED", "va_fee_exempt": True, "monthly_fee": "$0/mo"}
+        if fam_res_id == "delgado"
+        else {"billing_status": "FAMILY_VIEW"}
+    )
     payload["weight_alert"] = {}
     payload["infectious_disease_notice"] = {}
     payload["badges"] = {
@@ -1156,7 +1313,7 @@ def perform_shift_checkin(state: dict[str, Any], profile_id: str | None = None) 
     auth = ensure_auth_state(state)
     pid = profile_id or auth["active_profile_id"]
     prof = get_profile(pid)
-    now_label = datetime.now().strftime("%H:%M CST")
+    now_label = datetime.now(_CHICAGO_TZ).strftime("%H:%M CST")
     record = {
         "profile_id": prof["id"],
         "name": prof["name"],
@@ -1198,7 +1355,7 @@ def record_recommendation_decision(
     auth = ensure_auth_state(state)
     pid = profile_id or auth["active_profile_id"]
     prof = get_profile(pid)
-    now_label = datetime.now().strftime("%H:%M CST")
+    now_label = datetime.now(_CHICAGO_TZ).strftime("%H:%M CST")
 
     if prof["role_group"] == "nurse" and prof["id"] not in auth["shift_checkins"]:
         auth["shift_checkins"][prof["id"]] = {

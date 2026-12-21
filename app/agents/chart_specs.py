@@ -43,7 +43,7 @@ def build_occupancy_vegalite_spec(metrics: list[HomeUnitMetric]) -> dict[str, An
         "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
         "title": {
             "text": "Five-Home Occupancy vs. 90% Federal Per-Diem Floor",
-            "subtitle": "38 CFR § 51.40 / § 51.43 · Quincy LTC (210) & Domiciliary (88) separated",
+            "subtitle": "Illustrative Staffed-Bed Sample · 5 Illinois Veterans' Homes",
             "anchor": "start",
             "fontSize": 14,
             "subtitleFontSize": 11,
@@ -99,7 +99,7 @@ def build_staffing_coverage_vegalite_spec(metrics: list[HomeUnitMetric]) -> dict
     """Vega-Lite v5 spec: 14-Day Shift Coverage & Open Shifts (noting Anna k>=5 suppression)."""
     values = [
         {
-            "home": m.home_name + (" (k<5)" if m.cell_suppressed_k5 else ""),
+            "home": m.home_name + (" (call-off rate suppressed, k < 5)" if m.cell_suppressed_k5 else ""),
             "coverage_pct": m.shift_coverage_pct,
             "baseline_pct": 85.0,
             "open_shifts": m.open_shifts_14d,

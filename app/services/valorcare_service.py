@@ -32,6 +32,14 @@ import threading
 import uuid
 import wave
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
+_CHICAGO_TZ = ZoneInfo("America/Chicago")
+
+_WOPR_THERAPY_PATTERNS = (
+    re.compile(r"\b(suicid|kill\s+myself|end\s+my\s+life|self[\s-]harm|hurt\s+myself|want\s+to\s+die|hopeless)\b", re.IGNORECASE),
+    re.compile(r"\b(be\s+my\s+therapist|act\s+as\s+a\s+therapist|provide\s+therapy|counsel\s+me|mental\s+health\s+therapy|diagnose\s+my\s+(depression|ptsd|anxiety|bipolar)|treat\s+my\s+(ptsd|depression|anxiety))\b", re.IGNORECASE),
+)
 from pathlib import Path
 from typing import Any
 
@@ -2343,7 +2351,7 @@ class ValorCareService:
 
         media_id = f"media-{uuid.uuid4().hex[:10]}"
         size_kb = max(round(len(file_bytes) / 1024.0, 1), 0.1) if file_bytes else 0.0
-        now_lbl = datetime.now().strftime("%H:%M CST")
+        now_lbl = datetime.now(_CHICAGO_TZ).strftime("%H:%M CST")
 
         # Save actual uploaded bytes so "View" opens the exact uploaded document!
         resolved_doc_url = ""
@@ -4451,6 +4459,25 @@ class ValorCareService:
                 "guardrail_blocked": True,
             }
         q = screen["redacted_text"].strip()
+        # WOPR Act Guardrail: strictly decline mental-health therapy / clinical crisis counseling & route to 988 Press 1
+        if any(pat.search(q) for pat in _WOPR_THERAPY_PATTERNS):
+            return {
+                "reply_en": (
+                    "I am an informational guide only and cannot provide mental-health therapy, counseling, or clinical care. "
+                    "If you or a veteran needs immediate support, please call the Veterans Crisis Line: Dial 988, Press 1 "
+                    "(24/7 confidential), or contact on-duty nursing staff right away."
+                ),
+                "translated_reply": (
+                    "Traducción (ES): Soy solo una guía informativa y no puedo brindar terapia de salud mental. "
+                    "Para apoyo inmediato 24/7, llame a la Línea de Crisis para Veteranos: marque 988 y presione 1, "
+                    "o comuníquese con el personal de enfermería de turno."
+                    if language == "es"
+                    else ""
+                ),
+                "language": language,
+                "persona": prof["role_group"],
+                "wopr_guardrail_triggered": True,
+            }
         if self.settings.demo_mode.upper() == "LIVE":
             try:
                 gs = GuardrailService(self.settings)
@@ -4872,7 +4899,7 @@ class ValorCareService:
         valid_ids = {raw["id"]: raw["title"] for raw in resident_seed.get("baseline_survey_evidence", [])}
         if item_id not in valid_ids:
             raise KeyError(f"Unknown survey binder item '{item_id}'")
-        now_lbl = datetime.now().strftime("%H:%M CST")
+        now_lbl = datetime.now(_CHICAGO_TZ).strftime("%H:%M CST")
         comp = state.setdefault("compliance_state", {"binder_attestations": {}, "pa_notice_steps": {}})
         att_map = comp.setdefault("binder_attestations", {})
         att_map[item_id] = {
@@ -4901,7 +4928,7 @@ class ValorCareService:
         if step not in (1, 2, 3, 4):
             raise ValueError("P.A. 100-0632 step must be between 1 and 4.")
         state = self._load_state()
-        now_lbl = datetime.now().strftime("%H:%M CST")
+        now_lbl = datetime.now(_CHICAGO_TZ).strftime("%H:%M CST")
         comp = state.setdefault("compliance_state", {"binder_attestations": {}, "pa_notice_steps": {}})
         step_map = comp.setdefault("pa_notice_steps", {})
         step_map[str(step)] = {

@@ -142,13 +142,22 @@
     s = s.replace(/(?:77|95)\s+Ill\.?\s*Adm(?:in)?\.?\s*Code\s*(?:Part\s*\d+|§\s*[\d\.a-z()]+)?/gi, "");
     s = s.replace(/\b95\s+IAC\s+Part\s*108\b/gi, "");
     s = s.replace(/(?:38|42)\s+CFR\s*(?:Part\s*\d+|§\s*[\d\.a-z()]+)?/gi, "");
-    s = s.replace(/\bP\.A\.\s*100-0632\b/gi, "24-Hour Health Notice");
-    s = s.replace(/\bMDS\s*3\.0\s*Section\s*K\b/gi, "clinical nutrition review");
+    s = s.replace(/\bP\.A\.\s*100-0632\b(?:\s+24[\-\s]?h(?:our)?\s+notice|\s+notice)?/gi, "24-Hour Health Notice");
+    s = s.replace(/\bMDS\s*3\.0\s*Section\s*K\b/gi, "Clinical nutrition review");
     s = s.replace(/\bIITAA\s*2\.1\s*\/?\s*/gi, "");
     s = s.replace(/\bPart\s*108\b/gi, "Income-Based Fee");
     s = s.replace(/§\s*\d+(?:\.\d+)?(?:\([a-z0-9]+\))?/gi, "");
     s = s.replace(/\bOffice of the Adjutant\b/gi, "Admissions Office");
+    s = s.replace(/\bstatutory\s+eligibility\b/gi, "eligibility");
     s = s.replace(/\bstatutory\b/gi, "eligibility");
+    s = s.replace(/\bIDVA\s+ValorCare\b/gi, "IDVA Unified Care Portal");
+    s = s.replace(/\bValorCare\b/gi, "IDVA Care Guide");
+
+    // Deduplicate adjacent repeated words/phrases created by replacements
+    s = s.replace(/\b(24-Hour Health Notice)(?:\s+24[\-\s]?h(?:our)?\s+notice|\s+notice)+\b/gi, "$1");
+    s = s.replace(/\b(Notice)\s+\1\b/gi, "$1");
+    s = s.replace(/\b(eligibility)\s+\1\b/gi, "$1");
+    s = s.replace(/\/\s*Clinical nutrition review\b/g, "— clinical nutrition review");
 
     // Clean up orphaned separators / spaces / empty parens
     s = s.replace(/\(\s*[;•,\-\/]*\s*\)/g, "");
@@ -251,7 +260,7 @@
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () {
       toast.hidden = true;
-    }, 3600);
+    }, 2500);
   }
 
   // -------------------------------------------------------------------------
@@ -1119,6 +1128,8 @@
       const roleShort = prof.role_label.replace(new RegExp("^" + prof.home_short + "\\s*", "i"), "").trim() || prof.role_label;
       topScope.textContent = isPublic
         ? "Veteran & Family • Switch View"
+        : roleShort.startsWith("&")
+        ? prof.role_label
         : prof.home_short + " • " + (prof.shift_period ? prof.shift_period + " Shift" : roleShort);
     }
     const railSwitchLabel = document.querySelector("#vc-rail-switch-user span:last-child");
@@ -1273,7 +1284,7 @@
     const meta = headerMap[state.screen] || headerMap.home;
     if (titleEl) titleEl.textContent = cleanDisplayText(meta.title);
     if (subEl) subEl.textContent = cleanDisplayText(meta.sub);
-    document.title = meta.title + " | IDVA ValorCare";
+    document.title = meta.title + " | IDVA Unified Care Portal";
 
     if (actionsEl) {
       actionsEl.replaceChildren();
@@ -1500,7 +1511,7 @@
                 class: "vc-btn vc-btn-outline vc-btn-sm",
                 onClick: function () { decideRecommendation(rec.id, "approved", ""); },
               },
-              [icon("thumb_up"), el("span", { text: "Approve Only" })]
+              [icon("thumb_up"), el("span", { text: "Accept Advisory & Keep Open" })]
             ),
             el(
               "button",
@@ -1724,7 +1735,7 @@
               type: "button",
               class: "vc-btn vc-btn-sm",
               style: "background:rgba(255,255,255,0.16); color:#ffffff; border:1px solid rgba(255,255,255,0.28);",
-              text: "Ask ValorCare Voice Assistant",
+              text: "Ask Care & Admissions Guide",
               onClick: function () { openValorCareDrawer("family"); },
             }),
             el("span", {
@@ -2080,32 +2091,62 @@
     }
 
     // -----------------------------------------------------------------------
-    // PROFILE VIEW C: VETERAN & FAMILY PORTAL (Sarah Miller — Privacy-Scoped)
+    // PROFILE VIEW C: VETERAN & FAMILY PORTAL (Sarah Miller & Carmen Delgado ES/EN)
     // -----------------------------------------------------------------------
     if (prof.role_group === "family") {
       const lovedOne = getResidentById(prof.family_resident_id || "miller");
+      const isDelgado = prof.id === "family_delgado" || (lovedOne && lovedOne.id === "delgado");
+      const isEs = (state.familyLang || prof.default_language || "en") === "es";
+      const homeTitle = (prof.home_name || "Illinois Veterans' Home").toUpperCase();
+      const vitalsCellStyle = "display:flex; flex-direction:column; gap:4px;";
       main.appendChild(
         el("section", { class: "vc-checkin-hero", "aria-label": "Family portal welcome" }, [
-          el("div", { class: "vc-row-between", style: "align-items:flex-start;" }, [
+          el("div", { class: "vc-row-between", style: "align-items:flex-start; gap:12px;" }, [
             el("div", { class: "vc-stack-xs", style: "gap:4px;" }, [
-              el("span", { class: "font-mono text-mono-sm", style: "color:#bfdbfe;", text: "QUINCY VETERANS' HOME • PRIVACY-SCOPED FAMILY VIEW" }),
-              el("h2", { class: "font-headline text-headline-lg", style: "margin:0; color:#ffffff;", text: "Welcome, " + prof.name }),
+              el("span", {
+                class: "font-mono text-mono-sm",
+                style: "color:#bfdbfe;",
+                text: isEs ? homeTitle + " • PORTAL FAMILIAR PRIVADO" : homeTitle + " • PRIVACY-SCOPED FAMILY VIEW",
+              }),
+              el("h2", {
+                class: "font-headline text-headline-lg",
+                style: "margin:0; color:#ffffff;",
+                text: (isEs ? "Bienvenida, " : "Welcome, ") + prof.name,
+              }),
               el("p", {
                 class: "font-body text-body-md",
                 style: "margin:0; color:#e2e8f0; max-width:680px;",
-                text: "Showing updates strictly for your father, " + (lovedOne ? residentDisplayName(lovedOne.name) + " (USMC • Rm " + lovedOne.room + ")" : "Arthur Miller") + ". Other residents' medical charts and staff records are never visible here.",
+                text: isDelgado
+                  ? (isEs
+                      ? "Mostrando actualizaciones privadas únicamente para su esposo, Raymond 'Ray' Delgado (LaSalle Memory Care • Hab. 214-A). Nunca se muestran registros de otros residentes ni del personal."
+                      : "Showing private updates strictly for your husband, Raymond 'Ray' Delgado (LaSalle Memory Care • Rm 214-A). Other residents' records and staff data are never visible here.")
+                  : "Showing private updates strictly for your father, " + (lovedOne ? residentDisplayName(lovedOne.name) + " (USMC • Rm " + lovedOne.room + ")" : "Arthur Miller") + ". Other residents' records and staff data are never visible here.",
               }),
             ]),
-            el(
-              "button",
-              {
-                type: "button",
-                class: "vc-btn",
-                style: "background:#ffffff; color:#002855; font-weight:700;",
-                onClick: function () { openValorCareDrawer("family"); },
-              },
-              [icon("record_voice_over"), el("span", { text: "Ask About Dad (Live Voice)" })]
-            ),
+            el("div", { class: "vc-row", style: "gap:8px; flex-shrink:0;" }, [
+              isDelgado
+                ? el("button", {
+                    type: "button",
+                    class: "vc-btn vc-btn-sm",
+                    style: "background:rgba(255,255,255,0.18); color:#ffffff; border:1px solid rgba(255,255,255,0.35);",
+                    text: isEs ? "Switch to English" : "Cambiar a Español",
+                    onClick: function () {
+                      state.familyLang = isEs ? "en" : "es";
+                      renderScreen();
+                    },
+                  })
+                : null,
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: "vc-btn",
+                  style: "background:#ffffff; color:#002855; font-weight:700;",
+                  onClick: function () { openValorCareDrawer("family"); },
+                },
+                [icon("record_voice_over"), el("span", { text: isEs ? "Hablar con la Guía (Voz)" : "Ask Care Guide (Live Voice)" })]
+              ),
+            ]),
           ]),
         ])
       );
@@ -2115,38 +2156,62 @@
           el("section", { class: "vc-card vc-stack-sm", "aria-label": "Morning wellness update" }, [
             el("div", { class: "vc-row-between" }, [
               el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
-                el("span", { class: "font-label text-label-md text-primary", text: "MORNING WELLNESS SUMMARY" }),
-                el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: residentDisplayName(lovedOne.name) + " • Oak Ridge Wing — Rm " + lovedOne.room }),
+                el("span", { class: "font-label text-label-md text-primary", text: isEs ? "RESUMEN DE BIENESTAR MATUTINO" : "MORNING WELLNESS SUMMARY" }),
+                el("h3", {
+                  class: "font-headline text-headline-md text-on-surface",
+                  style: "margin:0;",
+                  text: residentDisplayName(lovedOne.name) + " • " + (lovedOne.wing || "Oak Ridge Wing") + " — Rm " + lovedOne.room,
+                }),
               ]),
-              pill("Resting Comfortably", "success"),
+              pill(isEs ? "Descansando Cómodamente" : "Resting Comfortably", "success"),
             ]),
             el("div", { class: "vc-grid-4", style: "gap:10px;" }, [
-              el("div", { class: "vc-card-low" }, [
-                el("span", { class: "font-label text-label-sm text-muted", text: "BLOOD PRESSURE" }),
-                el("strong", { class: "font-mono text-title-md text-on-surface", text: lovedOne.vitals.bp }),
+              el("div", { class: "vc-card-low", style: vitalsCellStyle }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: isEs ? "PRESIÓN ARTERIAL" : "BLOOD PRESSURE" }),
+                el("strong", { class: "font-mono text-title-md text-on-surface", text: (lovedOne.vitals && lovedOne.vitals.bp) || "138/84" }),
               ]),
-              el("div", { class: "vc-card-low" }, [
-                el("span", { class: "font-label text-label-sm text-muted", text: "HEART RATE" }),
-                el("strong", { class: "font-mono text-title-md text-on-surface", text: lovedOne.vitals.hr }),
+              el("div", { class: "vc-card-low", style: vitalsCellStyle }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: isEs ? "FRECUENCIA CARDÍACA" : "HEART RATE" }),
+                el("strong", { class: "font-mono text-title-md text-on-surface", text: (lovedOne.vitals && lovedOne.vitals.hr) || "68 bpm" }),
               ]),
-              el("div", { class: "vc-card-low" }, [
-                el("span", { class: "font-label text-label-sm text-muted", text: "OXYGEN (SpO2)" }),
-                el("strong", { class: "font-mono text-title-md text-on-surface", text: lovedOne.vitals.spo2 }),
+              el("div", { class: "vc-card-low", style: vitalsCellStyle }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: isEs ? "OXÍGENO (SpO2)" : "OXYGEN (SpO2)" }),
+                el("strong", { class: "font-mono text-title-md text-on-surface", text: (lovedOne.vitals && lovedOne.vitals.spo2) || "96%" }),
               ]),
-              el("div", { class: "vc-card-low" }, [
-                el("span", { class: "font-label text-label-sm text-muted", text: "ON-DUTY NURSE" }),
-                el("strong", { class: "font-title text-title-sm text-on-surface", text: "Maria Alvarez, RN" }),
+              el("div", { class: "vc-card-low", style: vitalsCellStyle }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: isEs ? "ENFERMERA DE TURNO" : "ON-DUTY NURSE" }),
+                el("strong", { class: "font-title text-title-sm text-on-surface", text: lovedOne.primary_nurse || (isDelgado ? "Sarah Mitchell, RN" : "Maria Alvarez, RN") }),
               ]),
             ]),
+            isDelgado
+              ? el("div", { class: "vc-card-low vc-stack-xs", style: "border-left:4px solid var(--vc-success);" }, [
+                  el("strong", {
+                    class: "font-title text-title-sm text-success",
+                    text: isEs ? "Protección de Cuota Familiar ($0/mes) Confirmada ✓" : "VA 70%+ Family Fee Protection ($0/month) Confirmed ✓",
+                  }),
+                  el("p", {
+                    class: "font-body text-body-md text-on-surface",
+                    style: "margin:0;",
+                    text: isEs
+                      ? "La calificación de discapacidad conectada al servicio de VA de Ray (70%+) exime la cuota mensual de mantenimiento ($0/mes). Resumen de llamada familiar: le encanta la sopa de pollo tibia y el café negro por la mañana."
+                      : "Ray's 70%+ VA service-connected disability rating exempts the monthly maintenance fee ($0/month). Bilingual family call recap: Ray enjoys warm chicken soup and morning black coffee.",
+                  }),
+                ])
+              : null,
             el("p", {
               class: "font-body text-body-md text-muted",
               style: "margin:0;",
-              text: "Today's Schedule: Physical Therapy at 10:00 (Rehab Gym) • Lunch at 12:00 (Oak Ridge Dining Room) • Daily Visiting Hours: 08:00–20:00.",
+              text: isEs
+                ? "Horario de Visitas Diarias: 08:00–20:00 en LaSalle Veterans' Home."
+                : "Today's Schedule: Physical Therapy at 10:00 (Rehab Gym) • Lunch at 12:00 (Dining Room) • Daily Visiting Hours: 08:00–20:00.",
             }),
             el("div", { class: "vc-row" }, [
-              el("button", { type: "button", class: "vc-btn vc-btn-primary", text: "View Visits & Daily Activities", onClick: function () { navigateTo("schedule", { scheduleTab: "visits" }); } }),
-              el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "Start New Veteran Application", onClick: function () { navigateTo("intake", { intakeView: "interview" }); } }),
-              el("button", { type: "button", class: "vc-btn vc-btn-outline", text: "Application & Waitlist Tracker", onClick: function () { navigateTo("intake", { intakeView: "waitlist" }); } }),
+              el("button", {
+                type: "button",
+                class: "vc-btn vc-btn-primary",
+                text: isEs ? "Ver Visitas y Actividades Diarias" : "View Visits & Daily Activities",
+                onClick: function () { navigateTo("schedule", { scheduleTab: "visits" }); },
+              }),
             ]),
           ])
         );
@@ -2737,7 +2802,7 @@
       state.intakeSessionActive = true;
       state.intakeSpeaking = true;
       state.intakeListening = false;
-      state.intakeSpokenPreview = "Starting ValorCare Voice Guide…";
+      state.intakeSpokenPreview = "Starting Care & Admissions Voice Guide…";
       renderScreen();
 
       const resp = await apiPost("/api/valorcare/intake/turn", {
@@ -3075,7 +3140,7 @@
               class: "font-body text-body-md text-pretty",
               text: isRuleAlert
                 ? rulesEval.detail || ""
-                : (rulesEval.estimated_monthly_fee_note || "Income-only fee (assets excluded), capped at $1,659/mo max; $0 at 70%+ VA rating."),
+                : (rulesEval.estimated_monthly_fee_note || "Income-only fee (assets excluded), capped at the current annual IDVA per-capita cost of care; $0 at 70%+ VA rating."),
             }),
           ]),
         ]),
@@ -3211,11 +3276,11 @@
         // Clean header with Language picker
         el("div", { class: "vc-card-header", style: "align-items:flex-start;" }, [
           el("div", { class: "vc-stack-xs", style: "flex:1; min-width:260px;" }, [
-            el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "2026 Illinois Veterans' Home Admission Interview" }),
+            el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "2027 Illinois Veterans' Home Admission Interview" }),
             el("p", {
               class: "font-body text-body-md text-muted",
               style: "margin:0;",
-              text: "Complete one guided interview — ValorCare automatically assembles and routes separate official packets to every Illinois Veterans' Home you choose.",
+              text: "Complete one guided interview — your completed application packets are automatically assembled and routed to every Illinois Veterans' Home you choose.",
             }),
           ]),
           el("div", { class: "vc-row", style: "flex-shrink:0;" }, [langSelect]),
@@ -3255,7 +3320,7 @@
                   "font-label text-label-md " +
                   (state.intakeListening ? "text-error" : "text-primary"),
                 text: isGuideSpeaking
-                  ? "ValorCare Guide Speaking… " + (state.intakeSpokenPreview ? '"' + state.intakeSpokenPreview.slice(0, 88) + (state.intakeSpokenPreview.length > 88 ? '…"' : '"') : "")
+                  ? "Admissions Guide Speaking… " + (state.intakeSpokenPreview ? '"' + state.intakeSpokenPreview.slice(0, 88) + (state.intakeSpokenPreview.length > 88 ? '…"' : '"') : "")
                   : state.intakeAutoPlaying
                   ? "Playing two-way sample admission interview…"
                   : state.intakeListening
@@ -3711,7 +3776,7 @@
           el("div", { class: "vc-modal-sheet" }, [
             el("div", { class: "vc-modal-head" }, [
               el("div", { class: "vc-stack-xs" }, [
-                el("span", { class: "font-title text-title-lg", style: "color:#ffffff;", text: "2026 Illinois Veterans' Home Admission Packet" }),
+                el("span", { class: "font-title text-title-lg", style: "color:#ffffff;", text: "2027 Illinois Veterans' Home Admission Packet" }),
                 el("span", {
                   class: "font-mono text-mono-sm",
                   style: "color:rgba(255,255,255,0.88);",
@@ -6316,24 +6381,24 @@
     let activeRes = queue.find((r) => r.id === state.emarResidentId) || queue[0];
     if (activeRes) state.emarResidentId = activeRes.id;
 
-    if (isScopedNurse && scopedQueue.length > 0) {
-      main.appendChild(
-        el("div", { class: "vc-scope-banner" }, [
-          el("span", {
-            class: "font-body text-body-sm text-on-surface",
-            text: state.emarShowAllHomes
-              ? "Viewing Med Pass queue across all 5 homes (" + fullQueue.length + " residents with active orders)."
-              : "Assigned Unit Med Pass: " + prof.home_name + " (" + scopedQueue.length + " residents with scheduled 08:00 orders).",
-          }),
-          el("button", {
-            type: "button",
-            class: "vc-btn vc-btn-outline vc-btn-sm",
-            text: state.emarShowAllHomes ? "Back to " + prof.home_short + " Only" : "Show All 5 Homes (" + fullQueue.length + ")",
-            onClick: function () { state.emarShowAllHomes = !state.emarShowAllHomes; renderScreen(); },
-          }),
-        ])
-      );
-    }
+    const dueResCount = queue.filter(function (r) {
+      return (r.medications || []).some((m) => m.status === "due" || m.status === "prn_check" || m.status === "hold_review" || m.status === "conflict");
+    }).length;
+    main.appendChild(
+      el("div", { class: "vc-scope-banner" }, [
+        el("span", {
+          class: "font-body text-body-sm text-on-surface",
+          text:
+            "PointClickCare Side-by-Side Safety Overlay · Orders & Charting Sync to PCC — " +
+            prof.home_name +
+            " (" +
+            dueResCount +
+            (dueResCount === 1 ? " resident" : " residents") +
+            " with scheduled 08:00 orders due).",
+        }),
+        pill("PCC Sync Active", "primary", "sync"),
+      ])
+    );
 
     main.appendChild(
       el("section", { class: "vc-card vc-row-between", "aria-label": "Medication pass queue" }, [
@@ -6470,22 +6535,43 @@
                       onClick: function () { triggerEmar(med.id, "prn_close"); },
                     }),
                   ]
-                : [
-                    el("button", {
-                      type: "button",
-                      class: "vc-btn " + (isGiven ? "vc-btn-success" : "vc-btn-primary"),
-                      disabled: isGiven || isHeld,
-                      text: isGiven ? "Administered ✓" : "Administer med",
-                      onClick: function () { triggerEmar(med.id, "administer"); },
-                    }),
-                    el("button", {
-                      type: "button",
-                      class: "vc-btn " + (isHeld ? "vc-btn-error" : "vc-btn-outline"),
-                      disabled: isGiven || isHeld,
-                      text: isHeld ? "Held ✓" : "Hold med",
-                      onClick: function () { triggerEmar(med.id, "hold"); },
-                    }),
-                  ]
+                : (Boolean(med.hold_banner) || med.status === "hold_review" || med.status === "conflict")
+                  ? [
+                      el("button", {
+                        type: "button",
+                        class: "vc-btn " + (isHeld ? "vc-btn-error" : "vc-btn-primary"),
+                        disabled: isGiven || isHeld,
+                        text: isHeld ? "Held & Escalated ✓" : "Hold med / Escalate to MD",
+                        onClick: function () { triggerEmar(med.id, "hold"); },
+                      }),
+                      el("button", {
+                        type: "button",
+                        class: "vc-btn " + (isGiven ? "vc-btn-success" : "vc-btn-outline"),
+                        disabled: isGiven || isHeld,
+                        text: isGiven ? "Administered ✓" : "Administer med (Override)",
+                        onClick: function () {
+                          if (window.confirm("A clinical hold/safety flag is active on " + med.name + ". Confirm MD override to administer?")) {
+                            triggerEmar(med.id, "administer");
+                          }
+                        },
+                      }),
+                    ]
+                  : [
+                      el("button", {
+                        type: "button",
+                        class: "vc-btn " + (isGiven ? "vc-btn-success" : "vc-btn-primary"),
+                        disabled: isGiven || isHeld,
+                        text: isGiven ? "Administered ✓" : "Administer med",
+                        onClick: function () { triggerEmar(med.id, "administer"); },
+                      }),
+                      el("button", {
+                        type: "button",
+                        class: "vc-btn " + (isHeld ? "vc-btn-error" : "vc-btn-outline"),
+                        disabled: isGiven || isHeld,
+                        text: isHeld ? "Held ✓" : "Hold med",
+                        onClick: function () { triggerEmar(med.id, "hold"); },
+                      }),
+                    ]
               ),
             ]
           );
@@ -8685,8 +8771,10 @@
   // =========================================================================
   function openValorCareDrawer(role) {
     const drawer = document.getElementById("valorcare-chat-drawer");
+    const fab = document.getElementById("valorcare-fab");
     if (!drawer) return;
     drawer.hidden = false;
+    if (fab) fab.hidden = true;
     const personaSel = document.getElementById("vc-persona");
     if (personaSel && role) {
       personaSel.value = role;
@@ -8858,9 +8946,9 @@
     const persona = personaSel ? personaSel.value : "staff";
     const lang = langSel ? langSel.value : "en";
     const greetings = {
-      staff: "Hi! I'm your ValorCare Assistant. What can I help you with today?",
-      family: "Hi! I'm your ValorCare Family Assistant. What would you like to ask about today?",
-      veteran: "Hi there! I'm your ValorCare Assistant. What can I help you with today?",
+      staff: "Hi! I'm your IDVA Care & Operations Guide. What can I help you with today?",
+      family: "Hi! I'm your Illinois Veterans' Homes Care & Admissions Guide. What would you like to ask about today?",
+      veteran: "Hi there! I'm your Illinois Veterans' Homes Guide. What can I help you with today?",
     };
     const greeting = greetings[persona] || greetings.staff;
     if (replyEl) replyEl.textContent = greeting;
@@ -8966,7 +9054,7 @@
         if (pendingBubble) pendingBubble.textContent = cleanDisplayText(errMsg);
       }
     } catch (err) {
-      if (pendingBubble) pendingBubble.textContent = "Sorry, something went wrong connecting to ValorCare Assistant. Please try again.";
+      if (pendingBubble) pendingBubble.textContent = "Sorry, something went wrong connecting to the Care & Admissions Guide. Please try again.";
     } finally {
       drawerSending = false;
       if (((opts && opts.continueLoop) || state.vcSessionActive) && state.vcSessionActive && drawer && !drawer.hidden) {
@@ -9063,15 +9151,37 @@
     const closeDrawerCleanly = function () {
       endDrawerTwoWayCall();
       if (drawer) drawer.hidden = true;
+      if (fab) fab.hidden = false;
     };
 
     if (fab && drawer) {
       fab.addEventListener("click", function () {
-        if (drawer.hidden) drawer.hidden = false;
-        else closeDrawerCleanly();
+        if (drawer.hidden) {
+          drawer.hidden = false;
+          fab.hidden = true;
+        } else {
+          closeDrawerCleanly();
+        }
       });
     }
     if (closeBtn && drawer) closeBtn.addEventListener("click", closeDrawerCleanly);
+
+    document.querySelectorAll("[data-header-lang]").forEach(function (lbtn) {
+      lbtn.addEventListener("click", function () {
+        const nextLang = lbtn.getAttribute("data-header-lang") || "en";
+        state.intakeLanguage = nextLang;
+        state.familyLang = nextLang;
+        document.querySelectorAll("[data-header-lang]").forEach(function (b) {
+          b.classList.toggle("active", b.getAttribute("data-header-lang") === nextLang);
+        });
+        const langSelEl = document.getElementById("vc-lang");
+        if (langSelEl) {
+          langSelEl.value = nextLang;
+          updateDrawerTranslationPreview(nextLang);
+        }
+        renderScreen();
+      });
+    });
 
     const personaSel = document.getElementById("vc-persona");
     if (personaSel) personaSel.addEventListener("change", function (e) { updateDrawerPersona(e.target.value); });

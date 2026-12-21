@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Illinois Department of Veterans' Affairs | Illinois Veterans' Homes Portal</title>
+  <title>IDVA Unified Care Portal | Illinois Veterans' Homes</title>
   <link rel="icon" type="image/png" href="/static/img/idva_seal.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -11,18 +11,34 @@
   <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@700;800&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/cloudstyle.css?v=20261221d">
-  <link rel="stylesheet" href="/static/css/liquid-glass.css?v=20261221d">
+  <link rel="stylesheet" href="/static/css/cloudstyle.css?v=20261221f">
+  <link rel="stylesheet" href="/static/css/liquid-glass.css?v=20261221f">
 </head>
 <body>
   <div class="vc-shell soi-portal-shell">
-    <!-- Tier 1: Illinois Veterans' Homes Utility Bar -->
-    <div class="soi-global-bar" role="banner" aria-label="Illinois Veterans' Homes utility bar">
+    <!-- Persistent Non-Dismissible Synthetic Sandbox Banner -->
+    <div class="vc-synthetic-banner" role="note" aria-label="Prototype sandbox notice">
+      <div class="soi-container vc-synthetic-banner-inner">
+        <span>PROTOTYPE SANDBOX · 100% SYNTHETIC ILLUSTRATIVE DATA · NOT AN OFFICIAL STATE OF ILLINOIS SYSTEM — DO NOT ENTER REAL PERSONAL OR MEDICAL INFORMATION</span>
+        <span id="vc-runtime-mode-badge" class="vc-runtime-badge">Demo Mode: REPLAY · Synthetic Data</span>
+      </div>
+    </div>
+
+    <!-- Tier 1: Illinois Veterans' Homes Utility Strip (no duplicate banner role) -->
+    <div class="soi-global-bar" aria-label="Veteran support and language bar">
       <div class="soi-container soi-global-bar-inner">
         <div class="soi-global-left">
-          <span class="soi-global-tagline">Illinois Veterans' Homes • Care, Family &amp; Operations Portal</span>
+          <span class="soi-global-tagline">IDVA Unified Care Portal • Illustrative Prototype</span>
         </div>
         <div class="soi-global-right">
+          <div class="vc-header-lang-switcher" role="group" aria-label="Portal language">
+            <span class="material-symbols-outlined" aria-hidden="true" style="font-size:15px;">language</span>
+            <button type="button" class="vc-lang-btn active" data-header-lang="en">EN</button>
+            <button type="button" class="vc-lang-btn" data-header-lang="es">ES</button>
+            <button type="button" class="vc-lang-btn" data-header-lang="pl">PL</button>
+            <button type="button" class="vc-lang-btn" data-header-lang="tl">TL</button>
+          </div>
+          <span class="soi-global-sep" aria-hidden="true">|</span>
           <a href="tel:988" class="soi-crisis-link">
             <span class="material-symbols-outlined" aria-hidden="true">support_agent</span>
             <span>Veterans Crisis Line: <strong>Dial 988, Press 1</strong></span>
@@ -33,48 +49,48 @@
       </div>
     </div>
 
-    <!-- Tier 2: Official Illinois Department of Veterans' Affairs Agency Masthead -->
+    <!-- Tier 2: Page Banner Masthead -->
     <header class="soi-agency-header">
       <div class="soi-container soi-agency-header-inner">
         <div class="soi-brand-cluster">
-          <button type="button" id="soi-brand-home-link" class="soi-agency-logo-btn" aria-label="Illinois Department of Veterans' Affairs — Return to portal home">
+          <button type="button" id="soi-brand-home-link" class="soi-agency-logo-btn" aria-label="IDVA Unified Care Portal — Return to portal home">
             <img
               src="/static/img/idva_logo_header.png"
-              alt="IDVA — Illinois Department of Veterans Affairs"
+              alt="Illustrative Prototype — Illinois Veterans' Homes Concept"
               class="soi-agency-logo"
-              height="46"
+              height="44"
             >
           </button>
           <span class="soi-brand-divider" aria-hidden="true"></span>
           <div class="soi-portal-unit">
-            <span class="soi-portal-kicker">Illinois Veterans' Homes Portal</span>
-            <span id="rail-home-subtitle" class="soi-portal-sub">Quincy • Oak Ridge Wing</span>
+            <span class="soi-portal-kicker">IDVA Unified Care Portal</span>
+            <span id="rail-home-subtitle" class="soi-portal-sub">Illinois Veterans' Homes</span>
           </div>
         </div>
 
         <div class="soi-agency-utility">
           <div class="soi-shift-chip">
-            <span id="rail-user-role" class="soi-shift-role">CHARGE NURSE (RN)</span>
-            <span id="rail-shift-hours" class="font-mono text-mono-sm text-muted">Day Shift • 07:00–15:00</span>
+            <span id="rail-user-role" class="soi-shift-role">VETERAN &amp; FAMILY PORTAL</span>
+            <span id="rail-shift-hours" class="font-mono text-mono-sm text-muted">Open 24/7 • EN • ES • PL • TL</span>
           </div>
 
           <button type="button" id="vc-topbar-profile-btn" class="vc-profile-pill" aria-label="Switch signed-in user profile">
-            <span id="topbar-user-avatar" class="vc-user-avatar sm navy">MA</span>
+            <span id="topbar-user-avatar" class="vc-user-avatar sm teal">IL</span>
             <span class="vc-profile-pill-text">
-              <span id="topbar-user-name" class="vc-profile-pill-name">M. Alvarez, RN</span>
-              <span id="topbar-user-scope" class="vc-profile-pill-sub">Quincy • Charge RN</span>
+              <span id="topbar-user-name" class="vc-profile-pill-name">Public Portal</span>
+              <span id="topbar-user-scope" class="vc-profile-pill-sub">Veteran &amp; Family • Switch View</span>
             </span>
             <span class="material-symbols-outlined vc-profile-pill-caret" aria-hidden="true">expand_more</span>
           </button>
 
-          <button type="button" id="vc-reset-session" class="vc-reset-btn" title="Reset shift session" aria-label="Reset shift session">
+          <button type="button" id="vc-reset-session" class="vc-reset-btn" title="Reset demo session" aria-label="Reset demo session">
             <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
           </button>
         </div>
       </div>
     </header>
 
-    <!-- Tier 3: Official IDVA Civic Blue Navigation Bar (#005180 — veterans.illinois.gov) -->
+    <!-- Tier 3: Sticky Liquid Glass Pill Navigation -->
     <nav aria-label="Primary portal workflows" class="soi-nav-bar">
       <div class="soi-container">
         <div class="vc-nav soi-nav">
@@ -90,42 +106,42 @@
               <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
               <span>Admissions &amp; Intake</span>
             </span>
-            <span id="nav-badge-intake" class="vc-badge-num primary">4</span>
+            <span id="nav-badge-intake" class="vc-badge-num primary" hidden>0</span>
           </button>
 
-          <button type="button" class="vc-nav-item" data-screen="census">
+          <button type="button" class="vc-nav-item" data-screen="census" hidden>
             <span class="vc-nav-left">
               <span class="material-symbols-outlined" aria-hidden="true">groups</span>
               <span>Residents</span>
             </span>
-            <span id="nav-badge-census" class="vc-badge-num primary">13</span>
+            <span id="nav-badge-census" class="vc-badge-num primary">0</span>
           </button>
 
-          <button type="button" class="vc-nav-item" data-screen="handoff">
+          <button type="button" class="vc-nav-item" data-screen="handoff" hidden>
             <span class="vc-nav-left">
               <span class="material-symbols-outlined" aria-hidden="true">clinical_notes</span>
               <span>Shift Handoff</span>
             </span>
-            <span id="nav-badge-handoff" class="vc-badge-num primary">4</span>
+            <span id="nav-badge-handoff" class="vc-badge-num primary" hidden>0</span>
           </button>
 
-          <button type="button" class="vc-nav-item" data-screen="emar">
+          <button type="button" class="vc-nav-item" data-screen="emar" hidden>
             <span class="vc-nav-left">
               <span class="material-symbols-outlined" aria-hidden="true">medication</span>
               <span>Med Pass (eMAR)</span>
             </span>
-            <span id="nav-badge-emar" class="vc-badge-num warning">10</span>
+            <span id="nav-badge-emar" class="vc-badge-num warning" hidden>0</span>
           </button>
 
-          <button type="button" class="vc-nav-item" data-screen="schedule">
+          <button type="button" class="vc-nav-item" data-screen="schedule" hidden>
             <span class="vc-nav-left">
               <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
               <span>Schedule</span>
             </span>
-            <span id="nav-badge-schedule" class="vc-badge-num warning">3</span>
+            <span id="nav-badge-schedule" class="vc-badge-num warning" hidden>0</span>
           </button>
 
-          <button type="button" class="vc-nav-item" data-screen="executive">
+          <button type="button" class="vc-nav-item" data-screen="executive" hidden>
             <span class="vc-nav-left">
               <span class="material-symbols-outlined" aria-hidden="true">analytics</span>
               <span>Executive View</span>
@@ -135,42 +151,42 @@
       </div>
     </nav>
 
-    <!-- Main Portal Workspace -->
-    <div class="vc-workspace">
+    <!-- Main Portal Workspace (H1 + Workspace strictly inside <main> landmark for axe-core compliance) -->
+    <main class="vc-workspace" aria-label="Portal workspace">
       <div class="vc-topbar soi-page-header">
         <div class="soi-container soi-page-header-inner">
           <div class="vc-topbar-title-group">
             <span class="soi-crimson-rule" aria-hidden="true"></span>
-            <h1 id="vc-page-title">Illinois Veterans' Homes Portal</h1>
-            <p id="vc-page-subtitle">Illinois Department of Veterans' Affairs • Unified Care, Family &amp; Operations Hub</p>
+            <h1 id="vc-page-title">IDVA Unified Care Portal</h1>
+            <p id="vc-page-subtitle">Illinois Veterans' Homes • Care, Family &amp; Admissions Hub</p>
           </div>
           <div class="vc-topbar-right">
             <div id="vc-topbar-actions" class="vc-topbar-actions">
-              <span id="vc-status-pill" class="vc-pill tertiary">5 State Homes Active</span>
+              <span id="vc-status-pill" class="vc-pill tertiary">5 State Homes Open</span>
             </div>
           </div>
         </div>
       </div>
 
-      <main id="vc-main" class="vc-main"></main>
-    </div>
+      <div id="vc-main" class="vc-main"></div>
+    </main>
 
-    <!-- Official State of Illinois / IDVA Two-Tier Civic Footer -->
-    <footer class="soi-footer" aria-label="Illinois Department of Veterans' Affairs footer">
+    <!-- Prototype Footer -->
+    <footer class="soi-footer" aria-label="Prototype information and veteran support footer">
       <div class="soi-agency-footer">
         <div class="soi-container soi-agency-footer-grid">
           <div class="soi-footer-seal-col">
             <img
               src="/static/img/idva_seal.png"
-              alt="Official Seal of the State of Illinois Department of Veterans' Affairs"
+              alt="Illustrative Prototype — Illinois Veterans' Homes Concept"
               width="60"
               height="60"
               class="soi-footer-seal"
             >
             <div class="soi-footer-agency-info">
-              <strong>Illinois Department of Veterans' Affairs</strong>
-              <span>Serving Those Who Served • State of Illinois</span>
-              <span class="font-mono text-mono-sm">833 S. Spring St., Springfield, IL 62704 • (217) 782-6641</span>
+              <strong>IDVA Unified Care Portal (Prototype)</strong>
+              <span>Illustrative Prototype Demo · 100% Synthetic Data</span>
+              <span class="font-mono text-mono-sm">For IDVA Executive Review Only • (217) 782-6641</span>
             </div>
           </div>
 
@@ -200,44 +216,40 @@
       <div class="soi-global-footer">
         <div class="soi-container soi-global-footer-inner">
           <div class="soi-global-footer-left">
-            <img src="/static/img/illinois_gov_logo.svg" alt="Illinois.gov" height="18" class="soi-global-logo">
-            <span class="soi-global-sep" aria-hidden="true">|</span>
-            <span>Governor JB Pritzker</span>
-            <span class="soi-global-sep" aria-hidden="true">•</span>
-            <span>Director Terry Prince</span>
+            <span>Illustrative Prototype Demo · 100% Synthetic Data · For IDVA Executive Review Only</span>
           </div>
           <div class="soi-global-footer-right">
-            <a href="https://doit.illinois.gov/initiatives/accessibility/iitaa.html" target="_blank" rel="noopener noreferrer">Web Accessibility</a>
-            <a href="https://www.illinois.gov/about/privacy.html" target="_blank" rel="noopener noreferrer">Illinois Privacy Info</a>
+            <a href="tel:988">Veterans Crisis Line: 988, Press 1</a>
             <a href="https://veterans.illinois.gov" target="_blank" rel="noopener noreferrer">IDVA Main Site</a>
-            <span>&copy; State of Illinois</span>
           </div>
         </div>
       </div>
     </footer>
   </div>
 
-  <!-- Floating ValorCare Multi-Modal AI Assistant Drawer -->
-  <div id="valorcare-chat-drawer" hidden role="dialog" aria-label="ValorCare Multi-Modal Assistant" class="vc-drawer">
+  <!-- Floating Care & Admissions Guide Drawer -->
+  <div id="valorcare-chat-drawer" hidden role="dialog" aria-label="Care and Admissions Guide" class="vc-drawer">
     <header class="vc-drawer-header">
       <div class="vc-row">
         <span class="material-symbols-outlined" aria-hidden="true">forum</span>
         <div class="vc-stack-xs" style="gap: 1px;">
-          <span class="font-title text-title-md" style="color: #ffffff; line-height: 1.2;">IDVA ValorCare Assistant</span>
-          <span class="font-label text-label-sm" style="color: rgba(255,255,255,0.9);">Voice • Photo/PDF • Live Translation</span>
+          <span class="font-title text-title-md" style="color: #ffffff; line-height: 1.2;">Care &amp; Admissions Guide</span>
+          <span class="font-label text-label-sm" style="color: rgba(255,255,255,0.9);">Chat • 2-Way Voice • Live Translation</span>
         </div>
       </div>
-      <button type="button" id="vc-drawer-close" class="vc-drawer-close" aria-label="Close assistant">
+      <button type="button" id="vc-drawer-close" class="vc-drawer-close" aria-label="Close guide">
         <span class="material-symbols-outlined" aria-hidden="true">close</span>
       </button>
     </header>
 
     <div class="vc-drawer-body">
+      <div class="vc-wopr-disclaimer" role="note">
+        Informational guide only — not clinical care or mental-health therapy. Crisis support: <strong>Dial 988, Press 1</strong>.
+      </div>
       <div class="vc-drawer-controls">
         <select id="vc-persona" aria-label="User role" class="vc-select">
-          <option value="staff" selected>Nursing Staff (RN/CNA)</option>
-          <option value="family">Veteran Family / POA</option>
-          <option value="veteran">Veteran Resident</option>
+          <option value="staff">Nursing Staff (RN/CNA)</option>
+          <option value="family" selected>Veteran Family / Applicant</option>
         </select>
         <select id="vc-lang" aria-label="Translation language" class="vc-select">
           <option value="en" selected>English</option>
@@ -280,21 +292,21 @@
         <span id="vc-attach-tag" hidden class="font-mono text-mono-sm text-success">Attached ✓</span>
       </div>
       <div class="vc-row" style="flex-wrap: nowrap;">
-        <input type="text" id="vc-input" placeholder="Ask a question..." aria-label="Ask ValorCare AI" class="vc-input">
+        <input type="text" id="vc-input" placeholder="Ask a question..." aria-label="Ask Care and Admissions Guide" class="vc-input">
         <button type="button" id="vc-send-btn" class="vc-btn vc-btn-primary" style="min-height: 40px; padding: 6px 14px;">Send</button>
       </div>
     </div>
   </div>
 
-  <!-- Floating Ask ValorCare AI Bubble -->
-  <button type="button" id="valorcare-fab" class="vc-fab" aria-label="Open IDVA ValorCare AI Assistant">
+  <!-- Floating Ask Care & Admissions Guide Bubble -->
+  <button type="button" id="valorcare-fab" class="vc-fab" aria-label="Open Care and Admissions Guide">
     <span class="material-symbols-outlined" aria-hidden="true">forum</span>
-    <span>Ask ValorCare AI</span>
+    <span>Ask Care &amp; Admissions Guide</span>
     <span class="vc-fab-voice-tag">Voice</span>
   </button>
 
   <div id="vc-toast" hidden role="status" aria-live="polite" class="vc-toast"></div>
 
-  <script src="/static/js/app.js?v=20261221e"></script>
+  <script src="/static/js/app.js?v=20261221f"></script>
 </body>
 </html>
