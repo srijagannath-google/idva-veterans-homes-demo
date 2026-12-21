@@ -95,15 +95,80 @@
   let activeAudioCtx = null;
 
   // -------------------------------------------------------------------------
+  // Plain-English Display Helper (keeps internal statutes & form codes out of UI)
+  // -------------------------------------------------------------------------
+  function cleanDisplayText(raw) {
+    if (raw === null || raw === undefined) return "";
+    let s = String(raw);
+    // Preserve raw filenames/URLs (e.g., download links ending in .pdf)
+    if (/\.pdf(\s*\(v\d+\))?$/i.test(s.trim()) && !s.includes(" ")) return s;
+
+    // Remove "No Login Required" / "Unauthenticated" phrasing
+    s = s.replace(/\s*[—–\-•|]\s*No Login Required/gi, "");
+    s = s.replace(/\(\s*No Login Required\s*\)/gi, "");
+    s = s.replace(/\bNo Login Required\b/gi, "Open Access");
+    s = s.replace(/\bNo Login\s*[•|]\s*/gi, "");
+    s = s.replace(/\bPublic Access\s*\(No Login\)/gi, "Veteran & Family Portal");
+    s = s.replace(/\bUnauthenticated\s+/gi, "");
+
+    // Translate internal Illinois & Federal form numbers to plain English
+    s = s.replace(/\bIL\s*497-0290\s*\(Form\s*26-1803\)\s*(&|and|\/)\s*IL\s*497-0462\s*\(Form\s*25-2100\)/gi, "Admission & Health Application");
+    s = s.replace(/\bIL\s*497-0290\s*(&|and|\/)\s*(IL\s*)?497-0462/gi, "Admission & Health Application");
+    s = s.replace(/\bIL\s*497-0290\s*\(Form\s*26-1803\)/gi, "Admission Application");
+    s = s.replace(/\bIL\s*497-0462\s*\(Form\s*25-2100\)/gi, "Health Questionnaire");
+    s = s.replace(/\bIL\s*497-0290\b/gi, "Admission Application");
+    s = s.replace(/\bIL\s*497-0462\b/gi, "Health Questionnaire");
+    s = s.replace(/\(\s*Form\s*26-1803\s*\)/gi, "");
+    s = s.replace(/\(\s*Form\s*25-2100\s*\)/gi, "");
+    s = s.replace(/\bForms?\s*26-1803\s*(&|and)\s*25-2100\b/gi, "Admission & Health Forms");
+    s = s.replace(/\bForm\s*26-1803\b/gi, "Admission Application");
+    s = s.replace(/\bForm\s*25-2100\b/gi, "Health Questionnaire");
+    s = s.replace(/\bVA\s*(Form\s*)?10-10EZ\s*\/\s*10-10SH\b/gi, "VA Healthcare Forms");
+    s = s.replace(/\bVA\s*(Form\s*)?10-10EZ\s*&\s*10-10SH\b/gi, "VA Healthcare Forms");
+    s = s.replace(/\bVA\s*Form\s*10-10EZ\b/gi, "VA Healthcare Form");
+
+    // Strip internal statutory & regulatory citations
+    s = s.replace(/\(\s*(?:20|210|755)\s+ILCS[^)]*\)/gi, "");
+    s = s.replace(/\(\s*(?:77|95)\s+Ill\.?\s*Adm(?:in)?\.?\s*Code[^)]*\)/gi, "");
+    s = s.replace(/\(\s*95\s+IAC[^)]*\)/gi, "");
+    s = s.replace(/\(\s*(?:38|42)\s+CFR[^)]*\)/gi, "");
+    s = s.replace(/\(\s*P\.A\.\s*100-0632[^)]*\)/gi, "");
+    s = s.replace(/\(\s*§\s*\d+(?:\.\d+)?[^)]*\)/gi, "");
+    s = s.replace(/\(\s*Part\s*108[^)]*\)/gi, "");
+    s = s.replace(/\bunder\s+(?:Illinois\s+)?(?:38|42)\s+CFR\s*§?\s*[\d\.a-z()]+/gi, "");
+    s = s.replace(/\bunder\s+(?:Illinois\s+)?P\.A\.\s*100-0632\b/gi, "under state health guidelines");
+    s = s.replace(/\bper\s+(?:20|210|755)\s+ILCS\s*[\d\/\.\-\(\)a-z]+/gi, "");
+    s = s.replace(/(?:20|210|755)\s+ILCS\s*[\d\/\.\-\(\)a-z]+(?:\s*,\s*[\d\.a-z]+)?/gi, "");
+    s = s.replace(/(?:77|95)\s+Ill\.?\s*Adm(?:in)?\.?\s*Code\s*(?:Part\s*\d+|§\s*[\d\.a-z()]+)?/gi, "");
+    s = s.replace(/\b95\s+IAC\s+Part\s*108\b/gi, "");
+    s = s.replace(/(?:38|42)\s+CFR\s*(?:Part\s*\d+|§\s*[\d\.a-z()]+)?/gi, "");
+    s = s.replace(/\bP\.A\.\s*100-0632\b/gi, "24-Hour Health Notice");
+    s = s.replace(/\bMDS\s*3\.0\s*Section\s*K\b/gi, "clinical nutrition review");
+    s = s.replace(/\bIITAA\s*2\.1\s*\/?\s*/gi, "");
+    s = s.replace(/\bPart\s*108\b/gi, "Income-Based Fee");
+    s = s.replace(/§\s*\d+(?:\.\d+)?(?:\([a-z0-9]+\))?/gi, "");
+    s = s.replace(/\bOffice of the Adjutant\b/gi, "Admissions Office");
+    s = s.replace(/\bstatutory\b/gi, "eligibility");
+
+    // Clean up orphaned separators / spaces / empty parens
+    s = s.replace(/\(\s*[;•,\-\/]*\s*\)/g, "");
+    s = s.replace(/\s*[•|]\s*(?=[•|]|$)/g, "");
+    s = s.replace(/^\s*[•|—–\-:]\s*/, "");
+    s = s.replace(/\s{2,}/g, " ").trim();
+    return s;
+  }
+
+  // -------------------------------------------------------------------------
   // Pure DOM Builders
   // -------------------------------------------------------------------------
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
+    const skipClean = tag === "code" || tag === "pre" || tag === "option";
     if (attrs) {
       for (const [k, v] of Object.entries(attrs)) {
         if (v === null || v === undefined || v === false) continue;
         if (k === "class") node.className = v;
-        else if (k === "text") node.textContent = String(v);
+        else if (k === "text") node.textContent = skipClean ? String(v) : cleanDisplayText(v);
         else if (k === "style" && typeof v === "string") node.setAttribute("style", v);
         else if (k.startsWith("on") && typeof v === "function") {
           node.addEventListener(k.slice(2).toLowerCase(), v);
@@ -119,7 +184,8 @@
       for (const child of list) {
         if (child === null || child === undefined || child === false) continue;
         if (typeof child === "string" || typeof child === "number") {
-          node.appendChild(document.createTextNode(String(child)));
+          const txt = typeof child === "string" && !skipClean ? cleanDisplayText(child) : String(child);
+          node.appendChild(document.createTextNode(txt));
         } else {
           node.appendChild(child);
         }
@@ -180,7 +246,7 @@
   function showToast(message) {
     const toast = document.getElementById("vc-toast");
     if (!toast) return;
-    toast.textContent = message;
+    toast.textContent = cleanDisplayText(message);
     toast.hidden = false;
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () {
@@ -1025,19 +1091,19 @@
 
     const railSub = document.getElementById("rail-home-subtitle");
     if (railSub) {
-      railSub.textContent = prof.home_short + " • " + prof.unit_label;
+      railSub.textContent = cleanDisplayText(prof.home_short + " • " + prof.unit_label);
     }
     const railRole = document.getElementById("rail-user-role");
-    if (railRole) railRole.textContent = prof.role_label.toUpperCase();
+    if (railRole) railRole.textContent = cleanDisplayText(prof.role_label).toUpperCase();
     const railAvatar = document.getElementById("rail-user-avatar");
     if (railAvatar) {
       railAvatar.textContent = prof.initials || "ID";
       railAvatar.className = "vc-user-avatar " + (prof.avatar_tone || "navy");
     }
     const railNurse = document.getElementById("rail-charge-nurse");
-    if (railNurse) railNurse.textContent = prof.name;
+    if (railNurse) railNurse.textContent = cleanDisplayText(prof.name);
     const railShift = document.getElementById("rail-shift-hours");
-    if (railShift) railShift.textContent = prof.shift_label;
+    if (railShift) railShift.textContent = cleanDisplayText(prof.shift_label);
 
     const topAvatar = document.getElementById("topbar-user-avatar");
     if (topAvatar) {
@@ -1052,7 +1118,7 @@
     if (topScope) {
       const roleShort = prof.role_label.replace(new RegExp("^" + prof.home_short + "\\s*", "i"), "").trim() || prof.role_label;
       topScope.textContent = isPublic
-        ? "No Login • Sign In / Switch"
+        ? "Veteran & Family • Switch View"
         : prof.home_short + " • " + (prof.shift_period ? prof.shift_period + " Shift" : roleShort);
     }
     const railSwitchLabel = document.querySelector("#vc-rail-switch-user span:last-child");
@@ -1116,8 +1182,8 @@
     const homeTitleMap = {
       public: {
         title: "Illinois Veterans' Homes — Apply Online",
-        sub: "Public Admissions Portal • No Login Required • Apply to One or Multiple State Homes (EN • ES • PL • TL)",
-        pillText: "No Login Required",
+        sub: "Apply to one or multiple Illinois Veterans' Homes in English, Español, Polski, or Tagalog",
+        pillText: "5 State Homes Open",
         pillTone: "success",
       },
       nurse: {
@@ -1206,8 +1272,8 @@
     };
 
     const meta = headerMap[state.screen] || headerMap.home;
-    if (titleEl) titleEl.textContent = meta.title;
-    if (subEl) subEl.textContent = meta.sub;
+    if (titleEl) titleEl.textContent = cleanDisplayText(meta.title);
+    if (subEl) subEl.textContent = cleanDisplayText(meta.sub);
     document.title = meta.title + " | IDVA ValorCare";
 
     if (actionsEl) {
@@ -1286,8 +1352,8 @@
     const profiles = auth.profiles || [];
     const groups = [
       {
-        title: "Unauthenticated Public Portal (No Login Required)",
-        sub: "Any veteran or family member can start a new application or check waitlist status",
+        title: "Veteran & Family Admissions Portal",
+        sub: "Start a new application or check your waitlist status",
         filter: function (p) { return p.role_group === "public"; },
       },
       {
@@ -1638,12 +1704,12 @@
         el("section", { class: "vc-checkin-hero", "aria-label": "Public veteran admissions portal" }, [
           el("div", { class: "vc-row-between", style: "align-items:flex-start;" }, [
             el("div", { class: "vc-stack-xs", style: "gap:5px;" }, [
-              el("span", { class: "font-mono text-mono-sm", style: "color:#bfdbfe;", text: "ILLINOIS DEPARTMENT OF VETERANS' AFFAIRS • PUBLIC ADMISSIONS PORTAL" }),
-              el("h2", { class: "font-headline text-headline-lg", style: "margin:0; color:#ffffff;", text: "Apply for an Illinois Veterans' Home — No Login Required" }),
+              el("span", { class: "font-mono text-mono-sm", style: "color:#bfdbfe;", text: "ILLINOIS DEPARTMENT OF VETERANS' AFFAIRS • ADMISSIONS PORTAL" }),
+              el("h2", { class: "font-headline text-headline-lg", style: "margin:0; color:#ffffff;", text: "Apply for an Illinois Veterans' Home" }),
               el("p", {
                 class: "font-body text-body-md",
                 style: "margin:0; color:#e2e8f0; max-width:720px;",
-                text: "Any veteran or family member can start a single bilingual conversation (English, Español, Polski, Tagalog), choose one or multiple state homes, and automatically submit completed IL 497-0290 / 497-0462 packets to each home.",
+                text: "Start a simple guided conversation in English, Español, Polski, or Tagalog, choose one or more Illinois Veterans' Homes, and send your completed application directly to each home.",
               }),
             ]),
             el(
@@ -1907,7 +1973,7 @@
             el("span", { class: "font-label text-label-md text-muted", text: "Packets Awaiting Review" }),
             el("div", { class: "vc-row-between" }, [
               el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: String(pendingApps) }),
-              pill("IL 497-0290", "tertiary"),
+              pill("Applications", "tertiary"),
             ]),
           ]),
           el("div", { class: "vc-card", style: "gap:6px;" }, [
@@ -1944,12 +2010,12 @@
 
       if (benefitAlert) {
         main.appendChild(
-          el("section", { class: "vc-card", "aria-label": "38 CFR 51.41 family billing safeguard" }, [
+          el("section", { class: "vc-card", "aria-label": "VA 70% family billing protection" }, [
             el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:12px;" }, [
               el("div", { class: "vc-stack-xs", style: "flex:1; min-width:260px;" }, [
                 el("div", { class: "vc-row", style: "gap:8px;" }, [
                   icon("verified_user", "text-primary"),
-                  el("h3", { class: "font-title text-title-md text-on-surface", style: "margin:0;", text: "38 CFR § 51.41 Family Billing Protection — " + benefitAlert.resident_display_name }),
+                  el("h3", { class: "font-title text-title-md text-on-surface", style: "margin:0;", text: "VA 70%+ Family Billing Protection — " + benefitAlert.resident_display_name }),
                   pill(adminBillPaused ? "Bill Paused ✓" : "Business Office Action", adminBillPaused ? "success" : "warning"),
                 ]),
                 el("p", {
@@ -1966,7 +2032,7 @@
                   const resp = await apiPost("/api/valorcare/executive/pause-bill", { role: "BUSINESS_OFFICE" });
                   if (resp.ok && resp.data.state) {
                     state.data = resp.data.state;
-                    showToast("38 CFR § 51.41 verified — Carmen Delgado's maintenance bill paused & Spanish notice queued.");
+                    showToast("VA 70%+ fee exemption verified — Carmen Delgado's maintenance bill paused & Spanish notice queued.");
                     renderScreen();
                   } else {
                     showToast((resp.data && resp.data.detail) || "Unable to update billing hold.");
@@ -2222,7 +2288,7 @@
             el("p", {
               class: "font-body text-body-md text-muted text-pretty",
               style: "margin:0;",
-              text: "Monitor occupancy against the 90% federal per-diem floor, nursing coverage, VA survey readiness, and 38 CFR § 51.41 family billing protection.",
+              text: "Monitor occupancy against the 90% per-diem goal, nursing coverage, survey readiness, and VA 70%+ family billing protection.",
             }),
           ]),
           el("div", { class: "vc-row" }, [
@@ -2332,7 +2398,7 @@
     main.appendChild(
       el("div", { class: "vc-row-between" }, [
         el("div", { class: "vc-seg-tabs", role: "tablist" }, intakeTabButtons),
-        pill("IL 497-0290 & 497-0462 • Multi-Home Ready", "success", "verified_user"),
+        pill("Multi-Home Application Ready", "success", "verified_user"),
       ])
     );
 
@@ -2416,7 +2482,7 @@
       el("div", { class: "vc-row-between", style: "align-items:flex-start;" }, [
         el("div", { class: "vc-stack-xs", style: "gap:1px; flex:1; min-width:260px;" }, [
           el("span", { class: "font-label text-label-md text-on-surface", text: "Apply to One or Multiple Illinois Veterans' Homes" }),
-          el("span", { class: "font-body text-body-md text-muted", style: "font-size:12px;", text: "Capture the interview once — a tailored IL 497-0290 & IL 497-0462 packet is automatically assembled and submitted to each selected home's Office of the Adjutant." }),
+          el("span", { class: "font-body text-body-md text-muted", style: "font-size:12px;", text: "Answer the questions once — your completed application packet is automatically prepared and sent to each Illinois Veterans' Home you choose." }),
         ]),
         pill(selectedHomes.length + (selectedHomes.length === 1 ? " Home Selected" : " Homes Selected"), "primary", "send"),
       ]),
@@ -3062,7 +3128,7 @@
     const rulesDrawerPanel = state.intakeRulesOpen
       ? el("div", { class: "vc-card-low vc-grid-2", style: "gap:14px;" }, [
           el("div", { class: "vc-stack-xs" }, [
-            el("span", { class: "font-label text-label-sm text-primary", text: "OVERALL ILLINOIS STATUTORY RULES (20 ILCS 2805)" }),
+            el("span", { class: "font-label text-label-sm text-primary", text: "ILLINOIS ELIGIBILITY GUIDELINES" }),
             ...(rulesEval.overall_checks || []).map(function (chk) {
               const ic = chk.status === "verified" ? "check_circle" : chk.status === "alert" ? "error" : "radio_button_unchecked";
               const cls = chk.status === "verified" ? "text-success" : chk.status === "alert" ? "text-error" : "text-muted";
@@ -3393,7 +3459,7 @@
                   type: "button",
                   class: "vc-btn vc-btn-outline vc-btn-sm",
                   disabled: Boolean(state.intakeUploading),
-                  title: "Upload an additional supporting document (POLST, IL 497-0290, Chest X-Ray, Lab Report, etc.)",
+                  title: "Upload an additional supporting document (Advance Directive, Application PDF, Chest X-Ray, Lab Report, etc.)",
                   onClick: function () { openDocFilePicker("", ""); },
                 },
                 [icon("upload_file", "text-primary"), el("span", { text: "Upload Additional Document" })]
@@ -3430,7 +3496,9 @@
                           ? pill(slot.included_in_hp ? "Verified via H&P ✓" : "Uploaded ✓", "success")
                           : pill("Missing", "warning"),
                       ]),
-                      el("span", { class: "font-mono text-mono-sm text-muted", style: "font-size:11px;", text: slot.statute }),
+                      slot.statute && cleanDisplayText(slot.statute)
+                        ? el("span", { class: "font-body text-body-sm text-muted", style: "font-size:12px;", text: slot.statute })
+                        : null,
                       uf
                         ? el("div", { class: "vc-row", style: "gap:8px; flex-wrap:wrap; margin-top:3px;" }, [
                             el("span", { class: "font-label text-label-sm text-primary", text: uf.filename }),
@@ -3502,14 +3570,14 @@
                     selectedHomes.map(function (hid) {
                       const pkt = perHomePackets[hid];
                       if (!pkt) return null;
-                      const statTag = hid === "quincy" || hid === "anna" ? "20 ILCS 2805/2.01(d)" : "20 ILCS 2805/2.01(e)";
+                      const careTag = hid === "quincy" || hid === "anna" ? "Nursing & Independent Living" : "Skilled Nursing & Memory Care";
                       return el(
                         "button",
                         {
                           type: "button",
                           class: "vc-btn vc-btn-outline vc-btn-sm",
-                          style: "min-height:34px; padding:4px 10px; background:#ffffff;",
-                          title: "Inspect exact Illinois State packet checklist for " + pkt.home_name,
+                          style: "min-height:34px; padding:4px 12px;",
+                          title: "Inspect application checklist for " + pkt.home_name,
                           onClick: function () {
                             state.intakePacketPreviewHomeId = hid;
                             state.intakePacketOpen = true;
@@ -3522,7 +3590,7 @@
                             text:
                               pkt.home_short_name.replace(" Home", "") +
                               " (" +
-                              statTag +
+                              careTag +
                               "): " +
                               pkt.verified_count +
                               "/" +
@@ -3548,7 +3616,7 @@
                 { label: "H&P & 90-Day Notes", file: "Recent_HP_and_90Day_Progress_Notes.pdf" },
                 { label: "POA & Living Will", file: "Healthcare_Financial_POA_LivingWill.pdf" },
                 { label: "VA Rating & Medicare", file: "VA_Benefits_Rating_and_Medicare_Verification.pdf" },
-                { label: "IL 497-0290 App", file: "IDVA_2026_Admission_Application_IL497-0290.pdf" },
+                { label: "Admission Application PDF", file: "IDVA_2026_Admission_Application_IL497-0290.pdf" },
                 { label: "Illinois POLST", file: "Illinois_POLST_Advance_Directive.pdf" },
               ].map(function (doc) {
                 return el(
@@ -3659,7 +3727,7 @@
                 el("span", {
                   class: "font-mono text-mono-sm",
                   style: "color:rgba(255,255,255,0.88);",
-                  text: "IL 497-0290 (Form 26-1803) • IL 497-0462 (Form 25-2100) • VA 10-10EZ / 10-10SH • " + (modalHome ? modalHome.full_name : "Illinois Veterans' Home"),
+                  text: "Admission & Health Application • " + (modalHome ? modalHome.full_name : "Illinois Veterans' Home"),
                 }),
               ]),
               el(
@@ -3711,7 +3779,7 @@
                 ? el("div", { class: "vc-card-low vc-stack-sm", style: "gap:10px; border-left:4px solid var(--vc-primary);" }, [
                     el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
                       el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
-                        el("span", { class: "font-label text-label-sm text-primary", text: "OFFICE OF THE ADJUTANT & GOVERNING ILLINOIS STATUTE" }),
+                        el("span", { class: "font-label text-label-sm text-primary", text: "HOME ADMISSIONS OFFICE & CARE ELIGIBILITY" }),
                         el("strong", { class: "font-title text-title-md text-on-surface", text: activePkt.home_name }),
                         el("span", {
                           class: "font-mono text-mono-sm text-muted",
@@ -3763,7 +3831,7 @@
                               el("strong", { class: "font-label text-label-sm text-on-surface", text: docReq.title }),
                               pill(docReq.verified ? "Ready ✓" : "Needed", docReq.verified ? "success" : "warning"),
                             ]),
-                            el("span", { class: "font-mono text-mono-sm text-muted", style: "font-size:11px;", text: docReq.statute + " • " + docReq.validity }),
+                            el("span", { class: "font-body text-body-sm text-muted", style: "font-size:11.5px;", text: docReq.validity }),
                           ]),
                           uf && uf.url
                             ? el("a", {
@@ -3790,15 +3858,14 @@
 
                     // Admission-Day Statutory Gates
                     el("div", { class: "vc-stack-xs", style: "gap:4px;" }, [
-                      el("span", { class: "font-label text-label-sm text-primary", text: "ADMISSION-DAY STATUTORY CLEARANCES & GATES" }),
+                      el("span", { class: "font-label text-label-sm text-primary", text: "MOVE-IN DAY CHECKLIST" }),
                       el(
                         "div",
                         { class: "vc-grid-2", style: "gap:6px;" },
                         (activePkt.admission_day_gates || []).map(function (gate) {
-                          return el("div", { style: "background:#ffffff; border:1px solid var(--vc-outline-variant); border-radius:6px; padding:7px 10px;" }, [
+                          return el("div", { style: "background:rgba(255,255,255,0.72); border:1px solid var(--vc-outline-variant); border-radius:12px; padding:9px 12px;" }, [
                             el("strong", { class: "font-label text-label-sm text-on-surface", style: "display:block;", text: gate.title }),
-                            el("span", { class: "font-mono text-mono-sm text-primary", style: "font-size:11px; display:block;", text: gate.statute }),
-                            el("span", { class: "font-body text-body-sm text-muted", style: "font-size:11px;", text: gate.timing }),
+                            el("span", { class: "font-body text-body-sm text-muted", style: "font-size:11.5px;", text: gate.timing }),
                           ]);
                         })
                       ),
@@ -3829,7 +3896,7 @@
                   el("span", { class: "font-body text-body-md text-muted", text: "Meds: " + (staging.reconciled_meds || []).join(", ") }),
                 ]),
                 el("div", { class: "vc-extracted-row filled" }, [
-                  el("span", { class: "font-label text-label-sm text-primary", text: "PART 2 (P.5–6) • VACCINES (210 ILCS 45/2-213) & BEHAVIORAL" }),
+                  el("span", { class: "font-label text-label-sm text-primary", text: "IMMUNIZATIONS & BEHAVIORAL SCREENING" }),
                   el("span", { class: "font-body text-body-md text-on-surface", text: form26.vaccinations || "TB/Mantoux, Influenza & Pneumovax Current" }),
                   el("span", { class: "font-body text-body-md text-muted", text: form26.behavioral_screen || "No elopement or combative history" }),
                 ]),
@@ -3844,7 +3911,7 @@
                 el("span", { class: "font-body text-body-md text-on-surface", text: (rulesEval.estimated_monthly_fee_note || "") + " • " + (rulesEval.leave_policy || "") }),
               ]),
               el("div", { class: "vc-card-low vc-stack-sm" }, [
-                el("span", { class: "font-label text-label-md text-primary", text: "OFFICIAL DEPARTMENT SIGN-OFFS (IL 497-0290 P.4 & IL 497-0462 P.8)" }),
+                el("span", { class: "font-label text-label-md text-primary", text: "APPLICATION REVIEW & SIGN-OFFS" }),
                 el("div", { class: "vc-grid-4", style: "gap:8px;" }, [
                   el("div", { class: "vc-mini-kpi" }, [
                     el("span", { class: "font-label text-label-sm text-muted", style: "display:block;", text: "Applicant / Rep" }),
@@ -4361,7 +4428,7 @@
           el("span", {
             class: "font-body text-body-md text-muted",
             text: isPublic
-              ? "To protect veteran privacy, unauthenticated visitors only see applications submitted in this session or unlocked above with a packet reference ID."
+              ? "To protect veteran privacy, only applications submitted in this session or unlocked above with your reference code are shown."
               : "Start a New Application Interview to apply to one or more Illinois Veterans' Homes.",
           }),
           el("div", { class: "vc-row" }, [
@@ -4388,7 +4455,7 @@
         el("div", { class: "vc-row-between" }, [
           el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
             el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "My Applications & Live Waitlist Tracker" }),
-            el("span", { class: "font-body text-body-md text-muted", text: "Track every Illinois Veterans' Home you applied to, your statutory waitlist priority, and live queue position in one place." }),
+            el("span", { class: "font-body text-body-md text-muted", text: "Track every Illinois Veterans' Home you applied to, your priority tier, and live waitlist position in one place." }),
           ]),
           pill(myApps.length + (myApps.length === 1 ? " Home Applied" : " Homes Applied"), "primary"),
         ]),
@@ -4420,7 +4487,7 @@
             ]),
             el("span", {
               class: "font-body text-body-md text-muted",
-              text: activeApplicant.service_era + " • " + activeApplicant.priority_statute + " • " + activeApplicant.estimated_monthly_fee,
+              text: activeApplicant.service_era + " • " + activeApplicant.estimated_monthly_fee,
             }),
           ]),
           el("span", {
@@ -4450,7 +4517,7 @@
               ]),
               el("span", {
                 class: "font-mono text-mono-sm text-muted",
-                text: "Packet " + appRec.packet_id + " • Submitted " + appRec.submitted_at + " • " + appRec.statutory_pathway,
+                text: "Reference " + appRec.packet_id + " • Submitted " + appRec.submitted_at,
               }),
             ]),
             pill(appRec.stage_label || appRec.stage, stageBadgeTone(appRec.stage)),
@@ -4617,7 +4684,7 @@
               el("span", {
                 class: "font-mono text-mono-sm",
                 style: "color:rgba(255,255,255,0.88);",
-                text: appRec.packet_id + " • IL 497-0290 (Form 26-1803) & IL 497-0462 (Form 25-2100)",
+                text: "Reference " + appRec.packet_id + " • Admission & Health Application",
               }),
             ]),
             el(
@@ -4649,32 +4716,32 @@
             // Form IL 497-0290 & IL 497-0462 Structured Fields
             el("div", { class: "vc-grid-2" }, [
               el("div", { class: "vc-extracted-row filled" }, [
-                el("span", { class: "font-label text-label-sm text-primary", text: "IL 497-0290 PART 1 • APPLICANT & MILITARY SERVICE" }),
+                el("span", { class: "font-label text-label-sm text-primary", text: "APPLICANT & MILITARY SERVICE" }),
                 el("span", { class: "font-body text-body-md text-on-surface", text: appRec.applicant_name + " • " + appRec.dob }),
                 el("span", { class: "font-body text-body-md text-muted", text: appRec.service_era + " • " + (details.discharge_type || "Honorable") }),
               ]),
               el("div", { class: "vc-extracted-row filled" }, [
-                el("span", { class: "font-label text-label-sm text-primary", text: "STATUTORY PATHWAY, RESIDENCY & CARE LEVEL" }),
-                el("span", { class: "font-body text-body-md text-on-surface", text: appRec.care_level_label + " • " + appRec.statutory_pathway }),
+                el("span", { class: "font-label text-label-sm text-primary", text: "CARE LEVEL & RESIDENCY" }),
+                el("span", { class: "font-body text-body-md text-on-surface", text: appRec.care_level_label }),
                 el("span", { class: "font-body text-body-md text-muted", text: (details.il_residency_12mo || "IL Residency Verified") + " • POA: " + appRec.poa }),
               ]),
               el("div", { class: "vc-extracted-row filled" }, [
-                el("span", { class: "font-label text-label-sm text-primary", text: "FINANCIAL & VA FEE PROTECTION (PART 108 / 38 CFR § 51.41)" }),
+                el("span", { class: "font-label text-label-sm text-primary", text: "ESTIMATED MONTHLY FEE & VA BENEFITS" }),
                 el("span", { class: "font-body text-body-md text-on-surface", text: appRec.estimated_monthly_fee }),
                 el("span", { class: "font-body text-body-md text-muted", text: (details.medicare_ab || "Medicare A/B") + " • " + (details.advance_directives || "POA on File") }),
               ]),
               el("div", { class: "vc-extracted-row alert-filled" }, [
-                el("span", { class: "font-label text-label-sm text-error", text: "IL 497-0462 PART 2 • CLINICAL PROFILE, MEDS & ALLERGIES" }),
+                el("span", { class: "font-label text-label-sm text-error", text: "HEALTH PROFILE, MEDICATIONS & ALLERGIES" }),
                 el("span", { class: "font-body text-body-md text-on-surface", text: appRec.diagnosis + " • Allergies: " + appRec.allergies }),
                 el("span", { class: "font-body text-body-md text-muted", text: "Meds: " + ((appRec.reconciled_meds || []).join(", ") || "Per H&P") }),
               ]),
               el("div", { class: "vc-extracted-row filled" }, [
-                el("span", { class: "font-label text-label-sm text-primary", text: "VACCINES (210 ILCS 45/2-213), ADLs & FALL SCREEN" }),
+                el("span", { class: "font-label text-label-sm text-primary", text: "IMMUNIZATIONS, DAILY LIVING & FALL SCREEN" }),
                 el("span", { class: "font-body text-body-md text-on-surface", text: (details.vaccinations || "Current") + " • DME: " + (details.dme_equipment || "None") }),
                 el("span", { class: "font-body text-body-md text-muted", text: (details.adls_summary || "") + " • " + (details.behavioral_screen || "") }),
               ]),
               el("div", { class: "vc-extracted-row filled" }, [
-                el("span", { class: "font-label text-label-sm text-primary", text: "STATUTORY CLEARANCES & CLINICAL REFRESH" }),
+                el("span", { class: "font-label text-label-sm text-primary", text: "CLEARANCES & MEDICAL UPDATES" }),
                 el("span", { class: "font-body text-body-md text-on-surface", text: "ISP Background: " + appRec.isp_background_status }),
                 el("span", { class: "font-body text-body-md text-muted", text: "Clinical Docs: " + appRec.clinical_refresh_status }),
               ]),
@@ -4755,15 +4822,14 @@
 
                 // Admission-Day Statutory Gates
                 el("div", { class: "vc-stack-xs", style: "gap:4px;" }, [
-                  el("span", { class: "font-label text-label-sm text-primary", text: "ADMISSION-DAY STATUTORY GATES" }),
+                  el("span", { class: "font-label text-label-sm text-primary", text: "MOVE-IN DAY CHECKLIST" }),
                   el(
                     "div",
                     { class: "vc-grid-2", style: "gap:6px;" },
                     (chk.admission_day_gates || []).map(function (gate) {
-                      return el("div", { style: "background:#ffffff; border:1px solid var(--vc-outline-variant); border-radius:6px; padding:7px 10px;" }, [
+                      return el("div", { style: "background:rgba(255,255,255,0.72); border:1px solid var(--vc-outline-variant); border-radius:12px; padding:9px 12px;" }, [
                         el("strong", { class: "font-label text-label-sm text-on-surface", style: "display:block;", text: gate.title }),
-                        el("span", { class: "font-mono text-mono-sm text-primary", style: "font-size:11px; display:block;", text: gate.statute }),
-                        el("span", { class: "font-body text-body-sm text-muted", style: "font-size:11px;", text: gate.timing }),
+                        el("span", { class: "font-body text-body-sm text-muted", style: "font-size:11.5px;", text: gate.timing }),
                       ]);
                     })
                   ),
@@ -4830,7 +4896,7 @@
 
             // 4 Official Sign-Offs
             el("div", { class: "vc-card-low vc-stack-sm" }, [
-              el("span", { class: "font-label text-label-sm text-primary", text: "FACILITY SIGN-OFFS (IL 497-0290 P.4 & IL 497-0462 P.8)" }),
+              el("span", { class: "font-label text-label-sm text-primary", text: "FACILITY REVIEW & SIGN-OFFS" }),
               el("div", { class: "vc-grid-4", style: "gap:8px;" }, [
                 el("div", { class: "vc-mini-kpi" }, [
                   el("span", { class: "font-label text-label-sm text-muted", style: "display:block;", text: "Applicant / Rep" }),
@@ -5568,7 +5634,7 @@
               el("div", { class: "vc-card-low vc-stack-sm" }, [
                 el("div", { class: "vc-row-between" }, [
                   el("span", { class: "font-label text-label-md text-primary", text: "28-DAY WEIGHT WATCH & BILINGUAL FAMILY CALL (ES ⇄ EN)" }),
-                  pill(wtAlert.pct_change + "% (" + wtAlert.delta_lb + " lb) • 38 CFR § 51.160", "warning"),
+                  pill(wtAlert.pct_change + "% (" + wtAlert.delta_lb + " lb) • Weight Watch", "warning"),
                 ]),
                 chartBox,
                 el("p", {
@@ -6628,7 +6694,7 @@
       rightBody = [
         el("div", { class: "vc-row-between" }, [
           el("span", { class: "font-title text-title-md text-on-surface", text: "Confirmed 28-Day Weight Trend" }),
-          pill(wtAlert.pct_change + "% (" + wtAlert.delta_lb + " lb) • 38 CFR § 51.160", "warning"),
+          pill(wtAlert.pct_change + "% (" + wtAlert.delta_lb + " lb) • Weight Watch", "warning"),
         ]),
         chartBox,
         el("div", { class: "vc-card-low vc-stack-sm" }, [
@@ -7179,7 +7245,7 @@
       el("section", { class: "vc-card" }, [
         el("div", { class: "vc-card-header" }, [
           el("div", { class: "vc-stack-xs" }, [
-            el("h2", { class: "font-title text-title-lg text-on-surface", style: "margin:0;", text: "38 CFR § 51.41 Family Billing Protection & Role Access" }),
+            el("h2", { class: "font-title text-title-lg text-on-surface", style: "margin:0;", text: "VA 70%+ Family Billing Protection & Role Access" }),
             el("p", { class: "font-body text-body-md text-muted", style: "margin:0;", text: rbac.banner_text }),
           ]),
           el("div", { class: "vc-row" }, [
@@ -7275,7 +7341,7 @@
                             class: "font-mono text-mono-sm text-success",
                             text: "Attested by " + (act.attested_by || "Leadership") + (act.attested_at ? " • " + act.attested_at : ""),
                           })
-                        : el("span", { class: "font-mono text-mono-sm text-muted", text: "Awaiting human statutory sign-off" }),
+                        : el("span", { class: "font-mono text-mono-sm text-muted", text: "Awaiting leadership sign-off" }),
                     ]),
                     done
                       ? pill("Completed ✓", "success", "check_circle")
@@ -7286,7 +7352,7 @@
                             const resp = await apiPost("/api/valorcare/compliance/pa-notice/step", { step: act.step });
                             if (resp.ok && resp.data.state) {
                               state.data = resp.data.state;
-                              showToast("Attested P.A. 100-0632 step " + act.step + ".");
+                              showToast("Confirmed 24-Hour Health Notice step " + act.step + ".");
                               renderScreen();
                             } else {
                               showToast((resp.data && resp.data.detail) || "Unable to attest step.");
@@ -7321,7 +7387,7 @@
             const loc = it.status === "LOCATED";
             return el("div", { class: "vc-binder-row" }, [
               el("div", { class: "vc-stack-xs", style: "gap:1px; flex:1;" }, [
-                el("span", { class: "font-title text-title-md text-on-surface", style: "font-size:13px;", text: it.cfr + " — " + it.title }),
+                el("span", { class: "font-title text-title-md text-on-surface", style: "font-size:13px;", text: it.title }),
                 el("span", { class: "font-mono text-mono-sm text-muted", text: it.source }),
               ]),
               loc
@@ -7333,7 +7399,7 @@
                       const resp = await apiPost("/api/valorcare/compliance/binder/attest", { item_id: it.id });
                       if (resp.ok && resp.data.state) {
                         state.data = resp.data.state;
-                        showToast("Verified & signed off " + it.cfr + " — " + it.title + ".");
+                        showToast("Verified & signed off " + it.title + ".");
                         renderScreen();
                       } else {
                         showToast((resp.data && resp.data.detail) || "Unable to attest binder item.");
@@ -8866,11 +8932,11 @@
         state.vcHistory.push({ role: "assistant", text: resp.data.reply_en });
         if (state.vcHistory.length > 16) state.vcHistory = state.vcHistory.slice(-16);
 
-        if (replyEl) replyEl.textContent = resp.data.reply_en;
+        if (replyEl) replyEl.textContent = cleanDisplayText(resp.data.reply_en);
         if (trEl) {
           if (resp.data.translated_reply) {
             trEl.hidden = false;
-            trEl.textContent = resp.data.translated_reply;
+            trEl.textContent = cleanDisplayText(resp.data.translated_reply);
           } else {
             trEl.hidden = true;
             trEl.textContent = "";

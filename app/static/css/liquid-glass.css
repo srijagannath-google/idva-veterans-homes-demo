@@ -1,0 +1,782 @@
+/* ==========================================================================
+   Apple Liquid Glass Design System (iOS 26 / macOS Tahoe 26 Inspired)
+   Illinois Veterans' Homes Portal — Calm, Translucent, User-Friendly UI/UX
+   ========================================================================== */
+
+:root {
+  /* Liquid Glass Palette — Harmonized with Apple System Blue & IDVA Navy */
+  --lg-accent: #0071e3;
+  --lg-accent-hover: #005bb5;
+  --lg-accent-deep: #003e6b;
+  --lg-crimson: #d93829;
+  --lg-crimson-hover: #b82b1e;
+
+  --lg-ink: #0f172a;
+  --lg-ink-secondary: #475569;
+  --lg-ink-tertiary: #64748b;
+
+  /* Glass Material Tokens */
+  --lg-glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.56) 100%);
+  --lg-glass-bg-strong: linear-gradient(145deg, rgba(255, 255, 255, 0.88) 0%, rgba(248, 251, 255, 0.74) 100%);
+  --lg-glass-bg-subtle: linear-gradient(145deg, rgba(255, 255, 255, 0.58) 0%, rgba(241, 246, 252, 0.42) 100%);
+  --lg-glass-border: rgba(255, 255, 255, 0.78);
+  --lg-glass-border-subtle: rgba(148, 163, 184, 0.22);
+
+  --lg-shadow-glass:
+    inset 0 1px 1px rgba(255, 255, 255, 0.94),
+    inset 0 -1px 1px rgba(15, 23, 42, 0.04),
+    0 12px 32px -12px rgba(15, 35, 65, 0.14),
+    0 2px 8px -2px rgba(15, 35, 65, 0.06);
+
+  --lg-shadow-glass-hover:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.98),
+    inset 0 -1px 1px rgba(15, 23, 42, 0.05),
+    0 18px 40px -14px rgba(0, 70, 140, 0.20),
+    0 4px 12px -3px rgba(15, 35, 65, 0.08);
+
+  --lg-shadow-float:
+    inset 0 1px 1px rgba(255, 255, 255, 0.92),
+    0 20px 50px -12px rgba(15, 35, 65, 0.24),
+    0 4px 14px -4px rgba(15, 35, 65, 0.10);
+
+  --lg-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Override base tokens seamlessly */
+  --vc-primary: #0071e3;
+  --vc-primary-container: #004c99;
+  --vc-secondary: #335c81;
+  --vc-secondary-container: rgba(0, 113, 227, 0.10);
+  --vc-on-secondary-container: #004891;
+  --vc-success: #15803d;
+  --vc-success-container: rgba(22, 163, 74, 0.12);
+  --vc-on-success-container: #14532d;
+  --vc-warning: #b45309;
+  --vc-warning-container: rgba(245, 158, 11, 0.14);
+  --vc-on-warning-container: #78350f;
+  --vc-error: #d93829;
+  --vc-error-container: rgba(217, 56, 41, 0.12);
+  --vc-on-error-container: #7f1d1d;
+  --vc-tertiary: #8a5a00;
+  --vc-tertiary-container: rgba(217, 119, 6, 0.12);
+  --vc-on-tertiary-container: #5c3b00;
+
+  --vc-bg: #eef3f9;
+  --vc-on-bg: var(--lg-ink);
+  --vc-surface: rgba(255, 255, 255, 0.72);
+  --vc-surface-low: rgba(255, 255, 255, 0.52);
+  --vc-surface-container: rgba(235, 243, 252, 0.65);
+  --vc-surface-high: rgba(222, 234, 248, 0.75);
+  --vc-on-surface: var(--lg-ink);
+  --vc-on-surface-variant: var(--lg-ink-secondary);
+  --vc-outline: #64748b;
+  --vc-outline-variant: rgba(148, 163, 184, 0.28);
+
+  --vc-font-headline: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Public Sans", "Segoe UI", sans-serif;
+  --vc-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Public Sans", "Segoe UI", sans-serif;
+  --vc-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --vc-radius-sm: 10px;
+  --vc-radius: 14px;
+  --vc-radius-md: 18px;
+  --vc-radius-lg: 24px;
+  --vc-radius-full: 9999px;
+}
+
+/* ==========================================================================
+   Atmospheric Luminous Canvas (gives Liquid Glass true depth & refraction)
+   ========================================================================== */
+html,
+body {
+  background: #eaf1f9;
+  color: var(--lg-ink);
+  font-family: var(--vc-font-sans);
+  font-size: 14.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.vc-shell,
+.soi-portal-shell {
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 560px at 8% -4%, rgba(125, 198, 255, 0.34), transparent 62%),
+    radial-gradient(760px 520px at 92% 4%, rgba(165, 180, 252, 0.28), transparent 60%),
+    radial-gradient(840px 600px at 52% 96%, rgba(147, 197, 253, 0.22), transparent 65%),
+    linear-gradient(180deg, #f3f7fc 0%, #eaf1f9 48%, #eef4fb 100%);
+  background-attachment: fixed;
+}
+
+.soi-container {
+  max-width: 1280px;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+/* Typography Refinement */
+.font-headline {
+  font-family: var(--vc-font-headline);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.text-headline-lg {
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.text-headline-md {
+  font-size: 20px;
+  line-height: 1.28;
+  letter-spacing: -0.02em;
+}
+
+.text-title-lg {
+  font-size: 18px;
+  line-height: 1.32;
+  letter-spacing: -0.015em;
+}
+
+.text-title-md {
+  font-size: 15px;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+/* ==========================================================================
+   Tier 1: Slim Translucent Utility Bar
+   ========================================================================== */
+.soi-global-bar {
+  background: rgba(15, 29, 48, 0.80);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 12.5px;
+}
+
+.soi-global-bar-inner {
+  min-height: 36px;
+}
+
+.soi-crisis-link {
+  border-radius: 9999px;
+  padding: 3px 12px;
+  background: linear-gradient(135deg, rgba(217, 56, 41, 0.95), rgba(185, 28, 28, 0.92));
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 8px rgba(185, 28, 28, 0.28);
+  transition: transform 180ms var(--lg-ease), background 180ms var(--lg-ease);
+}
+
+.soi-crisis-link:hover {
+  transform: translateY(-0.5px);
+  background: linear-gradient(135deg, #e04132, #991b1b);
+}
+
+/* ==========================================================================
+   Tier 2: Frosted Liquid Glass Agency Masthead
+   ========================================================================== */
+.soi-agency-header {
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.05);
+}
+
+.soi-agency-header-inner {
+  min-height: 70px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.soi-brand-divider {
+  background: rgba(15, 23, 42, 0.14);
+}
+
+.soi-portal-kicker {
+  color: var(--lg-ink);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.soi-portal-sub {
+  color: var(--lg-ink-secondary);
+}
+
+.soi-shift-chip {
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 9999px;
+  padding: 5px 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 8px rgba(15, 35, 65, 0.05);
+}
+
+.vc-profile-pill {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: 9999px;
+  padding: 4px 12px 4px 5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 4px 14px rgba(15, 35, 65, 0.08);
+  transition: transform 180ms var(--lg-ease), box-shadow 180ms var(--lg-ease), background 180ms var(--lg-ease);
+}
+
+.vc-profile-pill:hover {
+  background: rgba(255, 255, 255, 0.94);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 #ffffff, 0 8px 20px rgba(0, 113, 227, 0.14);
+}
+
+.vc-reset-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  color: var(--lg-ink-secondary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 8px rgba(15, 35, 65, 0.06);
+  transition: transform 180ms var(--lg-ease), background 180ms var(--lg-ease), color 180ms var(--lg-ease);
+}
+
+.vc-reset-btn:hover {
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--lg-accent);
+  transform: rotate(25deg);
+}
+
+/* ==========================================================================
+   Tier 3: Floating Liquid Glass Pill Dock Navigation
+   ========================================================================== */
+.soi-nav-bar {
+  position: sticky;
+  top: 10px;
+  z-index: 40;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 10px 0 4px;
+  pointer-events: none;
+}
+
+.soi-nav-bar .soi-container {
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.vc-nav,
+.soi-nav {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.76) 0%, rgba(242, 247, 253, 0.62) 100%);
+  backdrop-filter: blur(30px) saturate(200%);
+  -webkit-backdrop-filter: blur(30px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -1px 1px rgba(15, 23, 42, 0.04),
+    0 12px 32px -10px rgba(15, 35, 65, 0.16),
+    0 2px 8px -2px rgba(15, 35, 65, 0.06);
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.vc-nav-item {
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--lg-ink-secondary);
+  padding: 8px 16px;
+  min-height: 38px;
+  font-weight: 600;
+  font-size: 13.5px;
+  letter-spacing: -0.01em;
+  border-bottom: none !important;
+  transition: all 200ms var(--lg-ease);
+}
+
+.vc-nav-item:hover {
+  background: rgba(255, 255, 255, 0.60);
+  color: var(--lg-ink);
+}
+
+.vc-nav-item[aria-current="page"] {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(244, 249, 255, 0.92) 100%);
+  color: var(--lg-accent);
+  border: 1px solid rgba(0, 113, 227, 0.16);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 4px 14px -3px rgba(0, 113, 227, 0.22),
+    0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+.vc-nav-item[aria-current="page"] .material-symbols-outlined {
+  color: var(--lg-accent);
+}
+
+.vc-badge-num {
+  border-radius: 9999px;
+  font-weight: 700;
+  font-size: 11px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+}
+
+.vc-badge-num.primary {
+  background: rgba(0, 113, 227, 0.14);
+  color: #0055b3;
+}
+
+.vc-badge-num.warning {
+  background: rgba(245, 158, 11, 0.18);
+  color: #92400e;
+}
+
+/* ==========================================================================
+   Page Header (Clean, Airy, No Heavy Borders)
+   ========================================================================== */
+.vc-topbar,
+.soi-page-header {
+  background: transparent;
+  border-bottom: none;
+  padding-top: 14px;
+  padding-bottom: 4px;
+}
+
+.soi-page-header-inner {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.soi-crimson-rule {
+  width: 36px;
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, var(--lg-accent), #38bdf8);
+  margin-bottom: 6px;
+}
+
+.vc-topbar-title-group h1 {
+  font-family: var(--vc-font-headline);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--lg-ink);
+}
+
+.vc-topbar-title-group p {
+  color: var(--lg-ink-secondary);
+  font-size: 14px;
+}
+
+.vc-main {
+  padding-top: 16px;
+  padding-bottom: 48px;
+}
+
+/* ==========================================================================
+   Liquid Glass Cards & Surfaces
+   ========================================================================== */
+.vc-card {
+  background: var(--lg-glass-bg);
+  backdrop-filter: blur(26px) saturate(190%);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  border: 1px solid var(--lg-glass-border);
+  border-radius: 22px;
+  padding: 20px 22px;
+  box-shadow: var(--lg-shadow-glass);
+  transition: box-shadow 220ms var(--lg-ease), transform 220ms var(--lg-ease), border-color 220ms var(--lg-ease);
+}
+
+.vc-card-lg {
+  padding: 24px 26px;
+  border-radius: 26px;
+}
+
+.vc-card-low {
+  background: var(--lg-glass-bg-subtle);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 10px -4px rgba(15, 35, 65, 0.06);
+}
+
+.vc-home-card,
+.vc-kpi-card,
+.vc-stat-card,
+.vc-resident-row,
+.vc-action-card {
+  border-radius: 20px;
+  background: var(--lg-glass-bg);
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border: 1px solid var(--lg-glass-border);
+  box-shadow: var(--lg-shadow-glass);
+  transition: transform 220ms var(--lg-ease), box-shadow 220ms var(--lg-ease), background 220ms var(--lg-ease);
+}
+
+.vc-home-card:hover,
+.vc-action-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--lg-shadow-glass-hover);
+  background: var(--lg-glass-bg-strong);
+}
+
+.vc-extracted-row,
+.vc-mini-kpi,
+.vc-binder-row,
+.vc-home-snapshot,
+.vc-multihome-strip {
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.60) !important;
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.78) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 8px -3px rgba(15, 35, 65, 0.06);
+}
+
+/* ==========================================================================
+   Hero Banner — Deep Sapphire Liquid Glass
+   ========================================================================== */
+.vc-checkin-hero {
+  background:
+    radial-gradient(600px 260px at 85% 0%, rgba(96, 165, 250, 0.38), transparent 65%),
+    radial-gradient(480px 240px at 10% 100%, rgba(56, 189, 248, 0.25), transparent 65%),
+    linear-gradient(135deg, rgba(10, 48, 96, 0.90) 0%, rgba(0, 92, 184, 0.86) 100%) !important;
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.32) !important;
+  border-radius: 26px !important;
+  padding: 26px 28px !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.45),
+    0 20px 44px -16px rgba(0, 62, 128, 0.38),
+    0 4px 12px -2px rgba(15, 23, 42, 0.12) !important;
+}
+
+/* ==========================================================================
+   Liquid Glass Buttons, Segmented Controls, Chips & Pills
+   ========================================================================== */
+.vc-btn {
+  border-radius: 9999px !important;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  min-height: 40px;
+  padding: 8px 18px;
+  transition: transform 180ms var(--lg-ease), box-shadow 180ms var(--lg-ease), background 180ms var(--lg-ease);
+}
+
+.vc-btn-sm {
+  min-height: 34px;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.vc-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.vc-btn-primary {
+  background: linear-gradient(180deg, #0a84ff 0%, #0066cc 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.42),
+    0 6px 18px -4px rgba(0, 113, 227, 0.42) !important;
+}
+
+.vc-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #1a8cff 0%, #005bb5 100%) !important;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.5),
+    0 10px 24px -6px rgba(0, 113, 227, 0.50) !important;
+}
+
+.vc-btn-secondary,
+.vc-btn-outline {
+  background: rgba(255, 255, 255, 0.76) !important;
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  color: var(--lg-ink) !important;
+  border: 1px solid rgba(255, 255, 255, 0.90) !important;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 3px 10px -3px rgba(15, 35, 65, 0.10),
+    0 0 0 1px rgba(15, 23, 42, 0.06) !important;
+}
+
+.vc-btn-secondary:hover:not(:disabled),
+.vc-btn-outline:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.96) !important;
+  color: var(--lg-accent) !important;
+  transform: translateY(-1px);
+}
+
+.vc-btn-success {
+  background: linear-gradient(180deg, #22c55e 0%, #15803d 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 16px -4px rgba(21, 128, 61, 0.38) !important;
+}
+
+.vc-btn-danger,
+.vc-btn-error {
+  background: linear-gradient(180deg, #ef4444 0%, #c81e1e 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+}
+
+/* Segmented Controls — iOS 26 Glass Track */
+.vc-seg-tabs {
+  background: rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-radius: 9999px;
+  padding: 4px;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px -4px rgba(15, 35, 65, 0.08);
+  gap: 3px;
+}
+
+.vc-seg-tab {
+  border-radius: 9999px !important;
+  border: 1px solid transparent;
+  padding: 7px 15px;
+  font-weight: 600;
+  color: var(--lg-ink-secondary);
+  transition: all 180ms var(--lg-ease);
+}
+
+.vc-seg-tab:hover {
+  color: var(--lg-ink);
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.vc-seg-tab.active,
+.vc-seg-tab[aria-selected="true"] {
+  background: rgba(255, 255, 255, 0.96) !important;
+  color: var(--lg-accent) !important;
+  border-color: rgba(0, 113, 227, 0.14) !important;
+  box-shadow: inset 0 1px 0 #ffffff, 0 3px 10px -2px rgba(0, 113, 227, 0.18) !important;
+}
+
+/* Chips & Pills */
+.vc-chip {
+  border-radius: 9999px !important;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 6px rgba(15, 35, 65, 0.06);
+  color: var(--lg-ink-secondary);
+  font-weight: 600;
+  transition: all 180ms var(--lg-ease);
+}
+
+.vc-chip:hover {
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--lg-ink);
+}
+
+.vc-chip.active {
+  background: linear-gradient(180deg, #0a84ff 0%, #0066cc 100%) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 12px -2px rgba(0, 113, 227, 0.36) !important;
+}
+
+.vc-pill {
+  border-radius: 9999px !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+/* ==========================================================================
+   Form Inputs, Selects & Textareas
+   ========================================================================== */
+.vc-input,
+.vc-select,
+.vc-textarea,
+input[type="text"],
+input[type="search"],
+input[type="date"],
+input[type="time"],
+select,
+textarea {
+  border-radius: 14px !important;
+  background: rgba(255, 255, 255, 0.80) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 184, 0.32) !important;
+  color: var(--lg-ink);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 160ms var(--lg-ease), box-shadow 160ms var(--lg-ease), background 160ms var(--lg-ease);
+}
+
+.vc-input:focus,
+.vc-select:focus,
+.vc-textarea:focus,
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-color: var(--lg-accent) !important;
+  box-shadow: 0 0 0 3.5px rgba(0, 113, 227, 0.22) !important;
+}
+
+/* ==========================================================================
+   Modals, Assistant Drawer, Floating Action Bubble & Toast
+   ========================================================================== */
+.vc-modal-backdrop {
+  background: rgba(15, 23, 42, 0.34) !important;
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+}
+
+.vc-modal-sheet {
+  border-radius: 28px !important;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.92) 0%, rgba(244, 248, 254, 0.86) 100%) !important;
+  backdrop-filter: blur(36px) saturate(200%);
+  -webkit-backdrop-filter: blur(36px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  box-shadow: var(--lg-shadow-float) !important;
+  overflow: hidden;
+}
+
+.vc-modal-head,
+.vc-drawer-header {
+  background: linear-gradient(135deg, rgba(10, 56, 110, 0.92) 0%, rgba(0, 102, 204, 0.88) 100%) !important;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.vc-drawer {
+  border-radius: 26px !important;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.90) 0%, rgba(244, 248, 254, 0.84) 100%) !important;
+  backdrop-filter: blur(34px) saturate(200%);
+  -webkit-backdrop-filter: blur(34px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  box-shadow: var(--lg-shadow-float) !important;
+  overflow: hidden;
+}
+
+.vc-fab {
+  border-radius: 9999px !important;
+  background: linear-gradient(135deg, rgba(10, 132, 255, 0.92) 0%, rgba(0, 81, 168, 0.92) 100%) !important;
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.40) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.55),
+    0 14px 32px -6px rgba(0, 113, 227, 0.48),
+    0 4px 12px rgba(15, 23, 42, 0.14) !important;
+  transition: transform 200ms var(--lg-ease), box-shadow 200ms var(--lg-ease);
+}
+
+.vc-fab:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.65),
+    0 18px 38px -6px rgba(0, 113, 227, 0.56),
+    0 6px 16px rgba(15, 23, 42, 0.16) !important;
+}
+
+.vc-toast {
+  border-radius: 9999px !important;
+  background: rgba(15, 23, 42, 0.84) !important;
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: 0 16px 36px -8px rgba(15, 23, 42, 0.36) !important;
+  padding: 10px 20px !important;
+}
+
+/* ==========================================================================
+   Tables & Lists — Clean, Scannable Glass Rows
+   ========================================================================== */
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.vc-table-wrap,
+.vc-table-container {
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  overflow: hidden;
+}
+
+/* ==========================================================================
+   Footer — Frosted Calm Civic Footer
+   ========================================================================== */
+.soi-footer {
+  margin-top: auto;
+  background: transparent;
+}
+
+.soi-agency-footer {
+  background: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-top: 1px solid rgba(255, 255, 255, 0.82);
+}
+
+.soi-global-footer {
+  background: rgba(15, 29, 48, 0.84);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* Focus Accessibility */
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid rgba(0, 113, 227, 0.45);
+  outline-offset: 2px;
+}
+
+/* Responsive polish */
+@media (max-width: 768px) {
+  .soi-container {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .soi-nav-bar {
+    top: 6px;
+  }
+  .vc-nav,
+  .soi-nav {
+    border-radius: 20px;
+    padding: 4px;
+  }
+  .vc-card,
+  .vc-card-lg {
+    border-radius: 18px;
+    padding: 16px;
+  }
+  .vc-checkin-hero {
+    border-radius: 20px !important;
+    padding: 20px !important;
+  }
+}
