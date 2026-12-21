@@ -1177,7 +1177,6 @@
     const titleEl = document.getElementById("vc-page-title");
     const subEl = document.getElementById("vc-page-subtitle");
     const actionsEl = document.getElementById("vc-topbar-actions");
-    const clock = state.data.shift_info.clock_display;
 
     const homeTitleMap = {
       public: {
@@ -1291,12 +1290,6 @@
           )
         );
       } else {
-        actionsEl.appendChild(
-          el("span", { class: "vc-pill neutral font-mono" }, [
-            icon("schedule", "text-primary"),
-            el("span", { text: clock }),
-          ])
-        );
         actionsEl.appendChild(pill(meta.pillText, meta.pillTone));
       }
     }
