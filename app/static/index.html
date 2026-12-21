@@ -11,8 +11,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@700;800&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/cloudstyle.css?v=20261221a">
-  <link rel="stylesheet" href="/static/css/liquid-glass.css?v=20261221a">
+  <link rel="stylesheet" href="/static/css/cloudstyle.css?v=20261221d">
+  <link rel="stylesheet" href="/static/css/liquid-glass.css?v=20261221d">
 </head>
 <body>
   <div class="vc-shell soi-portal-shell">
@@ -249,12 +249,20 @@
 
       <div class="vc-drawer-reply">
         <div class="vc-row-between">
-          <span id="vc-mode-tag" class="font-label text-label-sm text-primary">Staff Mode • eMAR &amp; Policy</span>
-          <button type="button" id="vc-listen-btn" class="vc-btn vc-btn-secondary vc-btn-sm" style="min-height: 28px; padding: 3px 8px;">Listen</button>
+          <span id="vc-mode-tag" class="font-label text-label-sm text-primary">Illinois Veterans' Homes Guide</span>
+          <button type="button" id="vc-listen-btn" class="vc-btn vc-btn-secondary vc-btn-sm" style="min-height: 28px; padding: 3px 10px;">Listen</button>
         </div>
         <div id="vc-live-status" hidden class="vc-pill success" style="align-self: flex-start; font-size: 12px;">Live call open — listening…</div>
-        <p id="vc-reply" class="font-body text-body-md text-on-surface text-pretty" style="margin: 0;">Ask me about any veteran's SBAR, med hold parameters, visiting hours, or IDVA policy—by voice, text, or photo.</p>
-        <p id="vc-translated" hidden class="font-body text-body-md text-pretty" style="margin: 0; padding: 6px 8px; border-radius: 4px; background: var(--vc-tertiary-container); color: var(--vc-on-tertiary-container);"></p>
+        <div id="vc-chat-thread" class="vc-chat-thread" aria-live="polite">
+          <p id="vc-reply" class="vc-chat-bubble assistant font-body text-body-md text-on-surface text-pretty" style="margin: 0;">Hi! Ask me anything about Illinois Veterans' Homes — eligibility, comparing all 5 homes, monthly fees &amp; VA 70%+ exemptions, required documents, visiting hours, or how to apply — by chat or 2-way live voice.</p>
+        </div>
+        <p id="vc-translated" hidden class="font-body text-body-md text-pretty" style="margin: 0; padding: 6px 8px; border-radius: 10px; background: var(--vc-tertiary-container); color: var(--vc-on-tertiary-container);"></p>
+        <div id="vc-quick-prompts" class="vc-quick-prompts" aria-label="Suggested questions">
+          <button type="button" class="vc-quick-chip" data-q="Who is eligible for an Illinois Veterans' Home?">Who is eligible?</button>
+          <button type="button" class="vc-quick-chip" data-q="Compare all 5 Illinois Veterans' Homes and care levels">Compare 5 homes</button>
+          <button type="button" class="vc-quick-chip" data-q="How much does it cost and what if I have a 70% VA rating?">Fees &amp; VA 70%+</button>
+          <button type="button" class="vc-quick-chip" data-q="What documents do I need to apply?">Required documents</button>
+        </div>
       </div>
     </div>
 
@@ -287,6 +295,6 @@
 
   <div id="vc-toast" hidden role="status" aria-live="polite" class="vc-toast"></div>
 
-  <script src="/static/js/app.js?v=20261221c"></script>
+  <script src="/static/js/app.js?v=20261221d"></script>
 </body>
 </html>

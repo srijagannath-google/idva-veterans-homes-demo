@@ -748,6 +748,68 @@ table {
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
+/* ValorCare Chat Thread & Quick Prompt Chips */
+.vc-chat-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 2px 2px 4px;
+}
+
+.vc-chat-bubble {
+  padding: 10px 13px;
+  border-radius: 16px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  max-width: 92%;
+  word-wrap: break-word;
+}
+
+.vc-chat-bubble.user {
+  align-self: flex-end;
+  background: linear-gradient(180deg, #0a84ff 0%, #0066cc 100%);
+  color: #ffffff;
+  border-bottom-right-radius: 6px;
+  box-shadow: 0 4px 12px -4px rgba(0, 113, 227, 0.35);
+}
+
+.vc-chat-bubble.assistant {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.84);
+  color: var(--lg-ink);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-bottom-left-radius: 6px;
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 8px -3px rgba(15, 35, 65, 0.08);
+}
+
+.vc-quick-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.vc-quick-chip {
+  appearance: none;
+  border: 1px solid rgba(0, 113, 227, 0.22);
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--lg-accent-deep);
+  border-radius: 9999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 160ms var(--lg-ease);
+}
+
+.vc-quick-chip:hover {
+  background: rgba(0, 113, 227, 0.12);
+  border-color: var(--lg-accent);
+  color: var(--lg-accent);
+}
+
 /* Focus Accessibility */
 button:focus-visible,
 a:focus-visible,

@@ -3627,56 +3627,56 @@
         submittedBanner,
 
         // Clean Completion Footer (appears once interview starts or documents are attached)
-        hasCapturedInfo
-          ? el("footer", { class: "vc-card-footer", style: "justify-content:space-between;" }, [
-              el("button", {
-                type: "button",
-                class: "vc-btn vc-btn-outline",
-                text: "Preview 2026 IDVA Packet",
-                onClick: function () {
-                  state.intakePacketOpen = true;
+        el("footer", { class: "vc-card-footer", style: "justify-content:space-between;" }, [
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-outline",
+            text: "Preview Application Packet",
+            onClick: function () {
+              state.intakePacketOpen = true;
+              renderScreen();
+            },
+          }),
+          el("div", { class: "vc-row" }, [
+            el("button", {
+              type: "button",
+              id: "vc-submit-application-btn",
+              class: "vc-btn " + (staging.submitted_multi_home ? "vc-btn-success" : "vc-btn-primary"),
+              onClick: async function () {
+                const resp = await apiPost("/api/valorcare/intake/submit-multi-home", {
+                  selected_homes: selectedHomes,
+                  applicant_type: applicantType,
+                  care_level_code: careLevelCode,
+                  language: state.intakeLanguage,
+                });
+                if (!resp.ok) {
+                  showToast((resp.data && (resp.data.error || resp.data.detail)) || "Please select eligible Illinois Veterans' Homes.");
+                  return;
+                }
+                if (resp.data.state) {
+                  state.data = resp.data.state;
+                  state.trackerApplicantKey = resp.data.applicant_key || "navarro";
+                  showToast(
+                    resp.data.submitted_count +
+                      " admission " +
+                      (resp.data.submitted_count === 1 ? "application" : "applications") +
+                      " submitted to your selected Illinois Veterans' " +
+                      (resp.data.submitted_count === 1 ? "Home." : "Homes.")
+                  );
+                  updateRailAndTopbar();
                   renderScreen();
-                },
+                }
+              },
+            }, [
+              icon("send"),
+              el("span", {
+                text: staging.submitted_multi_home
+                  ? "Update & Resubmit Application (" + selectedHomes.length + (selectedHomes.length === 1 ? " Home)" : " Homes)")
+                  : "Submit Application to " + selectedHomes.length + (selectedHomes.length === 1 ? " Home" : " Homes"),
               }),
-              el("div", { class: "vc-row" }, [
-                el("button", {
-                  type: "button",
-                  class: "vc-btn " + (staging.submitted_multi_home ? "vc-btn-success" : "vc-btn-primary"),
-                  onClick: async function () {
-                    const resp = await apiPost("/api/valorcare/intake/submit-multi-home", {
-                      selected_homes: selectedHomes,
-                      applicant_type: applicantType,
-                      care_level_code: careLevelCode,
-                      language: state.intakeLanguage,
-                    });
-                    if (!resp.ok) {
-                      showToast(resp.data.error || "Please select eligible Illinois Veterans' Homes.");
-                      return;
-                    }
-                    if (resp.data.state) {
-                      state.data = resp.data.state;
-                      state.trackerApplicantKey = resp.data.applicant_key || "navarro";
-                      showToast(
-                        resp.data.submitted_count +
-                          " official admission " +
-                          (resp.data.submitted_count === 1 ? "packet" : "packets") +
-                          " automatically assembled & dispatched to each Home's Office of the Adjutant."
-                      );
-                      updateRailAndTopbar();
-                      renderScreen();
-                    }
-                  },
-                }, [
-                  icon("send"),
-                  el("span", {
-                    text: staging.submitted_multi_home
-                      ? "Re-Sync & Submit Packets (" + selectedHomes.length + (selectedHomes.length === 1 ? " Home)" : " Homes)")
-                      : "Generate & Submit Packets to " + selectedHomes.length + (selectedHomes.length === 1 ? " Home" : " Homes"),
-                  }),
-                ]),
-              ]),
-            ])
-          : null,
+            ]),
+          ]),
+        ]),
       ]
     );
 
@@ -8874,6 +8874,19 @@
     listenDrawerNextTurn();
   }
 
+  function appendDrawerBubble(role, text) {
+    const thread = document.getElementById("vc-chat-thread");
+    if (!thread) return null;
+    const bubble = el("p", {
+      class: "vc-chat-bubble " + (role === "user" ? "user" : "assistant") + " font-body text-body-md text-pretty",
+      style: "margin:0;",
+      text: text,
+    });
+    thread.appendChild(bubble);
+    thread.scrollTop = thread.scrollHeight;
+    return bubble;
+  }
+
   async function sendDrawerChat(opts) {
     const drawer = document.getElementById("valorcare-chat-drawer");
     if (drawer && drawer.hidden) return;
@@ -8902,11 +8915,13 @@
     const lang = langSel ? langSel.value : "en";
     const isVoiceTurn = Boolean(state.vcSessionActive || (opts && opts.speakReply));
     if (isVoiceTurn) setDrawerLiveStatus("Thinking…", "secondary");
-    if (replyEl) replyEl.textContent = 'Heard "' + question + '" — answering…';
+    if (inp && !overrideQ) inp.value = "";
+    appendDrawerBubble("user", question);
+    const pendingBubble = appendDrawerBubble("assistant", "Thinking…");
     try {
       const resp = await apiPost("/api/valorcare/assistant/chat", {
         question: question,
-        persona: personaSel ? personaSel.value : "staff",
+        persona: personaSel ? personaSel.value : "family",
         language: lang,
         active_home_id: state.activeHomeId,
         has_attachment: state.vcHasAttachment,
@@ -8915,12 +8930,17 @@
       });
 
       if (drawer && drawer.hidden) return;
-      if (resp.ok) {
+      if (resp.ok && resp.data && resp.data.reply_en) {
+        const cleanReply = cleanDisplayText(resp.data.reply_en);
         state.vcHistory.push({ role: "user", text: question });
-        state.vcHistory.push({ role: "assistant", text: resp.data.reply_en });
+        state.vcHistory.push({ role: "assistant", text: cleanReply });
         if (state.vcHistory.length > 16) state.vcHistory = state.vcHistory.slice(-16);
 
-        if (replyEl) replyEl.textContent = cleanDisplayText(resp.data.reply_en);
+        if (pendingBubble) pendingBubble.textContent = cleanReply;
+        if (replyEl) replyEl.dataset.lastReply = cleanReply;
+        const thread = document.getElementById("vc-chat-thread");
+        if (thread) thread.scrollTop = thread.scrollHeight;
+
         if (trEl) {
           if (resp.data.translated_reply) {
             trEl.hidden = false;
@@ -8931,18 +8951,24 @@
           }
         }
         if (inp) {
-          inp.value = "";
           inp.placeholder = state.vcSessionActive ? "Listening… speak naturally (call stays open)" : "Ask a question...";
         }
         state.vcHasAttachment = false;
         if (attachTag) attachTag.hidden = true;
         if (isVoiceTurn) {
           const spokenOut =
-            lang !== "en" && resp.data.translated_reply ? resp.data.translated_reply : resp.data.reply_en;
+            lang !== "en" && resp.data.translated_reply
+              ? cleanDisplayText(resp.data.translated_reply)
+              : cleanReply;
           setDrawerLiveStatus("Speaking…", "tertiary");
           await speakUtteranceAsync(spokenOut, lang, { requireDrawerOpen: true });
         }
+      } else {
+        const errMsg = (resp.data && (resp.data.detail || resp.data.error)) || "Sorry, I couldn't reach the assistant right now. Please try again.";
+        if (pendingBubble) pendingBubble.textContent = cleanDisplayText(errMsg);
       }
+    } catch (err) {
+      if (pendingBubble) pendingBubble.textContent = "Sorry, something went wrong connecting to ValorCare Assistant. Please try again.";
     } finally {
       drawerSending = false;
       if (((opts && opts.continueLoop) || state.vcSessionActive) && state.vcSessionActive && drawer && !drawer.hidden) {
@@ -9060,12 +9086,20 @@
         const lang = langSel ? langSel.value : "en";
         const trEl = document.getElementById("vc-translated");
         const replyEl = document.getElementById("vc-reply");
-        const spoken = lang !== "en" && trEl && trEl.textContent ? trEl.textContent : (replyEl ? replyEl.textContent : "");
+        const lastReply = (replyEl && replyEl.dataset && replyEl.dataset.lastReply) || (replyEl ? replyEl.textContent : "");
+        const spoken = lang !== "en" && trEl && trEl.textContent ? trEl.textContent : lastReply;
         speakUtterance(spoken, lang, { requireDrawerOpen: true });
         listenBtn.textContent = "Playing...";
         setTimeout(function () { listenBtn.textContent = "Listen"; }, 3000);
       });
     }
+
+    document.querySelectorAll(".vc-quick-chip").forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        const q = chip.getAttribute("data-q");
+        if (q) sendDrawerChat({ questionOverride: q });
+      });
+    });
 
     if (micBtn) {
       micBtn.addEventListener("click", function () {

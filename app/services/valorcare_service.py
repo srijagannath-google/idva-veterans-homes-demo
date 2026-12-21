@@ -4202,6 +4202,113 @@ class ValorCareService:
     # Floating ValorCare Multi-Modal AI Assistant
     # (MedGemma 2 for clinical questions, Gemini 3.8 Flash for general/family/veteran/exec)
     # -----------------------------------------------------------------------
+    def _answer_idva_public_knowledge(
+        self,
+        q_lower: str,
+        state: dict[str, Any],
+        active_home: dict[str, Any],
+    ) -> str | None:
+        """Rich Illinois VA Veterans' Homes knowledge base (sourced from veterans.illinois.gov)."""
+        if any(k in q_lower for k in ("document", "paperwork", "dd-214", "dd214", "bring", "move-in", "move in", "checklist", "what do i need", "required")):
+            return (
+                "To apply for an Illinois Veterans' Home, you'll need: (1) Military Discharge papers (DD-214), "
+                "(2) Recent physician History & Physical and 90-day medical/nursing notes, "
+                "(3) Immunization records (TB/Mantoux, Flu, Pneumonia, and COVID-19), "
+                "(4) Medicare Part A & B and VA disability award letter (if applicable), and "
+                "(5) Healthcare & Financial Power of Attorney or Advance Directives. "
+                "You can upload these directly on the Admissions & Intake page."
+            )
+        if any(k in q_lower for k in ("5 home", "five home", "which home", "all home", "locations", "where are", "compare", "list of home")):
+            return (
+                "Illinois operates 5 State Veterans' Homes: "
+                "Quincy (Skilled Nursing, Memory Care & Independent Living — Veterans, Spouses & Gold Star), "
+                "Manteno (Skilled Nursing, Memory Care & Prince Home for homeless veterans — Veterans & Gold Star), "
+                "LaSalle (Skilled Nursing & secure Memory Care — Veterans & Gold Star), "
+                "Chicago (Urban Skilled Nursing & Memory Care — Veterans & Gold Star), and "
+                "Anna (Skilled Nursing & Independent Living — Veterans, Spouses & Gold Star). "
+                "You can apply to one or multiple homes in a single application."
+            )
+        if any(k in q_lower for k in ("eligib", "qualify", "who can", "spouse", "widow", "gold star", "residen", "honorable")):
+            return (
+                "Honorably discharged U.S. veterans who served on active duty and meet Illinois residency guidelines "
+                "are eligible for all 5 Illinois Veterans' Homes. Qualifying spouses and surviving spouses (widows/widowers) "
+                "may apply to Quincy and Anna, and Gold Star parents/families are welcome at all 5 homes."
+            )
+        if any(k in q_lower for k in ("memory care", "dementia", "alzheimer")):
+            return (
+                "Secure Memory Care units for veterans living with Alzheimer's or dementia are available at "
+                "Quincy, Manteno, LaSalle, and Chicago Veterans' Homes. Each unit provides 24/7 specialized nursing, "
+                "structured daily activities, and family care coordination."
+            )
+        if any(k in q_lower for k in ("independent living", "domiciliary")):
+            return (
+                "Independent Living (Domiciliary) is available at the Quincy and Anna Illinois Veterans' Homes "
+                "for veterans and qualifying spouses who can manage daily living independently while enjoying "
+                "community dining, activities, and on-campus medical support."
+            )
+        if "prince home" in q_lower or "homeless" in q_lower:
+            return (
+                "The Prince Home at Manteno Veterans' Home offers 15 private residential suites specifically for "
+                "homeless Illinois veterans, providing transitional housing, meals, healthcare access, and case management."
+            )
+        if any(k in q_lower for k in ("fee", "cost", "pay", "price", "charge", "asset", "1659", "1,659", "70%", "51.41", "afford", "included", "cover")):
+            return (
+                "Inability to pay never prevents admission to an Illinois Veterans' Home. Monthly fees are based strictly "
+                "on monthly income (your home, savings, and assets are never taken) and capped at $1,659/month maximum. "
+                "Veterans rated 70%–100% service-connected by the VA pay $0/month. Fees cover your room, meals, "
+                "24/7 nursing & physician care, medications, therapy, VA hospital transport, laundry, and activities."
+            )
+        if any(k in q_lower for k in ("how do i apply", "how to apply", "start application", "apply online", "application")):
+            return (
+                "You can apply right here on the Admissions & Intake page — by voice, typing, or uploading your documents "
+                "in English, Español, Polski, or Tagalog. Select one or multiple Illinois Veterans' Homes, and click "
+                "'Generate & Submit Application' to send your completed packet directly to each home."
+            )
+        if any(k in q_lower for k in ("visit", "visiting", "hour", "tour")):
+            return (
+                f"Daily visiting hours are 8:00 AM – 8:00 PM at {active_home['full_name']} and all 5 Illinois Veterans' Homes. "
+                "You can also schedule an in-person or virtual family tour on the Schedule page or by calling the home's Admissions Office."
+            )
+        if any(k in q_lower for k in ("contact", "phone", "number", "address", "call", "crisis", "988")):
+            return (
+                "For Illinois Veterans' Homes admissions & benefits help, call 1-800-437-9824 or IDVA Headquarters at (217) 782-6641. "
+                "Direct home admissions lines: Quincy (217) 222-8641, Manteno (815) 907-3506, LaSalle (815) 223-0303, "
+                "Chicago (773) 685-6200, and Anna (618) 833-6302. For urgent 24/7 support, dial 988 and press 1 for the Veterans Crisis Line."
+            )
+        if any(hname in q_lower for hname in ("quincy", "manteno", "lasalle", "chicago", "anna")):
+            matched_id = next(h for h in ("quincy", "manteno", "lasalle", "chicago", "anna") if h in q_lower)
+            prof = get_home_profile(matched_id)
+            return (
+                f"{prof['full_name']} ({prof['street_address']} • Admissions: {prof['admissions_phone']}) — "
+                f"{prof['official_capacity_summary']}. "
+                + (
+                    "Welcomes Veterans, qualifying Spouses/Widow(er)s & Gold Star families."
+                    if prof["accepts_spouses"]
+                    else "Serves Veterans & Gold Star families (spouses are welcomed at Quincy & Anna)."
+                )
+            )
+        if any(k in q_lower for k in ("waitlist", "wait list", "queue", "how long")):
+            wl = self._recompute_waitlists(state)
+            summary = ", ".join(
+                f"{h['short_name'].replace(' Home', '')}: {h.get('beds_open', 0)} open beds / {wl.get(h['id'], {}).get('total_waitlisted', 0)} waiting"
+                for h in state["homes"]
+            )
+            return (
+                f"Current availability across Illinois Veterans' Homes: {summary}. "
+                "You can apply to multiple homes at once and check your live waitlist position anytime under Admissions & Intake."
+            )
+        if any(k in q_lower for k in ("language", "spanish", "español", "polish", "polski", "tagalog", "translat")):
+            return (
+                "The Illinois Veterans' Homes Portal and ValorCare Assistant support English, Español, Polski, and Tagalog "
+                "for both text chat, 2-way live voice, and guided admissions applications."
+            )
+        if any(re.search(rf"\b{kw}\b", q_lower) for kw in ("hello", "hi", "hey", "help", "good morning", "good afternoon", "good evening", "hola")) and len(q_lower.split()) <= 6:
+            return (
+                "Hello! I'm your ValorCare Assistant for Illinois Veterans' Homes. Ask me anything by chat or 2-way voice — "
+                "such as eligibility, comparing our 5 homes, monthly fees & VA 70%+ exemptions, required documents, visiting hours, or how to apply."
+            )
+        return None
+
     def _generate_live_conversational_reply(
         self,
         state: dict[str, Any],
@@ -4210,35 +4317,41 @@ class ValorCareService:
         language: str,
         active_home: dict[str, Any],
         history: list[dict[str, str]],
+        voice_mode: bool = True,
     ) -> tuple[str, str] | None:
         """Generate a warm, grounded, multi-turn conversational answer via Vertex AI global Flash."""
         if os.environ.get("PYTEST_CURRENT_TEST"):
             return None
         try:
             client = _get_vertex_stt_client()
-            badges = self._compute_badges(state)
-            ss = self._compute_schedule_summary(state)
             wl_summary = self._recompute_waitlists(state)
 
             homes_brief = "; ".join(
-                f"{h['short_name']} ({h['occupied']}/{h['capacity']} beds, {h['staffing_pct']}% staffed, "
-                f"{wl_summary.get(h['id'], {}).get('total_waitlisted', 0)} waitlisted, status: {h['survey_status']})"
+                f"{h['short_name']} ({h.get('beds_open', 0)} open beds, "
+                f"{wl_summary.get(h['id'], {}).get('total_waitlisted', 0)} waitlisted)"
                 for h in state["homes"]
             )
-            residents_brief = "; ".join(
-                f"{r['name']} (Rm {r['room']}, {r['home_id']}, BP {r['vitals']['bp']}, HR {r['vitals']['hr']}, "
-                f"SpO2 {r['vitals']['spo2']}, dx: {r['primary_dx']}, meds: {', '.join(m['name'] for m in r.get('medications', [])[:3])})"
-                for r in state["residents"][:8]
-            )
-            open_shifts = [
-                f"{s['home_short_name']} {s['wing']} {s['shift_period']} {s['role']}"
-                for s in (state.get("facility_schedule") or {}).get("staff_shifts", [])
-                if s.get("status") in ("open_calloff", "open_float")
-            ]
-            today_acts = "; ".join(
-                f"{a['time']} {a['title']} ({a['resident_name']} at {a['home_short_name']})"
-                for a in (state.get("facility_schedule") or {}).get("resident_schedule", [])[:6]
-            )
+            is_public_or_family = persona in ("public", "family", "veteran")
+            staff_extra = ""
+            if not is_public_or_family:
+                badges = self._compute_badges(state)
+                ss = self._compute_schedule_summary(state)
+                residents_brief = "; ".join(
+                    f"{r['name']} (Rm {r['room']}, {r['home_id']}, BP {r['vitals']['bp']}, HR {r['vitals']['hr']}, "
+                    f"SpO2 {r['vitals']['spo2']}, dx: {r['primary_dx']}, meds: {', '.join(m['name'] for m in r.get('medications', [])[:3])})"
+                    for r in state["residents"][:8]
+                )
+                open_shifts = [
+                    f"{s['home_short_name']} {s['wing']} {s['shift_period']} {s['role']}"
+                    for s in (state.get("facility_schedule") or {}).get("staff_shifts", [])
+                    if s.get("status") in ("open_calloff", "open_float")
+                ]
+                staff_extra = (
+                    f"Active Residents: {residents_brief}.\n"
+                    f"Live Counts: {badges['unread_sbar_count']} SBARs awaiting review, {badges['meds_due_count']} meds due, "
+                    f"{ss['open_shifts']} open shifts ({', '.join(open_shifts) or 'none'}).\n"
+                )
+
             hist_lines = []
             for turn in (history or [])[-8:]:
                 role_lbl = "User" if turn.get("role") == "user" else "Assistant"
@@ -4248,6 +4361,7 @@ class ValorCareService:
             hist_block = "\n".join(hist_lines) if hist_lines else "(Start of conversation)"
 
             persona_tone = {
+                "public": "speaking warmly and clearly with a veteran or family member exploring Illinois Veterans' Homes",
                 "family": "speaking warmly with a veteran's family member or POA",
                 "veteran": "speaking kindly and clearly with a veteran resident",
             }.get(persona, "speaking concisely and warmly with Illinois Veterans' Homes clinical or operations staff")
@@ -4258,32 +4372,48 @@ class ValorCareService:
                 if language != "en"
                 else "Set translated_reply to an empty string."
             )
+            length_instr = (
+                "Reply in 1–2 short, natural spoken sentences (max 40 words) as if talking live on a two-way voice call."
+                if voice_mode
+                else "Reply in 2–4 clear, helpful, friendly sentences in plain English."
+            )
 
             prompt = (
-                f"You are the ValorCare Voice Assistant for the Illinois Department of Veterans' Affairs, {persona_tone}. "
-                f"Active home: {active_home['full_name']}. Visiting hours: 08:00–20:00 daily. "
-                f"Key IDVA rules: Monthly charges are income-only (assets excluded, capped at $1,659/mo); veterans with 70%–100% VA service-connected rating pay $0/mo under 38 CFR 51.41; "
-                f"Quincy & Anna admit Veterans, Spouses/Widow(er)s, Gold Star families & Independent Living; Chicago, LaSalle & Manteno admit Veterans & Gold Star families for Skilled Nursing & Memory Care; "
-                f"Ray Delgado (LaSalle Rm 214) has Carvedilol 12.5 mg BID and new Tamsulosin 0.4 mg (17:45) with -34 mmHg orthostatic BP drop (136/82 to 102/64); "
-                f"Arthur Miller (Quincy Rm 204-A) Metoprolol 25 mg hold parameters: HR < 60 or SBP < 100 (current BP 138/84, HR 68).\n"
-                f"Live 5-Home Status: {homes_brief}.\n"
-                f"Active Residents: {residents_brief}.\n"
-                f"Live Counts: {badges['unread_sbar_count']} SBARs awaiting review, {badges['meds_due_count']} meds due, {ss['open_shifts']} open shifts ({', '.join(open_shifts) or 'none'}).\n"
-                f"Today's Schedule: {today_acts}.\n\n"
+                f"You are the ValorCare Assistant for the Illinois Department of Veterans' Affairs, {persona_tone}. "
+                f"Active home: {active_home['full_name']}. Visiting hours: 8:00 AM – 8:00 PM daily at all 5 homes. "
+                f"Official Illinois Veterans' Homes Information (veterans.illinois.gov):\n"
+                f"- 5 State Homes: Quincy (1707 N. 12th St, 217-222-8641; Skilled Nursing, Memory Care, Independent Living; Veterans, Spouses & Gold Star), "
+                f"Manteno (One Veterans Dr, 815-907-3506; 304 Skilled Nursing & Memory Care beds + Prince Home 15 suites for homeless veterans; Veterans & Gold Star), "
+                f"LaSalle (1015 O'Conor Ave, 815-223-0303; Skilled Nursing & Memory Care; Veterans & Gold Star), "
+                f"Chicago (4250 N. Oak Park Ave, 773-685-6200; Skilled Nursing & Memory Care; Veterans & Gold Star), "
+                f"Anna (792 N. Main St, 618-833-6302; Skilled Nursing & Independent Living; Veterans, Spouses & Gold Star).\n"
+                f"- Eligibility: Honorably discharged U.S. veterans with active duty service & Illinois residency; spouses/widow(er)s at Quincy & Anna; Gold Star families at all 5 homes.\n"
+                f"- Fees: Inability to pay never prevents admission. Monthly charges are income-only (assets/home/savings excluded, max $1,659/mo). Veterans with 70%–100% VA service-connected rating pay $0/mo. Includes room, meals, 24/7 nursing/doctor care, meds, PT/OT/Speech, VA transport, laundry & activities.\n"
+                f"- Documents to Apply: DD-214, physician H&P and 90-day medical notes, immunizations (TB, Flu, Pneumonia, COVID-19), Medicare A & B, VA rating letter (if any), and Healthcare/Financial POA. Apply online to one or multiple homes in English, Español, Polski, or Tagalog.\n"
+                f"- Support: IDVA Admissions & Benefits 1-800-437-9824, HQ (217) 782-6641, Veterans Crisis Line 988 (Press 1).\n"
+                f"Live 5-Home Availability: {homes_brief}.\n"
+                f"{staff_extra}\n"
                 f"Recent Conversation:\n{hist_block}\n"
                 f"Latest User Message: {question}\n\n"
                 f"Instructions:\n"
-                f"- Reply in 1–2 short, natural spoken sentences (max 35 words) as if talking live on a two-way voice call.\n"
-                f"- Use plain spoken language with ZERO markdown, bullet points, asterisks, model names, or technical jargon.\n"
-                f"- Keep the conversation flowing naturally.\n"
+                f"- {length_instr}\n"
+                f"- Use simple, warm, plain English with ZERO legal statute numbers (no ILCS, CFR, or form numbers like IL 497-0290), ZERO markdown, bullet points, or asterisks.\n"
+                f"- Never disclose private resident health records to public visitors.\n"
                 f"- {translate_instr}\n"
                 f'Return ONLY valid JSON: {{"reply_en": "...", "translated_reply": "..."}}'
             )
 
-            resp = client.models.generate_content(
-                model="gemini-3-flash-preview",
-                contents=prompt,
-            )
+            from concurrent.futures import ThreadPoolExecutor
+
+            def _call_model() -> Any:
+                return client.models.generate_content(
+                    model="gemini-3-flash-preview",
+                    contents=prompt,
+                )
+
+            with ThreadPoolExecutor(max_workers=1) as ex:
+                fut = ex.submit(_call_model)
+                resp = fut.result(timeout=7.0)
             raw_out = (resp.text or "").strip()
             raw_out = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_out, flags=re.IGNORECASE | re.DOTALL).strip()
             parsed = json.loads(raw_out)
@@ -4353,32 +4483,49 @@ class ValorCareService:
         # Build concise grounded context (strictly stripped of PHI/feeds for public & family sessions)
         home = next((h for h in state["homes"] if h["id"] == active_home_id), state["homes"][0])
         if role_group == "public":
-            reply_en = ""
-            if any(k in q_lower for k in ("metoprolol", "carvedilol", "tamsulosin", "delgado", "kowalski", "patterson", "chart", "vitals", "medication", "sbar", "schedule")):
-                reply_en = (
-                    "For veteran privacy, individual resident charts, medications, and unit schedules are only "
-                    "accessible to signed-in clinical staff. As a public visitor, I can help you start a new "
-                    "multi-home Illinois Veterans' Home application, explain eligibility & fees (38 CFR § 51.41), "
-                    "or share daily visiting hours (08:00–20:00)."
+            if any(k in q_lower for k in ("metoprolol", "carvedilol", "tamsulosin", "delgado", "kowalski", "patterson", "chart", "vitals", "medication", "sbar", "staff shift")):
+                return {
+                    "reply_en": (
+                        "For veteran privacy, individual resident charts, medications, and staff schedules are only "
+                        "accessible to signed-in clinical staff. I can help you with Illinois Veterans' Homes eligibility, "
+                        "comparing all 5 homes, monthly fees & VA 70%+ exemptions, required documents, visiting hours, or starting an application."
+                    ),
+                    "translated_reply": "",
+                    "language": language,
+                    "persona": "public",
+                }
+            # Try live Vertex AI Gemini first for natural multi-turn chat & 2-way voice (strictly zero PHI)
+            if not has_attachment:
+                live_pair = self._generate_live_conversational_reply(
+                    state=state,
+                    question=q,
+                    persona="public",
+                    language=language,
+                    active_home=home,
+                    history=history or [],
+                    voice_mode=voice_mode,
                 )
-            elif any(k in q_lower for k in ("fee", "cost", "pay", "51.41", "70%", "benefit", "spouse", "eligib", "apply", "home")):
-                reply_en = (
-                    "Any eligible Illinois veteran (and qualifying spouses at Quincy & Anna, or Gold Star families statewide) "
-                    "can apply to one or multiple homes in a single application with no login required. Under 38 CFR § 51.41, "
-                    "veterans with a 70%+ service-connected VA rating pay $0/month; all other fees are income-only (assets excluded, "
-                    "capped at $1,659/mo) and inability to pay never prevents admission."
-                )
-            else:
-                reply_en = (
-                    "Welcome to the Illinois Veterans' Homes Public Admissions Portal! Daily visiting hours are 08:00–20:00 "
-                    "across Quincy, Manteno, LaSalle, Chicago, and Anna. Click 'Start New Veteran Application' to apply online "
-                    "in English, Spanish, Polish, or Tagalog, or enter your Tracking ID to check your own waitlist status."
+                if live_pair:
+                    return {
+                        "reply_en": live_pair[0],
+                        "translated_reply": live_pair[1],
+                        "language": language,
+                        "persona": "public",
+                    }
+            # Instant seeded Illinois VA Veterans' Homes knowledge-base fallback
+            kb_reply = self._answer_idva_public_knowledge(q_lower, state, home)
+            if not kb_reply:
+                kb_reply = (
+                    "Welcome to the Illinois Veterans' Homes Portal! We operate 5 state homes in Quincy, Manteno, "
+                    "LaSalle, Chicago, and Anna with daily visiting hours from 8:00 AM to 8:00 PM. Ask me about "
+                    "eligibility, monthly fees, memory care, independent living, required documents, or click "
+                    "'Start New Veteran Application' to apply online."
                 )
             return {
-                "reply_en": reply_en,
+                "reply_en": kb_reply,
                 "translated_reply": (
-                    "Traducción (ES): Bienvenido al Portal Público de Admisiones de los Hogares de Veteranos de Illinois. "
-                    "Puede iniciar una solicitud sin iniciar sesión y el horario de visitas es de 08:00 a 20:00 todos los días."
+                    "Traducción (ES): Bienvenido al Portal de los Hogares de Veteranos de Illinois. "
+                    "Pregúnteme sobre elegibilidad, costos mensuales, documentos necesarios, cuidado de la memoria o cómo solicitar ingreso."
                     if language == "es"
                     else ""
                 ),
@@ -4626,9 +4773,10 @@ class ValorCareService:
                     "at 12:00 in the Oak Ridge Dining Room, and your nurse M. Alvarez is on duty until 15:00."
                 )
             elif persona == "family":
-                reply_en = (
+                kb_fam = self._answer_idva_public_knowledge(q_lower, state, home)
+                reply_en = kb_fam or (
                     "Your loved one had a restful night and morning vitals are stable (BP 138/84, HR 68 bpm, SpO2 96%). "
-                    "Visiting hours are 08:00–20:00 daily, and our nursing team is glad to coordinate your visit."
+                    "Visiting hours are 8:00 AM – 8:00 PM daily, and our nursing team is glad to coordinate your visit."
                 )
             else:
                 badges = self._compute_badges(state)
