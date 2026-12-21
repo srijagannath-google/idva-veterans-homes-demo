@@ -8697,24 +8697,22 @@
   function updateDrawerPersona(role) {
     const tagEl = document.getElementById("vc-mode-tag");
     const replyEl = document.getElementById("vc-reply");
-    const home = getHomeById(state.activeHomeId);
-    const homeLabel = home ? home.short_name : "Quincy Home";
 
     const map = {
       staff: [
-        state.screen === "executive" ? "Leadership Mode • 5-Home Ops" : "Staff Mode • eMAR & Policy",
-        "Ask me about any veteran's SBAR, med hold parameters, staffing coverage, or IDVA policy.",
+        state.screen === "executive" ? "Leadership Assistant • 5-Home Ops" : "Staff Assistant • Care & Policy",
+        "Ask me about shift coverage, admissions, Illinois Veterans' Homes policies, or care workflows — by chat or live voice.",
       ],
       family: [
-        "Family / POA Mode • " + homeLabel,
-        "Arthur Miller (Rm 204-A) had a restful night. Morning vitals are stable (BP 138/84, HR 68). Visiting hours are 08:00–20:00 daily.",
+        "Illinois Veterans' Homes Guide",
+        "Hi! Ask me anything about Illinois Veterans' Homes — eligibility, comparing all 5 homes, monthly fees & VA 70%+ exemptions, required documents, visiting hours, or how to apply.",
       ],
       veteran: [
-        "Veteran Mode • Voice-First",
-        "Good morning Mr. Miller! Physical therapy is at 10:00 and lunch is at 12:00. Tap Voice to ask anything.",
+        "Veteran Guide • Chat & Voice",
+        "Hi! Ask me anything about Illinois Veterans' Homes, care options, monthly fees, or how to apply — by chat or 2-way live voice.",
       ],
     };
-    const [tag, msg] = map[role] || map.staff;
+    const [tag, msg] = map[role] || map.family;
     if (tagEl) tagEl.textContent = tag;
     if (replyEl) replyEl.textContent = msg;
     updateDrawerTranslationPreview(document.getElementById("vc-lang").value);
@@ -8729,9 +8727,9 @@
       return;
     }
     const tr = {
-      es: "Traducción (ES): Los signos vitales de esta mañana son estables (PA 138/84, FC 68).",
-      pl: "Tłumaczenie (PL): Poranne parametry życiowe są stabilne (BP 138/84, HR 68).",
-      tl: "Salin (TL): Matatag ang mga vital sign ngayong umaga (BP 138/84, HR 68).",
+      es: "Traducción (ES): Pregúnteme sobre elegibilidad, los 5 Hogares de Veteranos de Illinois, costos mensuales, documentos necesarios u horario de visitas.",
+      pl: "Tłumaczenie (PL): Zapytaj mnie o kwalifikacje, 5 Domów Weteranów w Illinois, opłaty miesięczne, wymagane dokumenty lub godziny odwiedzin.",
+      tl: "Salin (TL): Magtanong tungkol sa pagiging kwalipikado, ang 5 Illinois Veterans' Homes, buwanang bayarin, mga kinakailangang dokumento, o oras ng pagbisita.",
     };
     trEl.hidden = false;
     trEl.textContent = tr[lang] || "";
