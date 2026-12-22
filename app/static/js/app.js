@@ -1190,7 +1190,7 @@
     const homeTitleMap = {
       public: {
         title: "Illinois Veterans' Homes — Apply Online",
-        sub: "Apply to one or multiple Illinois Veterans' Homes in English, Español, Polski, or Tagalog",
+        sub: "",
         pillText: "5 State Homes Open",
         pillTone: "success",
       },
@@ -1281,7 +1281,11 @@
 
     const meta = headerMap[state.screen] || headerMap.home;
     if (titleEl) titleEl.textContent = cleanDisplayText(meta.title);
-    if (subEl) subEl.textContent = cleanDisplayText(meta.sub);
+    if (subEl) {
+      const cleanSub = cleanDisplayText(meta.sub);
+      subEl.textContent = cleanSub;
+      subEl.hidden = !cleanSub;
+    }
     document.title = meta.title + " | IDVA Unified Care Portal";
 
     if (actionsEl) {
