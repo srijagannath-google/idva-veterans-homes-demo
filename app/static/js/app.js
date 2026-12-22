@@ -150,8 +150,6 @@
     s = s.replace(/\bOffice of the Adjutant\b/gi, "Admissions Office");
     s = s.replace(/\bstatutory\s+eligibility\b/gi, "eligibility");
     s = s.replace(/\bstatutory\b/gi, "eligibility");
-    s = s.replace(/\bIDVA\s+ValorCare\b/gi, "IDVA Unified Care Portal");
-    s = s.replace(/\bValorCare\b/gi, "IDVA Care Guide");
 
     // Deduplicate adjacent repeated words/phrases created by replacements
     s = s.replace(/\b(24-Hour Health Notice)(?:\s+24[\-\s]?h(?:our)?\s+notice|\s+notice)+\b/gi, "$1");
@@ -1735,7 +1733,7 @@
               type: "button",
               class: "vc-btn vc-btn-sm",
               style: "background:rgba(255,255,255,0.16); color:#ffffff; border:1px solid rgba(255,255,255,0.28);",
-              text: "Ask Care & Admissions Guide",
+              text: "Ask ValorCare",
               onClick: function () { openValorCareDrawer("family"); },
             }),
             el("span", {
@@ -8946,9 +8944,9 @@
     const persona = personaSel ? personaSel.value : "staff";
     const lang = langSel ? langSel.value : "en";
     const greetings = {
-      staff: "Hi! I'm your IDVA Care & Operations Guide. What can I help you with today?",
-      family: "Hi! I'm your Illinois Veterans' Homes Care & Admissions Guide. What would you like to ask about today?",
-      veteran: "Hi there! I'm your Illinois Veterans' Homes Guide. What can I help you with today?",
+      staff: "Hi! I'm Ask ValorCare. What can I help you with today?",
+      family: "Hi! I'm Ask ValorCare for Illinois Veterans' Homes. What would you like to ask about today?",
+      veteran: "Hi there! I'm Ask ValorCare. What can I help you with today?",
     };
     const greeting = greetings[persona] || greetings.staff;
     if (replyEl) replyEl.textContent = greeting;
@@ -9054,7 +9052,7 @@
         if (pendingBubble) pendingBubble.textContent = cleanDisplayText(errMsg);
       }
     } catch (err) {
-      if (pendingBubble) pendingBubble.textContent = "Sorry, something went wrong connecting to the Care & Admissions Guide. Please try again.";
+      if (pendingBubble) pendingBubble.textContent = "Sorry, something went wrong connecting to Ask ValorCare. Please try again.";
     } finally {
       drawerSending = false;
       if (((opts && opts.continueLoop) || state.vcSessionActive) && state.vcSessionActive && drawer && !drawer.hidden) {
