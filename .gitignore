@@ -8,6 +8,8 @@ __pycache__/
 .DS_Store
 captures/demo_replay_state.db
 captures/latest/
+captures/va_ccg_keys/
+*.pem
 *.db
 *.sqlite*
 fixtures/generated/

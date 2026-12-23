@@ -1608,7 +1608,7 @@ class ValorCareService:
             en_text = (direct_answer + ack + rule_voice + next_q["en"]).strip()
             tr_text = next_q["tr"]
 
-            if self.settings.demo_mode.upper() == "LIVE":
+            if self.settings.demo_mode.upper() == "LIVE" and language != "en":
                 try:
                     gen = EnterpriseGeminiService(self.settings).answer_general_query(
                         question=(
@@ -1806,7 +1806,7 @@ class ValorCareService:
         translated = ""
         badges: list[str] = []
 
-        if self.settings.demo_mode.upper() == "LIVE":
+        if self.settings.demo_mode.upper() == "LIVE" and language != "en":
             target_lang = language if is_staff else "en"
             gen = EnterpriseGeminiService(self.settings).answer_general_query(
                 question=f"Translate faithfully for a veterans' home intake conversation into '{target_lang}': {raw}",
@@ -1830,36 +1830,55 @@ class ValorCareService:
 
         # Extract concrete statewide + home-specific IDVA rules signals from ANY turn
         if not is_staff:
-            # Optional spoken veteran name capture (e.g., "his name is John Carter" / "My father is Robert Vance" / plain "Robert Vance")
+            # Strip spoken disfluencies ("uh", "um", "er", "ah", "hmm") before extracting veteran name
+            _VOICE_FILLER_RE = re.compile(r",?\s*\b(?:u+h+|u+m+|e+r+m?|a+h+|h+m+m*|m+m+)\b,?", re.IGNORECASE)
+            _NAME_STOPWORDS = {
+                "the", "a", "an", "my", "father", "dad", "husband", "wife", "mom", "mother",
+                "is", "are", "was", "for", "it", "its", "it's", "name", "named", "called",
+                "his", "her", "their", "applying", "veteran", "veteran's", "applicant",
+                "patient", "resident", "this", "he", "she", "yes", "yeah", "ok", "okay",
+                "well", "so", "like", "hi", "hello", "sir", "ma'am", "uh", "um", "er", "ah",
+            }
+            name_clean_raw = " ".join(_VOICE_FILLER_RE.sub(" ", raw).split()).strip()
+
+            # Optional spoken veteran name capture (e.g., "the veteran name is Raymond Smith" / "My father is Robert Vance")
             name_m = re.search(
-                r"(?i:name is|veteran is|applying for|my father(?:'s name)? is|my dad(?:'s name)? is|my husband(?:'s name)? is|my wife(?:'s name)? is|he is|she is)\s+([A-Z][a-z]+(?:\s+[A-Z]\.?)?\s+[A-Z][a-z]+)",
-                raw,
+                r"(?i:(?:the\s+)?veteran(?:'s)?\s+name\s+is|name\s+is|named|called|veteran\s+is|applying\s+for|"
+                r"my\s+(?:father|dad|husband|wife|mom|mother)(?:'s\s+name)?\s+is|he\s+is|she\s+is)"
+                r"\s+([A-Za-z][a-z]+(?:\s+[A-Za-z]\.?)?\s+[A-Za-z][a-z]+)",
+                name_clean_raw,
             )
             if not name_m and last_asked == "veteran_name" and not is_pure_question:
-                name_m = re.search(r"\b([A-Z][a-z]+(?:\s+[A-Z]\.?)?\s+[A-Z][a-z]+)\b", raw)
+                name_m = re.search(r"\b([A-Z][a-z]+(?:\s+[A-Z]\.?)?\s+[A-Z][a-z]+)\b", name_clean_raw)
+
+            captured_parts: list[str] = []
             if name_m:
-                spoken_name = name_m.group(1).strip()
-                parts = spoken_name.split()
-                if len(parts) >= 2:
-                    staging["full_name"] = f"{parts[-1]}, {' '.join(parts[:-1])}"
-                    extracted.add("identity")
-                    steps_done.add("veteran_name")
-                    badges.append(f"Veteran: {spoken_name}")
-            elif last_asked == "veteran_name" and not is_pure_question and len(raw.split()) >= 1:
-                # Even lowercase speech-to-text like "robert vance" or "my dad" advances cleanly
+                captured_parts = [
+                    w.strip(".,!?").title()
+                    for w in name_m.group(1).split()
+                    if w.lower().strip(".,!?") not in _NAME_STOPWORDS
+                ]
+
+            if len(captured_parts) >= 2:
+                spoken_name = " ".join(captured_parts[:3])
+                staging["full_name"] = f"{captured_parts[-1]}, {' '.join(captured_parts[:-1])}"
+                extracted.add("identity")
+                steps_done.add("veteran_name")
+                badges.append(f"Veteran: {spoken_name}")
+            elif last_asked == "veteran_name" and not is_pure_question and len(name_clean_raw.split()) >= 1:
+                # Even lowercase speech-to-text like "raymond smith" advances cleanly without keeping filler words
                 cleaned_words = [
                     w.strip(".,!?")
-                    for w in raw.split()
-                    if w.lower().strip(".,!?")
-                    not in ("my", "father", "dad", "husband", "wife", "mom", "mother", "is", "for", "it's", "name", "his", "her", "applying", "veteran")
+                    for w in name_clean_raw.split()
+                    if w.lower().strip(".,!?") not in _NAME_STOPWORDS and len(w.strip(".,!?")) >= 2
                 ]
                 if len(cleaned_words) >= 2:
                     spoken_name = " ".join(w.title() for w in cleaned_words[:3])
                     parts = spoken_name.split()
                     staging["full_name"] = f"{parts[-1]}, {' '.join(parts[:-1])}"
                     badges.append(f"Veteran: {spoken_name}")
-                steps_done.add("veteran_name")
-                extracted.add("identity")
+                    steps_done.add("veteran_name")
+                    extracted.add("identity")
 
             # Multi-home target extraction during natural voice/text intake
             home_patterns = [
@@ -2193,6 +2212,89 @@ class ValorCareService:
             "turn": new_turn,
             "assistant_reply": assistant_reply,
             "remaining_scripted": 0,
+            "rules_evaluation": staging["rules_evaluation"],
+        }
+
+    def apply_va_live_enrichment(self, enrichment: dict[str, Any]) -> dict[str, Any]:
+        """Hydrate intake_staging with live Federal VA Confirmation, Service History/Rating & FHIR R4 clinical data."""
+        state = self._load_state()
+        staging = state["intake_staging"]
+        signals: dict[str, Any] = staging.setdefault("rule_signals", {})
+        extracted: set[str] = set(staging.get("extracted_fields") or [])
+        milestones: set[str] = set(staging.get("milestones_completed") or [])
+        steps_done: set[str] = set(staging.get("intake_steps_done") or [])
+
+        applicant_name = str(enrichment.get("applicant_name") or "").strip()
+        if applicant_name:
+            staging["full_name"] = applicant_name
+            extracted.add("full_name")
+            steps_done.add("veteran_name")
+
+        conf_status = str(enrichment.get("confirmation_status") or "").upper()
+        if conf_status == "CONFIRMED":
+            signals["active_duty_verified"] = True
+            milestones.add("eligibility")
+            steps_done.add("military_service")
+
+        hist = enrichment.get("service_history") or {}
+        if hist.get("summary"):
+            staging["service_era"] = str(hist["summary"])
+            extracted.add("service_era")
+
+        rating_pct = enrichment.get("combined_disability_rating")
+        if rating_pct is not None:
+            try:
+                signals["va_rating_pct"] = int(rating_pct)
+                milestones.add("benefits_directives")
+                steps_done.add("benefits_va")
+            except (TypeError, ValueError):
+                pass
+
+        fhir = enrichment.get("clinical_fhir") or {}
+        conditions = [str(c) for c in (fhir.get("active_conditions") or []) if str(c).strip()]
+        medications = [str(m) for m in (fhir.get("active_medications") or []) if str(m).strip()]
+        allergies = [str(a) for a in (fhir.get("allergies") or []) if str(a).strip()]
+        immunizations = [str(i) for i in (fhir.get("immunizations") or []) if str(i).strip()]
+
+        if conditions:
+            staging["diagnosis"] = ", ".join(conditions[:4])
+            extracted.add("diagnosis")
+            milestones.add("health_adls")
+        if allergies:
+            staging["allergies"] = ", ".join(allergies[:4])
+            extracted.add("allergies")
+        elif fhir.get("patient_icn"):
+            staging["allergies"] = "No Known Drug Allergies (NKDA) per VA FHIR"
+            extracted.add("allergies")
+        if medications:
+            staging["va_active_medications"] = medications
+            steps_done.add("meds_allergies")
+        if immunizations:
+            staging["va_immunizations"] = immunizations
+
+        staging["va_live_enrichment"] = enrichment
+        staging["extracted_fields"] = sorted(extracted)
+        staging["milestones_completed"] = sorted(milestones)
+        staging["intake_steps_done"] = sorted(steps_done)
+        staging["rules_evaluation"] = self._evaluate_staging_rules(staging)
+
+        # Attach live VA verification badges to the latest user turn if present
+        turns = staging.get("conversation_turns") or []
+        va_badges = list(enrichment.get("badges") or [])
+        if turns and va_badges:
+            for turn in reversed(turns):
+                if turn.get("speaker") not in ("staff", "nurse", "assistant"):
+                    existing = list(turn.get("extracted_badges") or [])
+                    for b in va_badges:
+                        if b not in existing:
+                            existing.append(b)
+                    turn["extracted_badges"] = existing
+                    break
+
+        self._save_state(state)
+        return {
+            "ok": True,
+            "va_live_enrichment": enrichment,
             "rules_evaluation": staging["rules_evaluation"],
         }
 
@@ -2593,7 +2695,7 @@ class ValorCareService:
         family_reply_orig = ""
         family_reply_en = ""
 
-        if self.settings.demo_mode.upper() == "LIVE":
+        if self.settings.demo_mode.upper() == "LIVE" and language != "en":
             gem_out = EnterpriseGeminiService(self.settings).answer_general_query(
                 question=f"Translate this clinical intake question to language '{language}': {q}",
                 role="staff",

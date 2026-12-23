@@ -15,6 +15,7 @@ from app.services.enterprise_gemini_service import EnterpriseGeminiService
 from app.services.guardrail_service import GuardrailService
 from app.services.medgemma_service import MedGemmaService
 from app.services.stt_service import STTService
+from app.services.va_sandbox.client import VASandboxClient
 
 FORBIDDEN_MOCK_TOKENS = (
     "mock_success",
@@ -92,6 +93,8 @@ def test_live_services_never_silently_mock_when_called_in_replay_mode() -> None:
         MedGemmaService(replay_settings).transcribe_nurse_dictation(b"\x00\x00")
     with pytest.raises(RuntimeError):
         MedGemmaService(replay_settings).extract_bedside_rounding("BP 120/72")
+    with pytest.raises(RuntimeError):
+        VASandboxClient(replay_settings).assert_live_mode()
 
 
 def test_configured_default_models_match_latest_generation() -> None:

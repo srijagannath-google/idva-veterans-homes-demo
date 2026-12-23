@@ -89,6 +89,24 @@
     vcMicActive: false,
     vcSessionActive: false,
     vcHistory: [],
+    vaStatus: null,
+    vaLoading: false,
+    vaForm: {
+      firstName: "Alfredo",
+      lastName: "Armstrong",
+      birthDate: "1993-06-08",
+      streetAddressLine1: "17020 Tortoise St",
+      city: "Round Rock",
+      state: "TX",
+      zipCode: "78664",
+      country: "USA",
+    },
+    vaRefDataset: "service-branches",
+    vaRefBypassCache: false,
+    vaIntakeGuid: "",
+    vaLastResponse: null,
+    vaProfileResponse: null,
+    vaClaimsResponse: null,
   };
 
   let toastTimer = null;
@@ -617,8 +635,8 @@
       };
       activeMicStopFn = stopAndTranscribe;
 
-      // Auto-stop after silence once voice energy has been heard
-      const autoSilenceMs = (opts && opts.autoStopSilenceMs) || 1100;
+      // Auto-stop after silence once voice energy has been heard (1800ms avoids cutting off last names)
+      const autoSilenceMs = (opts && opts.autoStopSilenceMs) || 1800;
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) {
@@ -2809,7 +2827,12 @@
 
     const prof = getActiveProfile();
     const isPublicOrFamily = prof.role_group === "public" || prof.role_group === "family";
-    if (isPublicOrFamily && state.intakeView !== "interview" && state.intakeView !== "waitlist") {
+    if (
+      isPublicOrFamily &&
+      state.intakeView !== "interview" &&
+      state.intakeView !== "waitlist" &&
+      state.intakeView !== "va_sandbox"
+    ) {
       state.intakeView = "interview";
     }
 
@@ -2870,6 +2893,23 @@
         )
       );
     }
+    intakeTabButtons.push(
+      el(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          class: "vc-seg-tab",
+          "aria-selected": String(state.intakeView === "va_sandbox"),
+          onClick: function () {
+            state.intakeView = "va_sandbox";
+            loadVaSandboxStatus();
+            renderScreen();
+          },
+        },
+        [icon("verified_user"), el("span", { text: "Federal VA Sandbox" })]
+      )
+    );
 
     main.appendChild(
       el("div", { class: "vc-row-between" }, [
@@ -2898,6 +2938,11 @@
 
     if (state.intakeView === "transfer") {
       renderTransferSafetyReview(main, overlay, assets);
+      return;
+    }
+
+    if (state.intakeView === "va_sandbox") {
+      renderVaSandboxView(main);
       return;
     }
 
@@ -4167,6 +4212,97 @@
         ]),
       ]
     );
+
+    // Live Federal VA Verification & FHIR R4 Pre-Population Card (auto-triggered on spoken/typed name or 1-click)
+    const vaEnrich = staging.va_live_enrichment || null;
+    const vaNameInp = el("input", {
+      type: "text",
+      class: "vc-input",
+      style: "max-width:240px; min-height:36px;",
+      placeholder: "Veteran name (e.g., Raymond Smith)",
+      value: (vaEnrich && vaEnrich.applicant_name) || staging.full_name || "Raymond Smith",
+    });
+
+    function runDirectVaEnrich() {
+      const targetName = (vaNameInp.value || "Raymond Smith").trim();
+      state.vaLoading = true;
+      renderScreen();
+      fetch("/api/va/intake/enrich", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ applicant_name: targetName }),
+      })
+        .then(function (r) { return r.json().then(function (b) { return { status: r.status, body: b }; }); })
+        .then(function (res) {
+          state.vaLoading = false;
+          if (res.body && res.body.state) {
+            state.data = res.body.state;
+            showToast("Verified via Federal VA Sandbox & pre-populated intake for " + targetName + ".");
+          } else {
+            showToast("VA enrichment error: " + ((res.body && res.body.detail) || ("HTTP " + res.status)));
+          }
+          renderScreen();
+        })
+        .catch(function (err) {
+          state.vaLoading = false;
+          showToast("VA enrichment failed: " + err.message);
+          renderScreen();
+        });
+    }
+
+    const vaCardChildren = [
+      el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+        el("div", { class: "vc-row", style: "gap:8px; align-items:center;" }, [
+          icon("verified_user"),
+          el("strong", { text: "Live Federal VA Verification & FHIR R4 Clinical Pre-Population" }),
+          pill(vaEnrich ? "Live VA Data Loaded" : "Auto-triggers on spoken/typed name", vaEnrich ? "success" : "primary"),
+        ]),
+        el("div", { class: "vc-row", style: "gap:8px; align-items:center;" }, [
+          vaNameInp,
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-primary vc-btn-sm",
+            disabled: state.vaLoading,
+            text: state.vaLoading ? "Querying VA APIs..." : "Verify & Pre-Populate from VA",
+            onClick: runDirectVaEnrich,
+          }),
+        ]),
+      ]),
+    ];
+
+    if (vaEnrich) {
+      const fhir = vaEnrich.clinical_fhir || {};
+      const feeEx = vaEnrich.idva_fee_exemption || {};
+      const hist = vaEnrich.service_history || {};
+      const conds = fhir.active_conditions || [];
+      const meds = fhir.active_medications || [];
+      const allergies = fhir.allergies || [];
+      const imms = fhir.immunizations || [];
+      const teleList = vaEnrich.telemetry_summary || [];
+
+      vaCardChildren.push(
+        el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:8px;" }, [
+          pill("Title 38: " + (vaEnrich.confirmation_status || "UNKNOWN"), vaEnrich.confirmation_status === "CONFIRMED" ? "success" : "warning"),
+          hist.summary ? pill("Service: " + hist.summary, "primary") : el("span", {}),
+          vaEnrich.combined_disability_rating !== null && vaEnrich.combined_disability_rating !== undefined
+            ? pill("VA Rating: " + vaEnrich.combined_disability_rating + "%", vaEnrich.combined_disability_rating >= 70 ? "success" : "primary")
+            : el("span", {}),
+          feeEx.summary ? pill(feeEx.summary, feeEx.exempt_from_monthly_maintenance_fee ? "success" : "neutral") : el("span", {}),
+          pill(teleList.length + " Live VA API Calls (sandbox-api.va.gov)", "neutral"),
+        ])
+      );
+      vaCardChildren.push(
+        el("div", { class: "vc-stack-xs", style: "font-size:13px;" }, [
+          el("div", { text: "Pre-Populated Diagnoses (VA FHIR Condition): " + (conds.length ? conds.join(", ") : "None returned") }),
+          el("div", { text: "Active Medications (VA FHIR MedicationRequest): " + (meds.length ? meds.slice(0, 5).join(", ") : "None returned") }),
+          el("div", { text: "Allergies (VA FHIR AllergyIntolerance): " + (allergies.length ? allergies.join(", ") : "No Known Drug Allergies (NKDA)") }),
+          el("div", { text: "Immunizations (VA FHIR Immunization): " + (imms.length ? imms.slice(0, 4).join(", ") : "None returned") }),
+        ])
+      );
+    }
+
+    main.appendChild(el("section", { class: "vc-card vc-stack-sm", style: "margin-bottom:14px;" }, vaCardChildren));
 
     main.appendChild(stageCard);
 
@@ -9342,7 +9478,7 @@
         }, 250);
       },
       sampleQ,
-      { continuous: true, keepOpen: true, autoStopSilenceMs: 1200, enableAudioBackup: true }
+      { continuous: true, keepOpen: true, autoStopSilenceMs: 1800, enableAudioBackup: true }
     );
     if (!started) {
       endDrawerTwoWayCall();
@@ -9699,8 +9835,365 @@
     });
   }
 
+  // -------------------------------------------------------------------------
+  // Federal VA Lighthouse Sandbox Verification View (Tier 1 & Tier 2 OAuth)
+  // -------------------------------------------------------------------------
+  function loadVaSandboxStatus() {
+    fetch("/auth/va/status", { credentials: "same-origin" })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        state.vaStatus = data;
+        if (state.screen === "intake" && state.intakeView === "va_sandbox") {
+          renderScreen();
+        }
+      })
+      .catch(function (err) {
+        showToast("VA Sandbox status check failed: " + err.message);
+      });
+  }
+
+  function invokeVaEndpoint(url, opts, targetStateKey) {
+    state.vaLoading = true;
+    renderScreen();
+    fetch(url, Object.assign({ credentials: "same-origin" }, opts || {}))
+      .then(function (r) {
+        return r.json().then(function (body) {
+          return { status: r.status, body: body };
+        });
+      })
+      .then(function (res) {
+        state.vaLoading = false;
+        state.vaLastResponse = res;
+        if (targetStateKey) state[targetStateKey] = res;
+        if (res.body && res.body.guid) state.vaIntakeGuid = res.body.guid;
+        renderScreen();
+      })
+      .catch(function (err) {
+        state.vaLoading = false;
+        state.vaLastResponse = { status: 0, body: { ok: false, error: err.message } };
+        renderScreen();
+      });
+  }
+
+  function renderVaSandboxView(main) {
+    if (!state.vaStatus) {
+      loadVaSandboxStatus();
+    }
+    const st = state.vaStatus || {};
+    const ready = st.credentials_readiness || {};
+    const oauth = st.oauth_sessions || {};
+    const callbacks = st.callbacks || {};
+    const forms = st.sandbox_access_forms || {};
+
+    const readyRow = el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:8px;" }, [
+      pill("Environment: " + (st.sandbox_base_url || "https://sandbox-api.va.gov"), "primary", "cloud"),
+      pill("Mode: " + (st.mode || "LIVE"), st.mode === "LIVE" ? "success" : "warning", "bolt"),
+      pill("Tier 1 Confirm: " + (ready.tier1_confirmation ? "Ready" : "Needs Key"), ready.tier1_confirmation ? "success" : "neutral"),
+      pill("Tier 1 Ref Data: " + (ready.tier1_reference_data ? "Ready" : "Needs Key"), ready.tier1_reference_data ? "success" : "neutral"),
+      pill("Tier 1 Intake: " + (ready.tier1_benefits_intake ? "Ready" : "Needs Key"), ready.tier1_benefits_intake ? "success" : "neutral"),
+      pill("Server-to-Server CCG: " + (ready.tier2_verification_ccg ? "Ready" : "Needs JWK/Client"), ready.tier2_verification_ccg ? "success" : "neutral"),
+      pill("Tier 2 Verify ACG: " + (ready.tier2_verification_oauth ? "Ready" : "Optional"), ready.tier2_verification_oauth ? "success" : "neutral"),
+      pill("Tier 2 Claims ACG: " + (ready.tier2_claims_oauth ? "Ready" : "Optional"), ready.tier2_claims_oauth ? "success" : "neutral"),
+    ]);
+
+    const callbackBox = el("div", { class: "vc-stack-xs", style: "font-size:12px; opacity:0.9;" }, [
+      el("div", { text: "OAuth Callback URLs to register on developer.va.gov /sandbox-access forms:" }),
+      el("div", { class: "font-mono", text: "Verification v2: " + (callbacks.verification || "/auth/va/verification/callback") }),
+      el("div", { class: "font-mono", text: "Claims v1: " + (callbacks.claims || "/auth/va/claims/callback") }),
+    ]);
+
+    const formLinks = el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:10px; font-size:12px;" }, [
+      el("span", { text: "VA Sandbox Access Forms:" }),
+      el("a", { href: forms.veteran_confirmation || "https://developer.va.gov/explore/api/veteran-confirmation/sandbox-access", target: "_blank", rel: "noopener noreferrer", text: "Confirmation v1" }),
+      el("a", { href: forms.benefits_reference_data || "https://developer.va.gov/explore/api/benefits-reference-data/sandbox-access", target: "_blank", rel: "noopener noreferrer", text: "Reference Data v1" }),
+      el("a", { href: forms.benefits_intake || "https://developer.va.gov/explore/api/benefits-intake/sandbox-access", target: "_blank", rel: "noopener noreferrer", text: "Benefits Intake v1" }),
+      el("a", { href: forms.service_history_eligibility || "https://developer.va.gov/explore/api/veteran-service-history-and-eligibility/sandbox-access", target: "_blank", rel: "noopener noreferrer", text: "Service History & Eligibility v2" }),
+      el("a", { href: forms.benefits_claims || "https://developer.va.gov/explore/api/benefits-claims/sandbox-access", target: "_blank", rel: "noopener noreferrer", text: "Benefits Claims v1" }),
+    ]);
+
+    main.appendChild(
+      el("section", { class: "vc-card vc-stack-sm" }, [
+        el("div", { class: "vc-row-between" }, [
+          el("h2", { class: "font-title text-title-md", text: "Federal VA Lighthouse Sandbox — Real-Time Connectivity (Synthetic Data Only)" }),
+          el("button", { type: "button", class: "vc-btn vc-btn-outline vc-btn-sm", text: "Refresh Status", onClick: loadVaSandboxStatus }),
+        ]),
+        readyRow,
+        callbackBox,
+        formLinks,
+      ])
+    );
+
+    // Tier 1: Veteran Confirmation v1 Form
+    function makeField(labelText, key) {
+      const inp = el("input", {
+        type: "text",
+        class: "vc-input",
+        value: state.vaForm[key] || "",
+        onInput: function (e) { state.vaForm[key] = e.target.value; },
+      });
+      return el("label", { class: "vc-stack-xs", style: "flex:1; min-width:150px;" }, [
+        el("span", { class: "font-label text-label-sm", text: labelText }),
+        inp,
+      ]);
+    }
+
+    main.appendChild(
+      el("section", { class: "vc-card vc-stack-sm" }, [
+        el("div", { class: "vc-row-between" }, [
+          el("h3", { class: "font-title text-title-sm", text: "Tier 1 — Title 38 Veteran Confirmation (API Key)" }),
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-outline vc-btn-sm",
+            text: "Load Synthetic User (Alfredo Armstrong)",
+            onClick: function () {
+              state.vaForm = {
+                firstName: "Alfredo",
+                lastName: "Armstrong",
+                birthDate: "1993-06-08",
+                streetAddressLine1: "17020 Tortoise St",
+                city: "Round Rock",
+                state: "TX",
+                zipCode: "78664",
+                country: "USA",
+              };
+              renderScreen();
+            },
+          }),
+        ]),
+        el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:10px;" }, [
+          makeField("First Name", "firstName"),
+          makeField("Last Name", "lastName"),
+          makeField("Birth Date (YYYY-MM-DD)", "birthDate"),
+          makeField("Street Address", "streetAddressLine1"),
+          makeField("City", "city"),
+          makeField("State (2-letter)", "state"),
+          makeField("ZIP Code", "zipCode"),
+        ]),
+        el("div", { class: "vc-row" }, [
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-primary",
+            disabled: state.vaLoading,
+            text: state.vaLoading ? "Calling VA Sandbox..." : "Verify Title 38 Status via VA Sandbox",
+            onClick: function () {
+              invokeVaEndpoint("/api/va/tier1/veteran-confirmation", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(state.vaForm),
+              });
+            },
+          }),
+        ]),
+      ])
+    );
+
+    // Tier 1: Reference Data & Benefits Intake
+    const datasetSel = el(
+      "select",
+      {
+        class: "vc-select",
+        onChange: function (e) { state.vaRefDataset = e.target.value; },
+      },
+      [
+        "service-branches",
+        "disabilities",
+        "contention-types",
+        "treatment-centers",
+        "intake-sites",
+        "states",
+        "countries",
+        "military-pay-types",
+        "special-circumstances",
+      ].map(function (ds) {
+        const opt = el("option", { value: ds, text: ds });
+        if (ds === state.vaRefDataset) opt.selected = true;
+        return opt;
+      })
+    );
+
+    const bypassCb = el("input", {
+      type: "checkbox",
+      checked: state.vaRefBypassCache,
+      onChange: function (e) { state.vaRefBypassCache = e.target.checked; },
+    });
+
+    const guidInput = el("input", {
+      type: "text",
+      class: "vc-input",
+      placeholder: "Submission GUID",
+      value: state.vaIntakeGuid,
+      onInput: function (e) { state.vaIntakeGuid = e.target.value; },
+    });
+
+    main.appendChild(
+      el("section", { class: "vc-card vc-stack-sm" }, [
+        el("h3", { class: "font-title text-title-sm", text: "Tier 1 — Benefits Reference Data & Benefits Intake (API Key)" }),
+        el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:10px; align-items:center;" }, [
+          datasetSel,
+          el("label", { class: "vc-row", style: "gap:6px; font-size:13px;" }, [bypassCb, el("span", { text: "Bypass Cache (Force Live Call)" })]),
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-secondary",
+            disabled: state.vaLoading,
+            text: "Fetch Reference Data",
+            onClick: function () {
+              const q = "?page=1&page_size=20&bypass_cache=" + String(state.vaRefBypassCache);
+              invokeVaEndpoint("/api/va/tier1/reference-data/" + encodeURIComponent(state.vaRefDataset) + q);
+            },
+          }),
+        ]),
+        el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:10px; align-items:center;" }, [
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-outline",
+            disabled: state.vaLoading,
+            text: "Upload Synthetic Claim PDF to VA Intake",
+            onClick: function () {
+              const fd = new FormData();
+              fd.append("veteranFirstName", state.vaForm.firstName || "Alfredo");
+              fd.append("veteranLastName", state.vaForm.lastName || "Armstrong");
+              fd.append("fileNumber", "796123456");
+              fd.append("zipCode", state.vaForm.zipCode || "78664");
+              invokeVaEndpoint("/api/va/tier1/intake/upload", { method: "POST", body: fd });
+            },
+          }),
+          guidInput,
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-outline",
+            disabled: state.vaLoading || !state.vaIntakeGuid,
+            text: "Poll Intake GUID Status",
+            onClick: function () {
+              invokeVaEndpoint("/api/va/tier1/intake/" + encodeURIComponent(state.vaIntakeGuid));
+            },
+          }),
+        ]),
+      ])
+    );
+
+    // Server-to-Server CCG (Zero ID.me / Zero Callback URL)
+    main.appendChild(
+      el("section", { class: "vc-card vc-stack-sm" }, [
+        el("h3", { class: "font-title text-title-sm", text: "Server-to-Server CCG — Service History, Combined Rating & 38 CFR § 51.41 Fee Exemption (Zero ID.me)" }),
+        el("div", { class: "text-body-sm", style: "opacity:0.85;", text: "Uses RS256 signed JWT client_assertion against VA Sandbox directly from the backend — no browser login and no inbound callback URL." }),
+        el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:10px;" }, [
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-primary",
+            disabled: state.vaLoading,
+            text: state.vaLoading ? "Querying VA CCG..." : "Fetch Server-to-Server Veteran Profile & 70%+ Fee Status (CCG)",
+            onClick: function () {
+              invokeVaEndpoint(
+                "/api/va/ccg/veteran-profile",
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    first_name: state.vaForm.firstName || "Alfredo",
+                    last_name: state.vaForm.lastName || "Armstrong",
+                    birth_date: state.vaForm.birthDate || "1993-06-08",
+                    street_address_line1: state.vaForm.streetAddressLine1 || "17020 Tortoise St",
+                    city: state.vaForm.city || "Round Rock",
+                    state: state.vaForm.state || "TX",
+                    zipcode: state.vaForm.zipCode || "78664",
+                    country: state.vaForm.country || "USA",
+                  }),
+                },
+                "vaProfileResponse"
+              );
+            },
+          }),
+        ]),
+      ])
+    );
+
+    // Tier 2: OAuth 2.0 ACG + PKCE S256 (Optional Veteran-Consented Flow)
+    const verConn = Boolean(oauth.verification && oauth.verification.connected);
+    const claimsConn = Boolean(oauth.claims && oauth.claims.connected);
+
+    main.appendChild(
+      el("section", { class: "vc-card vc-stack-sm" }, [
+        el("h3", { class: "font-title text-title-sm", text: "Tier 2 — Service History, 70%+ Fee Exemption & Claims (OAuth 2.0 ACG + PKCE)" }),
+        el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:10px;" }, [
+          el("a", {
+            href: "/auth/va/verification/login",
+            class: "vc-btn vc-btn-primary",
+            text: verConn ? "Reconnect Verification OAuth" : "Sign in with VA Sandbox (Verification)",
+          }),
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-secondary",
+            disabled: state.vaLoading,
+            text: "Fetch Veteran Profile & 38 CFR § 51.41 Fee Status",
+            onClick: function () {
+              invokeVaEndpoint("/api/va/tier2/veteran-profile", {}, "vaProfileResponse");
+            },
+          }),
+          el("a", {
+            href: "/auth/va/claims/login",
+            class: "vc-btn vc-btn-outline",
+            text: claimsConn ? "Reconnect Claims OAuth" : "Sign in with VA Sandbox (Claims)",
+          }),
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-outline",
+            disabled: state.vaLoading,
+            text: "Fetch Live VA Claims",
+            onClick: function () {
+              invokeVaEndpoint("/api/va/tier2/claims", {}, "vaClaimsResponse");
+            },
+          }),
+        ]),
+      ])
+    );
+
+    // Live Telemetry & Empirical Payload Drawer
+    if (state.vaLastResponse) {
+      const resp = state.vaLastResponse;
+      const body = resp.body || {};
+      const tele = body.telemetry || (body.step1_create_upload && body.step1_create_upload.telemetry) || null;
+      const feeEx = body.idva_fee_exemption || null;
+
+      const teleChildren = [
+        el("h3", { class: "font-title text-title-sm", text: "Live VA Sandbox Connectivity Telemetry (Empirical Response)" }),
+      ];
+      if (tele) {
+        teleChildren.push(
+          el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:8px;" }, [
+            pill("HTTP " + tele.http_status, tele.http_status >= 200 && tele.http_status < 300 ? "success" : "warning"),
+            pill(tele.latency_ms + " ms", "primary"),
+            pill("Cache Hit: " + String(Boolean(tele.cache_hit)), "neutral"),
+            pill("Rate Remaining: " + (tele.rate_limit_remaining || "n/a"), "neutral"),
+          ])
+        );
+        teleChildren.push(el("div", { class: "font-mono text-mono-sm", text: tele.method + " " + tele.target_url }));
+      }
+      if (feeEx && feeEx.summary) {
+        teleChildren.push(
+          pill(feeEx.summary, feeEx.exempt_from_monthly_maintenance_fee ? "success" : "primary", "payments")
+        );
+      }
+      teleChildren.push(
+        el("pre", {
+          class: "font-mono",
+          style: "max-height:320px; overflow:auto; padding:12px; border-radius:10px; background:rgba(15,23,42,0.06); font-size:12px; white-space:pre-wrap;",
+          text: JSON.stringify(body, null, 2),
+        })
+      );
+      main.appendChild(el("section", { class: "vc-card vc-stack-sm" }, teleChildren));
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     wireStaticControls();
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get("screen") === "intake" || urlParams.get("va_connected")) {
+      state.screen = "intake";
+      if (urlParams.get("va_connected")) {
+        state.intakeView = "va_sandbox";
+        showToast("Connected to Federal VA Sandbox (" + urlParams.get("va_connected") + ").");
+      }
+    }
     refreshState("DIRECTOR").catch(function (err) {
       showToast("Unable to load portal data: " + err.message);
     });

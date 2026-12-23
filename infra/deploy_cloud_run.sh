@@ -53,6 +53,27 @@ echo "==> 2/2 Deploying Presenter Studio service: idva-studio (Cloud Run direct 
 PRESENTER_EMAIL="${PRESENTER_EMAIL:-$(gcloud config get-value account 2>/dev/null || true)}"
 IAP_SA="service-${PROJECT_NUMBER}@gcp-sa-iap.iam.gserviceaccount.com"
 
+STUDIO_SECRETS="GEMINI_API_KEY=gemini-api-key:latest"
+# Attach Federal VA Lighthouse Sandbox secrets when provisioned in Secret Manager
+for VA_MAP in \
+  "VA_CONFIRMATION_API_KEY=va-confirmation-api-key:latest" \
+  "VA_REFERENCE_DATA_API_KEY=va-reference-data-api-key:latest" \
+  "VA_BENEFITS_INTAKE_API_KEY=va-benefits-intake-api-key:latest" \
+  "VA_VERIFICATION_CLIENT_ID=va-verification-client-id:latest" \
+  "VA_VERIFICATION_CLIENT_SECRET=va-verification-client-secret:latest" \
+  "VA_CLAIMS_CLIENT_ID=va-claims-client-id:latest" \
+  "VA_CLAIMS_CLIENT_SECRET=va-claims-client-secret:latest" \
+  "VA_CCG_CLIENT_ID=va-ccg-client-id:latest" \
+  "VA_CCG_PRIVATE_KEY_PEM=va-ccg-private-key:latest" \
+  "VA_FHIR_PATIENT_HEALTH_CLIENT_ID=va-fhir-patient-health-client-id:latest" \
+  "VA_FHIR_CLINICAL_DATA_CLIENT_ID=va-fhir-clinical-data-client-id:latest"; do
+  SECRET_ID="${VA_MAP#*=}"
+  SECRET_ID="${SECRET_ID%%:*}"
+  if gcloud secrets describe "${SECRET_ID}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    STUDIO_SECRETS="${STUDIO_SECRETS},${VA_MAP}"
+  fi
+done
+
 gcloud beta run deploy idva-studio \
   --source . \
   --project="${PROJECT_ID}" \
@@ -65,8 +86,8 @@ gcloud beta run deploy idva-studio \
   --session-affinity \
   --min-instances=1 \
   --max-instances=3 \
-  --set-env-vars="APP_ENTRY=app.main_studio:app,A2A_BASE_URL=${A2A_URL},${COMMON_ENV_VARS}" \
-  --set-secrets="GEMINI_API_KEY=gemini-api-key:latest"
+  --set-env-vars="APP_ENTRY=app.main_studio:app,A2A_BASE_URL=${A2A_URL},VA_SANDBOX_BASE_URL=${VA_SANDBOX_BASE_URL:-https://sandbox-api.va.gov},VA_CCG_KEY_ID=${VA_CCG_KEY_ID:-},${COMMON_ENV_VARS}" \
+  --set-secrets="${STUDIO_SECRETS}"
 
 echo "==> Granting roles/run.invoker to IAP service agent (${IAP_SA}) on idva-studio..."
 gcloud run services add-iam-policy-binding idva-studio \
@@ -87,10 +108,20 @@ if [[ -n "${PRESENTER_EMAIL}" ]]; then
 fi
 
 STUDIO_URL="$(gcloud run services describe idva-studio --project="${PROJECT_ID}" --region="${REGION}" --format='value(status.url)')"
+echo "==> Updating STUDIO_BASE_URL & OAUTH_REDIRECT_BASE_URL=${STUDIO_URL} on idva-studio..."
+gcloud run services update idva-studio \
+  --project="${PROJECT_ID}" \
+  --region="${REGION}" \
+  --update-env-vars="STUDIO_BASE_URL=${STUDIO_URL},OAUTH_REDIRECT_BASE_URL=${STUDIO_URL}"
+
 echo ""
 echo "=================================================================="
 echo " DEPLOYMENT COMPLETE"
 echo "  idva-a2a    (Gemini Enterprise IAM only): ${A2A_URL}"
 echo "  idva-studio (Presenter Tab B — bind IAP): ${STUDIO_URL}"
+echo ""
+echo " VA Developer Portal OAuth Callback URLs (/sandbox-access forms):"
+echo "  Verification v2: ${STUDIO_URL}/auth/va/verification/callback"
+echo "  Claims v1:       ${STUDIO_URL}/auth/va/claims/callback"
 echo "=================================================================="
 echo "Next: run ./infra/register_ge_agents.sh to verify Agent Cards & register both agents in Gemini Enterprise."

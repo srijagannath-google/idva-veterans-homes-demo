@@ -63,6 +63,14 @@ from app.services.state_config_service import (
 )
 from app.services.store_service import StateStore, build_state_store
 from app.services.stt_service import STTService
+from app.routers.va_auth import router as va_auth_router
+from app.routers.va_sandbox import router as va_sandbox_router, set_va_telemetry_hook
+from app.services.va_sandbox.client import AsyncRateLimiter, VASandboxClient
+from app.services.va_sandbox.intake_orchestrator import (
+    VAIntakeEnrichmentOrchestrator,
+    detect_veteran_name_in_text,
+)
+from app.services.va_sandbox.models import TelemetryMetadata
 from app.services.valorcare_service import (
     ValorCareService,
     prewarm_voice_greetings,
@@ -91,6 +99,29 @@ _TELEMETRY_LOG: deque[dict[str, Any]] = deque(maxlen=60)
 
 def _record_telemetry(entry: dict[str, Any]) -> None:
     _TELEMETRY_LOG.appendleft(entry)
+
+
+def _record_va_telemetry(meta: TelemetryMetadata) -> None:
+    _record_telemetry(
+        TelemetryRecord(
+            service="Federal VA Lighthouse Sandbox",
+            model_or_api=f"{meta.method} {meta.target_url}",
+            endpoint_region="sandbox-api.va.gov",
+            mode="LIVE",
+            status="OK" if 200 <= meta.http_status < 300 else f"HTTP {meta.http_status}",
+            latency_ms=meta.latency_ms,
+            detail=(
+                f"HTTP {meta.http_status} · {meta.latency_ms} ms"
+                f" · cache_hit={meta.cache_hit}"
+                f" · remaining={meta.rate_limit_remaining or 'n/a'}"
+            ),
+        ).model_dump()
+    )
+
+
+set_va_telemetry_hook(_record_va_telemetry)
+app.include_router(va_auth_router)
+app.include_router(va_sandbox_router)
 
 
 def _runtime() -> tuple[Settings, StateStore, ExecutiveAgent, CareCompanionAgent]:
@@ -168,6 +199,10 @@ def healthz() -> dict[str, Any]:
         "mode": settings.demo_mode,
         "story_now": settings.demo_story_now,
         "replay_manifest": replay.get_manifest_status(),
+        "va_sandbox": {
+            "base_url": settings.va_sandbox_base_url,
+            "credentials_readiness": settings.va_credentials_readiness(),
+        },
     }
 
 
@@ -1072,7 +1107,7 @@ class ValorCareIntakeTurnRequest(BaseModel):
 
 
 @app.post("/api/valorcare/intake/turn")
-def valorcare_intake_turn(req: ValorCareIntakeTurnRequest, request: Request) -> dict[str, Any]:
+async def valorcare_intake_turn(req: ValorCareIntakeTurnRequest, request: Request) -> dict[str, Any]:
     vc = _vc()
     res = vc.process_intake_conversation_turn(
         speaker=req.speaker,
@@ -1085,7 +1120,83 @@ def valorcare_intake_turn(req: ValorCareIntakeTurnRequest, request: Request) -> 
         applicant_type=req.applicant_type,
         care_level=req.care_level,
     )
-    return {**res, "state": _state_for_req(vc, request)}
+
+    # Automatic live Federal VA verification & FHIR R4 clinical pre-population when a veteran name is spoken/typed
+    va_enrichment: dict[str, Any] | None = None
+    settings = get_settings()
+    if (
+        settings.demo_mode.upper() == "LIVE"
+        and req.text
+        and not req.start_session
+        and any(settings.va_credentials_readiness().values())
+    ):
+        detected_name = detect_veteran_name_in_text(req.text)
+        if detected_name:
+            try:
+                client = VASandboxClient(
+                    settings,
+                    rate_limiter=AsyncRateLimiter(max_per_minute=50),
+                    on_telemetry=_record_va_telemetry,
+                )
+                orchestrator = VAIntakeEnrichmentOrchestrator(settings, client)
+                va_enrichment = await orchestrator.enrich_intake_applicant(
+                    applicant_name=detected_name
+                )
+                vc.apply_va_live_enrichment(va_enrichment)
+            except Exception as exc:
+                va_enrichment = {"ok": False, "applicant_name": detected_name, "error": str(exc)}
+
+    out = {**res, "state": _state_for_req(vc, request)}
+    if va_enrichment is not None:
+        out["va_live_enrichment"] = va_enrichment
+    return out
+
+
+class VAIntakeEnrichRequest(BaseModel):
+    applicant_name: str = "Raymond Smith"
+    first_name: str | None = None
+    last_name: str | None = None
+    birth_date: str | None = None
+    street_address_line1: str | None = None
+    city: str | None = None
+    state: str | None = None
+    zipcode: str | None = None
+    fhir_icn: str | None = None
+
+
+@app.post("/api/va/intake/enrich")
+async def va_intake_enrich(req: VAIntakeEnrichRequest, request: Request) -> dict[str, Any]:
+    """Direct 1-click live Federal VA verification & FHIR clinical pre-population into Admissions & Intake."""
+    settings = get_settings()
+    if settings.demo_mode.upper() != "LIVE":
+        raise HTTPException(
+            status_code=503,
+            detail="Live Federal VA enrichment requires DEMO_MODE=LIVE (zero-mock policy).",
+        )
+    client = VASandboxClient(
+        settings,
+        rate_limiter=AsyncRateLimiter(max_per_minute=50),
+        on_telemetry=_record_va_telemetry,
+    )
+    orchestrator = VAIntakeEnrichmentOrchestrator(settings, client)
+    enrichment = await orchestrator.enrich_intake_applicant(
+        applicant_name=req.applicant_name,
+        first_name=req.first_name,
+        last_name=req.last_name,
+        birth_date=req.birth_date,
+        street_address_line1=req.street_address_line1,
+        city=req.city,
+        state=req.state,
+        zipcode=req.zipcode,
+        fhir_icn=req.fhir_icn,
+    )
+    vc = _vc()
+    vc.apply_va_live_enrichment(enrichment)
+    return {
+        "ok": enrichment.get("ok", False),
+        "va_live_enrichment": enrichment,
+        "state": _state_for_req(vc, request),
+    }
 
 
 class ValorCareVoiceTTSRequest(BaseModel):
