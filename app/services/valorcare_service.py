@@ -2273,6 +2273,7 @@ class ValorCareService:
             staging["va_immunizations"] = immunizations
 
         staging["va_live_enrichment"] = enrichment
+        staging["va_discrepancies"] = self._compute_va_discrepancies(staging, enrichment)
         staging["extracted_fields"] = sorted(extracted)
         staging["milestones_completed"] = sorted(milestones)
         staging["intake_steps_done"] = sorted(steps_done)
@@ -2281,6 +2282,8 @@ class ValorCareService:
         # Attach live VA verification badges to the latest user turn if present
         turns = staging.get("conversation_turns") or []
         va_badges = list(enrichment.get("badges") or [])
+        if staging["va_discrepancies"]:
+            va_badges.append(f"Review Needed: {len(staging['va_discrepancies'])} VA Mismatch(es)")
         if turns and va_badges:
             for turn in reversed(turns):
                 if turn.get("speaker") not in ("staff", "nurse", "assistant"):
@@ -2295,8 +2298,135 @@ class ValorCareService:
         return {
             "ok": True,
             "va_live_enrichment": enrichment,
+            "va_discrepancies": staging["va_discrepancies"],
             "rules_evaluation": staging["rules_evaluation"],
         }
+
+    def refresh_va_discrepancies(self) -> list[dict[str, str]]:
+        """Re-evaluate spoken intake facts against previously fetched Federal VA enrichment."""
+        state = self._load_state()
+        staging = state["intake_staging"]
+        enrichment = staging.get("va_live_enrichment")
+        if not isinstance(enrichment, dict):
+            return []
+        discrepancies = self._compute_va_discrepancies(staging, enrichment)
+        staging["va_discrepancies"] = discrepancies
+        self._save_state(state)
+        return discrepancies
+
+    def _compute_va_discrepancies(
+        self, staging: dict[str, Any], enrichment: dict[str, Any]
+    ) -> list[dict[str, str]]:
+        """Compare spoken intake turns against empirical Federal VA API records and flag mismatches."""
+        discrepancies: list[dict[str, str]] = []
+        turns = staging.get("conversation_turns") or []
+        spoken_all = " ".join(
+            str(t.get("spoken_text") or "")
+            for t in turns
+            if t.get("speaker") not in ("staff", "nurse", "assistant", "guide")
+        )
+        spoken_low = spoken_all.lower()
+
+        # 1. Title 38 Veteran Confirmation check
+        conf_status = str(enrichment.get("confirmation_status") or "").upper()
+        if conf_status and conf_status not in ("CONFIRMED", "UNAVAILABLE"):
+            discrepancies.append(
+                {
+                    "field": "Title 38 Veteran Status",
+                    "severity": "error",
+                    "spoken": str(enrichment.get("applicant_name") or staging.get("full_name") or "Applicant"),
+                    "va_record": conf_status,
+                    "message": (
+                        f"Federal VA Veteran Confirmation returned '{conf_status}'. "
+                        "Verify exact legal name, date of birth, and DD-214 before submitting."
+                    ),
+                }
+            )
+
+        # 2. VA Disability Rating mismatch (critical for 38 CFR § 51.41 70%+ $0 fee exemption)
+        va_rating = enrichment.get("combined_disability_rating")
+        spoken_rating_matches = re.findall(r"\b(\d{1,3})\s*(?:%|percent\b)", spoken_low)
+        if va_rating is not None and spoken_rating_matches:
+            spoken_pct = int(spoken_rating_matches[-1])
+            if 0 <= spoken_pct <= 100 and spoken_pct != int(va_rating):
+                discrepancies.append(
+                    {
+                        "field": "VA Disability Rating",
+                        "severity": "warning",
+                        "spoken": f"{spoken_pct}%",
+                        "va_record": f"{va_rating}%",
+                        "message": (
+                            f"Spoken VA disability rating ({spoken_pct}%) does not match the Federal VA record ({va_rating}%). "
+                            "Because 38 CFR § 51.41 requires ≥70% for the $0 monthly maintenance exemption, please verify the VA Award Letter before submitting."
+                        ),
+                    }
+                )
+
+        # 3. Military Service Branch mismatch
+        hist = enrichment.get("service_history") or {}
+        va_branch = str(hist.get("branch") or "").strip()
+        if va_branch:
+            branch_keywords = {
+                "army": ("army",),
+                "navy": ("navy",),
+                "air force": ("air force", "usaf"),
+                "marine corps": ("marine", "marines", "usmc"),
+                "coast guard": ("coast guard", "uscg"),
+                "space force": ("space force",),
+            }
+            va_branch_norm = next(
+                (b for b, kws in branch_keywords.items() if any(k in va_branch.lower() for k in kws)),
+                "",
+            )
+            spoken_branches = [
+                b for b, kws in branch_keywords.items() if any(re.search(rf"\b{re.escape(k)}\b", spoken_low) for k in kws)
+            ]
+            if va_branch_norm and spoken_branches and va_branch_norm not in spoken_branches:
+                discrepancies.append(
+                    {
+                        "field": "Branch of Service",
+                        "severity": "warning",
+                        "spoken": ", ".join(b.title() for b in spoken_branches),
+                        "va_record": va_branch,
+                        "message": (
+                            f"Spoken service branch ({', '.join(b.title() for b in spoken_branches)}) differs from Federal VA Service History ({va_branch}). "
+                            "Please confirm against the DD-214 before submitting."
+                        ),
+                    }
+                )
+
+        # 4. Clinical FHIR check — user said "no medications" or "no health conditions" while VA FHIR lists active ones
+        fhir = enrichment.get("clinical_fhir") or {}
+        active_meds = fhir.get("active_medications") or []
+        active_conds = fhir.get("active_conditions") or []
+        if active_meds and re.search(r"\b(no|not\s+taking\s+any|none)\s+(?:current\s+)?med(?:ication)?s?\b", spoken_low):
+            discrepancies.append(
+                {
+                    "field": "Active Medications (VA FHIR)",
+                    "severity": "warning",
+                    "spoken": "No medications reported",
+                    "va_record": f"{len(active_meds)} active VA medications ({', '.join(active_meds[:3])})",
+                    "message": (
+                        "Spoken intake indicated no medications, but the Federal VA health record lists active prescriptions "
+                        f"({', '.join(active_meds[:3])}). Please reconcile the medication list before submitting."
+                    ),
+                }
+            )
+        if active_conds and re.search(r"\b(no|none)\s+(?:medical\s+|health\s+)?(?:conditions|diagnoses|problems)\b", spoken_low):
+            discrepancies.append(
+                {
+                    "field": "Clinical Diagnoses (VA FHIR)",
+                    "severity": "warning",
+                    "spoken": "No conditions reported",
+                    "va_record": f"{len(active_conds)} active VA conditions ({', '.join(active_conds[:3])})",
+                    "message": (
+                        "Spoken intake indicated no medical conditions, but the Federal VA health record lists active diagnoses "
+                        f"({', '.join(active_conds[:3])}). Please review before submitting."
+                    ),
+                }
+            )
+
+        return discrepancies
 
     def _resolve_upload_slot(self, doc_category: str, detected_type: str, filename: str) -> str:
         cat = (doc_category or detected_type or filename or "").strip().lower()

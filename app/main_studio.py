@@ -1145,6 +1145,9 @@ async def valorcare_intake_turn(req: ValorCareIntakeTurnRequest, request: Reques
                 vc.apply_va_live_enrichment(va_enrichment)
             except Exception as exc:
                 va_enrichment = {"ok": False, "applicant_name": detected_name, "error": str(exc)}
+        else:
+            # Re-check any newly spoken facts (e.g., VA rating %, service branch, meds) against existing VA record
+            vc.refresh_va_discrepancies()
 
     out = {**res, "state": _state_for_req(vc, request)}
     if va_enrichment is not None:

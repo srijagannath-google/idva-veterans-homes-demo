@@ -2827,12 +2827,7 @@
 
     const prof = getActiveProfile();
     const isPublicOrFamily = prof.role_group === "public" || prof.role_group === "family";
-    if (
-      isPublicOrFamily &&
-      state.intakeView !== "interview" &&
-      state.intakeView !== "waitlist" &&
-      state.intakeView !== "va_sandbox"
-    ) {
+    if (isPublicOrFamily && state.intakeView !== "interview" && state.intakeView !== "waitlist") {
       state.intakeView = "interview";
     }
 
@@ -2893,23 +2888,6 @@
         )
       );
     }
-    intakeTabButtons.push(
-      el(
-        "button",
-        {
-          type: "button",
-          role: "tab",
-          class: "vc-seg-tab",
-          "aria-selected": String(state.intakeView === "va_sandbox"),
-          onClick: function () {
-            state.intakeView = "va_sandbox";
-            loadVaSandboxStatus();
-            renderScreen();
-          },
-        },
-        [icon("verified_user"), el("span", { text: "Federal VA Sandbox" })]
-      )
-    );
 
     main.appendChild(
       el("div", { class: "vc-row-between" }, [
@@ -2938,11 +2916,6 @@
 
     if (state.intakeView === "transfer") {
       renderTransferSafetyReview(main, overlay, assets);
-      return;
-    }
-
-    if (state.intakeView === "va_sandbox") {
-      renderVaSandboxView(main);
       return;
     }
 
@@ -4213,96 +4186,80 @@
       ]
     );
 
-    // Live Federal VA Verification & FHIR R4 Pre-Population Card (auto-triggered on spoken/typed name or 1-click)
+    // Automatic Background Federal VA Verification & Discrepancy Highlight (appears only after speech triggers VA check)
     const vaEnrich = staging.va_live_enrichment || null;
-    const vaNameInp = el("input", {
-      type: "text",
-      class: "vc-input",
-      style: "max-width:240px; min-height:36px;",
-      placeholder: "Veteran name (e.g., Raymond Smith)",
-      value: (vaEnrich && vaEnrich.applicant_name) || staging.full_name || "Raymond Smith",
-    });
-
-    function runDirectVaEnrich() {
-      const targetName = (vaNameInp.value || "Raymond Smith").trim();
-      state.vaLoading = true;
-      renderScreen();
-      fetch("/api/va/intake/enrich", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ applicant_name: targetName }),
-      })
-        .then(function (r) { return r.json().then(function (b) { return { status: r.status, body: b }; }); })
-        .then(function (res) {
-          state.vaLoading = false;
-          if (res.body && res.body.state) {
-            state.data = res.body.state;
-            showToast("Verified via Federal VA Sandbox & pre-populated intake for " + targetName + ".");
-          } else {
-            showToast("VA enrichment error: " + ((res.body && res.body.detail) || ("HTTP " + res.status)));
-          }
-          renderScreen();
-        })
-        .catch(function (err) {
-          state.vaLoading = false;
-          showToast("VA enrichment failed: " + err.message);
-          renderScreen();
-        });
-    }
-
-    const vaCardChildren = [
-      el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
-        el("div", { class: "vc-row", style: "gap:8px; align-items:center;" }, [
-          icon("verified_user"),
-          el("strong", { text: "Live Federal VA Verification & FHIR R4 Clinical Pre-Population" }),
-          pill(vaEnrich ? "Live VA Data Loaded" : "Auto-triggers on spoken/typed name", vaEnrich ? "success" : "primary"),
-        ]),
-        el("div", { class: "vc-row", style: "gap:8px; align-items:center;" }, [
-          vaNameInp,
-          el("button", {
-            type: "button",
-            class: "vc-btn vc-btn-primary vc-btn-sm",
-            disabled: state.vaLoading,
-            text: state.vaLoading ? "Querying VA APIs..." : "Verify & Pre-Populate from VA",
-            onClick: runDirectVaEnrich,
-          }),
-        ]),
-      ]),
-    ];
-
+    const vaDiscrepancies = Array.isArray(staging.va_discrepancies) ? staging.va_discrepancies : [];
     if (vaEnrich) {
       const fhir = vaEnrich.clinical_fhir || {};
-      const feeEx = vaEnrich.idva_fee_exemption || {};
       const hist = vaEnrich.service_history || {};
       const conds = fhir.active_conditions || [];
       const meds = fhir.active_medications || [];
-      const allergies = fhir.allergies || [];
-      const imms = fhir.immunizations || [];
-      const teleList = vaEnrich.telemetry_summary || [];
 
-      vaCardChildren.push(
-        el("div", { class: "vc-row", style: "flex-wrap:wrap; gap:8px;" }, [
-          pill("Title 38: " + (vaEnrich.confirmation_status || "UNKNOWN"), vaEnrich.confirmation_status === "CONFIRMED" ? "success" : "warning"),
-          hist.summary ? pill("Service: " + hist.summary, "primary") : el("span", {}),
-          vaEnrich.combined_disability_rating !== null && vaEnrich.combined_disability_rating !== undefined
-            ? pill("VA Rating: " + vaEnrich.combined_disability_rating + "%", vaEnrich.combined_disability_rating >= 70 ? "success" : "primary")
-            : el("span", {}),
-          feeEx.summary ? pill(feeEx.summary, feeEx.exempt_from_monthly_maintenance_fee ? "success" : "neutral") : el("span", {}),
-          pill(teleList.length + " Live VA API Calls (sandbox-api.va.gov)", "neutral"),
-        ])
-      );
-      vaCardChildren.push(
-        el("div", { class: "vc-stack-xs", style: "font-size:13px;" }, [
-          el("div", { text: "Pre-Populated Diagnoses (VA FHIR Condition): " + (conds.length ? conds.join(", ") : "None returned") }),
-          el("div", { text: "Active Medications (VA FHIR MedicationRequest): " + (meds.length ? meds.slice(0, 5).join(", ") : "None returned") }),
-          el("div", { text: "Allergies (VA FHIR AllergyIntolerance): " + (allergies.length ? allergies.join(", ") : "No Known Drug Allergies (NKDA)") }),
-          el("div", { text: "Immunizations (VA FHIR Immunization): " + (imms.length ? imms.slice(0, 4).join(", ") : "None returned") }),
-        ])
-      );
+      if (vaDiscrepancies.length > 0) {
+        const alertItems = vaDiscrepancies.map(function (d) {
+          return el(
+            "div",
+            {
+              class: "vc-stack-xs",
+              style: "padding:10px 12px; border-radius:10px; background:rgba(180,83,9,0.08); border:1px solid rgba(180,83,9,0.35);",
+            },
+            [
+              el("div", { class: "vc-row-between", style: "gap:8px; flex-wrap:wrap;" }, [
+                el("strong", { text: d.field + " — Discrepancy Detected" }),
+                pill("Spoken: " + d.spoken + " • VA Record: " + d.va_record, "warning", "warning"),
+              ]),
+              el("div", { class: "text-body-sm", text: d.message }),
+            ]
+          );
+        });
+
+        main.appendChild(
+          el(
+            "section",
+            {
+              class: "vc-card vc-stack-sm",
+              role: "alert",
+              style: "margin-bottom:14px; border:2px solid var(--vc-warning, #b45309);",
+            },
+            [
+              el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+                el("div", { class: "vc-row", style: "gap:8px; align-items:center;" }, [
+                  icon("warning"),
+                  el("strong", { text: "Review Before Submitting — Federal VA Record Mismatch" }),
+                ]),
+                pill(vaDiscrepancies.length + " Item(s) to Verify", "warning"),
+              ]),
+              el("div", { class: "vc-stack-xs" }, alertItems),
+            ]
+          )
+        );
+      } else {
+        main.appendChild(
+          el(
+            "section",
+            {
+              class: "vc-card vc-stack-xs",
+              style: "margin-bottom:14px; padding:12px 16px;",
+            },
+            [
+              el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+                el("div", { class: "vc-row", style: "gap:8px; align-items:center; flex-wrap:wrap;" }, [
+                  icon("verified_user"),
+                  el("strong", { text: "Verified via Federal VA" }),
+                  pill("Title 38: " + (vaEnrich.confirmation_status || "CONFIRMED"), "success"),
+                  hist.summary ? pill(hist.summary, "primary") : el("span", {}),
+                  vaEnrich.combined_disability_rating !== null && vaEnrich.combined_disability_rating !== undefined
+                    ? pill("VA Rating: " + vaEnrich.combined_disability_rating + "%", vaEnrich.combined_disability_rating >= 70 ? "success" : "primary")
+                    : el("span", {}),
+                  conds.length ? pill(conds.length + " Conditions Pre-Populated", "neutral") : el("span", {}),
+                  meds.length ? pill(meds.length + " Active Meds Pre-Populated", "neutral") : el("span", {}),
+                ]),
+              ]),
+            ]
+          )
+        );
+      }
     }
-
-    main.appendChild(el("section", { class: "vc-card vc-stack-sm", style: "margin-bottom:14px;" }, vaCardChildren));
 
     main.appendChild(stageCard);
 

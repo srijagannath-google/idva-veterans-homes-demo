@@ -329,3 +329,43 @@ def test_valorcare_intake_turn_strips_uh_filler_and_captures_raymond_smith(tmp_p
     )
     st2 = vc.get_full_state()["intake_staging"]
     assert st2["full_name"] == "Smith, Raymond"
+
+
+def test_spoken_vs_va_discrepancy_highlighting(tmp_path: Path) -> None:
+    from app.services.store_service import build_state_store
+    from app.services.valorcare_service import ValorCareService
+
+    settings = Settings(
+        DEMO_MODE="REPLAY",
+        STATE_STORE_BACKEND="sqlite",
+        OFFLINE_SQLITE_PATH=str(tmp_path / "va_discrepancy_test.db"),
+    )
+    vc = ValorCareService(settings, build_state_store(settings))
+
+    vc.process_intake_conversation_turn(
+        speaker="family",
+        text="The veteran name is Raymond Smith. He served in the Navy, has an 80% VA disability rating, and takes no medications.",
+        language="en",
+        auto_respond=False,
+    )
+    res = vc.apply_va_live_enrichment(
+        {
+            "ok": True,
+            "applicant_name": "Raymond Smith",
+            "confirmation_status": "CONFIRMED",
+            "service_history": {"branch": "Army", "summary": "Army • 2005–2009 • Honorable"},
+            "combined_disability_rating": 40,
+            "clinical_fhir": {
+                "patient_icn": "32000225",
+                "active_conditions": ["Hypertension", "Diabetes"],
+                "active_medications": ["Metformin 500 MG", "Hydrochlorothiazide 25 MG"],
+                "allergies": [],
+                "immunizations": ["Influenza"],
+            },
+            "badges": ["VA Title 38 Confirmed (Live)"],
+        }
+    )
+    fields = {d["field"] for d in res["va_discrepancies"]}
+    assert "VA Disability Rating" in fields
+    assert "Branch of Service" in fields
+    assert "Active Medications (VA FHIR)" in fields
