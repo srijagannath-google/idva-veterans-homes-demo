@@ -1116,9 +1116,99 @@
     };
   }
 
+  function getStatePalette(code) {
+    const palettes = {
+      TX: { primary: "#002868", accent: "#bf0a30", gold: "#d4af37" },
+      CA: { primary: "#003262", accent: "#fdb515", gold: "#fdb515" },
+      FL: { primary: "#003366", accent: "#d35400", gold: "#f39c12" },
+      OH: { primary: "#002b5c", accent: "#bb0000", gold: "#d4af37" },
+      MI: { primary: "#00274c", accent: "#ffcb05", gold: "#ffcb05" },
+      WI: { primary: "#1b365d", accent: "#c5050c", gold: "#d4af37" },
+      IN: { primary: "#002d62", accent: "#f2a900", gold: "#f2a900" },
+      PA: { primary: "#002d72", accent: "#ffb81c", gold: "#ffb81c" },
+      NY: { primary: "#002d72", accent: "#f2a900", gold: "#f2a900" },
+      VA: { primary: "#002b5c", accent: "#c8102e", gold: "#d4af37" },
+    };
+    return palettes[(code || "").toUpperCase()] || { primary: "#003e6b", accent: "#0071e3", gold: "#d4af37" };
+  }
+
+  function escapeSvgText(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function buildStateHeaderLogoDataUri(sc) {
+    const pal = getStatePalette(sc.state_code);
+    const code = escapeSvgText(sc.state_code || "US");
+    const abbr = escapeSvgText(sc.agency_abbr || (sc.state_code + " VA"));
+    const stName = escapeSvgText((sc.state_name || "State") + " Veterans' Affairs");
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="218" height="44" viewBox="0 0 218 44">' +
+      '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0%" stop-color="' + pal.primary + '"/>' +
+      '<stop offset="100%" stop-color="' + pal.accent + '"/>' +
+      "</linearGradient></defs>" +
+      '<rect x="1" y="2" width="40" height="40" rx="12" fill="url(#g)"/>' +
+      '<path d="M21 9l2.4 5.1 5.6.7-4.1 3.9 1 5.5L21 21.6 16.1 24.2l1-5.5-4.1-3.9 5.6-.7z" fill="' + pal.gold + '" opacity="0.96"/>' +
+      '<text x="21" y="36" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="9.5" font-weight="800" fill="#ffffff" letter-spacing="0.8">' + code + "</text>" +
+      '<text x="50" y="19" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="14" font-weight="800" fill="#0f172a" letter-spacing="-0.3">' + abbr + "</text>" +
+      '<text x="50" y="34" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="10.5" font-weight="600" fill="#475569">' + stName.slice(0, 26) + "</text>" +
+      "</svg>";
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  function buildStateSealDataUri(sc) {
+    const pal = getStatePalette(sc.state_code);
+    const code = escapeSvgText(sc.state_code || "US");
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">' +
+      '<defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0%" stop-color="' + pal.primary + '"/>' +
+      '<stop offset="100%" stop-color="' + pal.accent + '"/>' +
+      "</linearGradient></defs>" +
+      '<circle cx="30" cy="30" r="28" fill="url(#sg)" stroke="' + pal.gold + '" stroke-width="2.5"/>' +
+      '<circle cx="30" cy="30" r="23" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1"/>' +
+      '<path d="M30 13l3.1 6.6 7.3.9-5.3 5 1.3 7.2L30 29.2l-6.4 3.5 1.3-7.2-5.3-5 7.3-.9z" fill="' + pal.gold + '"/>' +
+      '<text x="30" y="47" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="11" font-weight="800" fill="#ffffff" letter-spacing="1">' + code + " VA</text>" +
+      "</svg>";
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
   function syncStateChrome() {
     const sc = getStateConfig();
     const homesList = (state.data && state.data.homes) || [];
+
+    // Dynamically update header logo, footer seal & browser favicon per selected state
+    const headerLogo = document.getElementById("vc-header-logo-img");
+    const footerSeal = document.getElementById("vc-footer-seal-img");
+    const favicon = document.querySelector('link[rel="icon"]');
+    if (sc.state_code === "IL") {
+      if (headerLogo) {
+        headerLogo.src = "/static/img/idva_logo_header.png";
+        headerLogo.alt = "Illinois Department of Veterans' Affairs";
+      }
+      if (footerSeal) {
+        footerSeal.src = "/static/img/idva_seal.png";
+        footerSeal.alt = "Illinois Veterans' Homes Emblem";
+      }
+      if (favicon) favicon.setAttribute("href", "/static/img/idva_seal.png");
+    } else {
+      const logoUri = buildStateHeaderLogoDataUri(sc);
+      const sealUri = buildStateSealDataUri(sc);
+      if (headerLogo) {
+        headerLogo.src = logoUri;
+        headerLogo.alt = sc.agency_name + " Emblem";
+      }
+      if (footerSeal) {
+        footerSeal.src = sealUri;
+        footerSeal.alt = sc.state_name + " Veterans' Homes Seal";
+      }
+      if (favicon) favicon.setAttribute("href", sealUri);
+    }
+
     const pillLbl = document.getElementById("vc-state-pill-label");
     if (pillLbl) pillLbl.textContent = sc.state_name + " (" + sc.state_code + ")";
 
