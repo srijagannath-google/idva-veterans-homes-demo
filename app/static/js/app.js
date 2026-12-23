@@ -1101,7 +1101,7 @@
       state_name: "Illinois",
       agency_name: "Illinois Department of Veterans' Affairs",
       agency_abbr: "IDVA",
-      portal_title: "IDVA Unified Care Portal",
+      portal_title: "VA Unified Care Portal",
       homes_plural: "Illinois Veterans' Homes",
       official_url: "https://veterans.illinois.gov/services-benefits/homes.html",
       hq_phone: "(217) 782-6641",
@@ -1123,7 +1123,7 @@
     if (pillLbl) pillLbl.textContent = sc.state_name + " (" + sc.state_code + ")";
 
     const kicker = document.getElementById("vc-portal-kicker");
-    if (kicker) kicker.textContent = sc.portal_title || (sc.state_name + " Unified Care Portal");
+    if (kicker) kicker.textContent = sc.portal_title || "VA Unified Care Portal";
 
     const phoneLink = document.getElementById("vc-agency-phone-link");
     if (phoneLink) {
@@ -1585,7 +1585,7 @@
       subEl.textContent = cleanSub;
       subEl.hidden = !cleanSub;
     }
-    document.title = meta.title + " | IDVA Unified Care Portal";
+    document.title = meta.title + " | VA Unified Care Portal";
 
     if (actionsEl) {
       actionsEl.replaceChildren();
