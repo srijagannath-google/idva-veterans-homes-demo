@@ -52,6 +52,14 @@ from app.services.shift_profiles import (
     resolve_profile_id,
     resolve_session_id,
     sign_cookie_value,
+    verify_cookie_value,
+)
+from app.services.state_config_service import (
+    DEFAULT_STATE_CODE,
+    STATE_BY_CODE,
+    STATE_COOKIE_NAME,
+    get_state_config,
+    list_all_states_summary,
 )
 from app.services.store_service import StateStore, build_state_store
 from app.services.stt_service import STTService
@@ -700,13 +708,119 @@ def _require_groups(request: Request, allowed: tuple[str, ...]) -> dict[str, Any
     return prof
 
 
-def _state_for_req(vc: ValorCareService, request: Request, role: str | None = None) -> dict[str, Any]:
+def _req_state_code(request: Request) -> str:
+    raw = request.cookies.get(STATE_COOKIE_NAME)
+    val = verify_cookie_value(raw)
+    if val and val.upper() in STATE_BY_CODE:
+        return val.upper()
+    return DEFAULT_STATE_CODE
+
+
+def _apply_state_config_to_payload(payload: dict[str, Any], state_code: str, refresh_from_web: bool = False) -> dict[str, Any]:
+    cfg = get_state_config(state_code, refresh_from_web=refresh_from_web)
+    payload["state_config"] = cfg
+    payload["available_states"] = list_all_states_summary()
+    if cfg["state_code"] == "IL" or not cfg.get("homes"):
+        return payload
+
+    homes = cfg["homes"]
+    payload["homes"] = homes
+    total_cap = sum(int(h.get("capacity") or 0) for h in homes)
+    total_occ = sum(int(h.get("occupied") or 0) for h in homes)
+    occ_pct = round((total_occ / total_cap) * 100, 1) if total_cap else 0.0
+    payload["statewide_summary"] = {
+        **(payload.get("statewide_summary") or {}),
+        "capacity": total_cap,
+        "occupied": total_occ,
+        "occupancy_pct": occ_pct,
+        "homes_count": len(homes),
+    }
+
+    wl_map: dict[str, Any] = {}
+    per_home_fit: dict[str, Any] = {}
+    for h in homes:
+        hid = h["id"]
+        wl_cnt = int(h.get("waitlisted") or 8)
+        wl_map[hid] = {
+            "total_waitlisted": wl_cnt,
+            "by_care_level": {
+                "skilled_nursing": {"total_waitlisted": max(wl_cnt - 2, 1)},
+                "memory_care": {"total_waitlisted": max(wl_cnt // 2, 1)},
+                "independent_living": {"total_waitlisted": max(wl_cnt // 3, 1)},
+            },
+        }
+        per_home_fit[hid] = {
+            "eligible": True,
+            "short_name": h["short_name"],
+            "reason": "",
+            "accepts_spouses": bool(h.get("accepts_spouses", True)),
+            "care_levels": h.get("care_levels") or ["Skilled Nursing"],
+        }
+    payload["home_waitlist_summary"] = wl_map
+
+    staging = dict(payload.get("intake_staging") or {})
+    first_hid = homes[0]["id"]
+    cur_sel = [hid for hid in (staging.get("selected_homes") or []) if hid in per_home_fit]
+    if not cur_sel:
+        cur_sel = [first_hid]
+    staging["home_id"] = cur_sel[0]
+    staging["selected_homes"] = cur_sel
+    staging["multi_home_evaluation"] = {
+        **(staging.get("multi_home_evaluation") or {}),
+        "per_home_fit": per_home_fit,
+    }
+    rules_ev = dict(staging.get("rules_evaluation") or {})
+    rules_ev["estimated_monthly_fee_note"] = cfg.get("fee_summary") or rules_ev.get("estimated_monthly_fee_note", "")
+    rules_ev["eligibility_summary"] = cfg.get("eligibility_summary") or ""
+    staging["rules_evaluation"] = rules_ev
+    payload["intake_staging"] = staging
+    return payload
+
+
+def _state_for_req(vc: ValorCareService, request: Request, role: str | None = None, state_code_override: str | None = None, refresh_from_web: bool = False) -> dict[str, Any]:
     pid = _req_profile_id(request)
     sid = _req_session_id(request)
     prof = get_profile(pid)
     # Derive effective RBAC strictly from the verified signed session cookie — ignore client ?role= overrides
     eff_role = normalize_rbac_role(prof["rbac_role"])
-    return vc.get_full_state(role=eff_role, profile_id=pid, session_id=sid)
+    payload = vc.get_full_state(role=eff_role, profile_id=pid, session_id=sid)
+    st_code = state_code_override or _req_state_code(request)
+    return _apply_state_config_to_payload(payload, st_code, refresh_from_web=refresh_from_web)
+
+
+class StateConfigSwitchRequest(BaseModel):
+    state_code: str = DEFAULT_STATE_CODE
+    refresh_from_web: bool = False
+
+
+@app.get("/api/config/states")
+def list_state_configs(request: Request) -> dict[str, Any]:
+    code = _req_state_code(request)
+    return {
+        "active_state": code,
+        "state_config": get_state_config(code),
+        "states": list_all_states_summary(),
+    }
+
+
+@app.post("/api/config/state")
+def switch_state_config(req: StateConfigSwitchRequest, request: Request) -> JSONResponse:
+    code = req.state_code.strip().upper()
+    if code not in STATE_BY_CODE:
+        raise HTTPException(status_code=400, detail=f"Unsupported U.S. state code '{code}'.")
+    vc = _vc()
+    rebuilt_state = _state_for_req(vc, request, state_code_override=code, refresh_from_web=req.refresh_from_web)
+    cfg = rebuilt_state["state_config"]
+    resp = JSONResponse({"ok": True, "state_config": cfg, "state": rebuilt_state})
+    resp.set_cookie(
+        STATE_COOKIE_NAME,
+        sign_cookie_value(code),
+        httponly=True,
+        secure=_is_https_request(request),
+        samesite="lax",
+        path="/",
+    )
+    return resp
 
 
 @app.get("/api/valorcare/state")
@@ -1164,6 +1278,7 @@ def valorcare_assistant_chat(req: ValorCareAssistantRequest, request: Request) -
         history=req.history,
         voice_mode=req.voice_mode,
         profile_id=_req_profile_id(request),
+        state_code=_req_state_code(request),
     )
 
 

@@ -930,6 +930,67 @@ table {
   color: var(--lg-accent);
 }
 
+/* State Configuration Pill & Modal Grid */
+.vc-state-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, rgba(0, 113, 227, 0.12) 0%, rgba(255, 255, 255, 0.85) 100%);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(0, 113, 227, 0.28);
+  color: var(--lg-accent-deep);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 #ffffff, 0 3px 10px -3px rgba(0, 113, 227, 0.16);
+  transition: transform 180ms var(--lg-ease), box-shadow 180ms var(--lg-ease), background 180ms var(--lg-ease);
+}
+
+.vc-state-pill:hover {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: inset 0 1px 0 #ffffff, 0 8px 18px -4px rgba(0, 113, 227, 0.24);
+}
+
+.vc-state-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+
+.vc-state-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--lg-ink);
+  cursor: pointer;
+  text-align: left;
+  transition: all 160ms var(--lg-ease);
+}
+
+.vc-state-tile:hover {
+  border-color: var(--lg-accent);
+  background: rgba(255, 255, 255, 0.96);
+  transform: translateY(-1px);
+}
+
+.vc-state-tile.active {
+  border-color: var(--lg-accent);
+  background: linear-gradient(135deg, rgba(0, 113, 227, 0.12), rgba(255, 255, 255, 0.96));
+  box-shadow: 0 4px 12px -4px rgba(0, 113, 227, 0.28);
+}
+
 /* Focus Accessibility */
 button:focus-visible,
 a:focus-visible,

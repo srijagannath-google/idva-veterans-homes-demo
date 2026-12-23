@@ -73,6 +73,11 @@
     scheduleOpenOnly: false,
     scheduleActivityCat: "all",
     profileSwitcherOpen: false,
+    stateConfigOpen: false,
+    stateConfigLoading: false,
+    stateConfigSearch: "",
+    stateConfigRefreshWeb: false,
+    stateConfigSelectedCode: "",
     handoffShowAllHomes: false,
     emarShowAllHomes: false,
     recEditId: null,
@@ -1088,6 +1093,297 @@
   // -------------------------------------------------------------------------
   // Persistent Left Rail & Contextual Top Header
   // -------------------------------------------------------------------------
+  function getStateConfig() {
+    const sc = state.data && state.data.state_config;
+    if (sc && sc.state_code) return sc;
+    return {
+      state_code: "IL",
+      state_name: "Illinois",
+      agency_name: "Illinois Department of Veterans' Affairs",
+      agency_abbr: "IDVA",
+      portal_title: "IDVA Unified Care Portal",
+      homes_plural: "Illinois Veterans' Homes",
+      official_url: "https://veterans.illinois.gov/services-benefits/homes.html",
+      hq_phone: "(217) 782-6641",
+      benefits_phone: "1-800-437-9824",
+      visiting_hours: "8:00 AM – 8:00 PM daily",
+      eligibility_summary: "",
+      fee_summary: "",
+      required_documents: [],
+      policy_highlights: [],
+      sources: [],
+      homes: (state.data && state.data.homes) || [],
+    };
+  }
+
+  function syncStateChrome() {
+    const sc = getStateConfig();
+    const homesList = (state.data && state.data.homes) || [];
+    const pillLbl = document.getElementById("vc-state-pill-label");
+    if (pillLbl) pillLbl.textContent = sc.state_name + " (" + sc.state_code + ")";
+
+    const kicker = document.getElementById("vc-portal-kicker");
+    if (kicker) kicker.textContent = sc.portal_title || (sc.state_name + " Unified Care Portal");
+
+    const phoneLink = document.getElementById("vc-agency-phone-link");
+    if (phoneLink) {
+      const ph = sc.hq_phone || sc.benefits_phone || "(217) 782-6641";
+      phoneLink.textContent = (sc.agency_abbr || sc.state_code) + ": " + ph;
+      phoneLink.setAttribute("href", "tel:" + ph.replace(/[^0-9+]/g, ""));
+    }
+
+    const fAgency = document.getElementById("vc-footer-agency-name");
+    if (fAgency) fAgency.textContent = (sc.portal_title || sc.agency_name) + " (Prototype)";
+    const fPhone = document.getElementById("vc-footer-agency-phone");
+    if (fPhone) fPhone.textContent = "For Executive Review Only • " + (sc.hq_phone || sc.benefits_phone || "");
+    const fHead = document.getElementById("vc-footer-homes-heading");
+    if (fHead) fHead.textContent = sc.homes_plural || (sc.state_name + " Veterans' Homes");
+    const fList = document.getElementById("vc-footer-homes-list");
+    if (fList && homesList.length) {
+      fList.replaceChildren(
+        ...homesList.slice(0, 6).map(function (h) {
+          return el("li", { text: h.full_name + (h.county ? " — " + h.county : "") });
+        })
+      );
+    }
+    const fSite = document.getElementById("vc-footer-main-site");
+    if (fSite && sc.official_url) {
+      fSite.setAttribute("href", sc.official_url);
+      fSite.textContent = (sc.agency_abbr || sc.state_name) + " Official Site";
+    }
+
+    // Keep Ask ValorCare quick-prompt chips aligned to the active state
+    const qChips = document.querySelectorAll(".vc-quick-chip");
+    if (qChips.length >= 4) {
+      qChips[0].setAttribute("data-q", "Who is eligible for " + sc.homes_plural + "?");
+      qChips[1].setAttribute("data-q", "Compare all " + sc.homes_plural + " and care levels");
+      qChips[1].textContent = "Compare " + homesList.length + " " + sc.state_code + " homes";
+      qChips[2].setAttribute("data-q", "How much does it cost at " + sc.homes_plural + " and what if I have a 70% VA rating?");
+      qChips[3].setAttribute("data-q", "What documents do I need to apply in " + sc.state_name + "?");
+    }
+  }
+
+  async function applyStateSelection(stateCode, refreshFromWeb) {
+    state.stateConfigLoading = true;
+    renderScreen();
+    try {
+      const resp = await apiPost("/api/config/state", {
+        state_code: stateCode,
+        refresh_from_web: Boolean(refreshFromWeb),
+      });
+      if (!resp.ok || !resp.data || !resp.data.state) {
+        showToast((resp.data && (resp.data.detail || resp.data.error)) || "Could not load state configuration.");
+        return;
+      }
+      state.data = resp.data.state;
+      const homes = state.data.homes || [];
+      if (homes.length) state.activeHomeId = homes[0].id;
+      state.stateConfigOpen = false;
+      state.stateConfigSelectedCode = "";
+      updateRailAndTopbar();
+      renderScreen();
+      const sc = getStateConfig();
+      const srcLabel = sc.source_mode === "live_web_grounded" ? " (live public .gov research)" : "";
+      showToast("Rebuilt portal for " + sc.state_name + " — " + homes.length + " Veterans' " + (homes.length === 1 ? "Home" : "Homes") + " loaded" + srcLabel + ".");
+    } catch (err) {
+      showToast("Unable to switch state right now. Please try again.");
+    } finally {
+      state.stateConfigLoading = false;
+      renderScreen();
+    }
+  }
+
+  function renderStateConfigModal(container) {
+    const sc = getStateConfig();
+    const allStates = (state.data && state.data.available_states) || [];
+    const selectedCode = state.stateConfigSelectedCode || sc.state_code;
+    const query = (state.stateConfigSearch || "").trim().toLowerCase();
+    const filtered = allStates.filter(function (s) {
+      if (!query) return true;
+      return (
+        s.name.toLowerCase().includes(query) ||
+        s.code.toLowerCase().includes(query) ||
+        (s.agency || "").toLowerCase().includes(query)
+      );
+    });
+
+    const backdrop = el(
+      "div",
+      {
+        class: "vc-modal-backdrop",
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": "Configure State Veterans Homes Portal",
+        onClick: function (e) {
+          if (e.target === backdrop && !state.stateConfigLoading) {
+            state.stateConfigOpen = false;
+            renderScreen();
+          }
+        },
+      },
+      [
+        el("div", { class: "vc-modal-sheet", style: "max-width:780px;" }, [
+          el("div", { class: "vc-modal-head" }, [
+            el("div", { class: "vc-stack-xs" }, [
+              el("span", { class: "font-title text-title-lg", style: "color:#ffffff;", text: "State Configuration — Multi-State Portal Rebuilder" }),
+              el("span", {
+                class: "font-body text-body-sm",
+                style: "color:rgba(255,255,255,0.88);",
+                text: "Select any U.S. state to load its State Veterans' Homes, eligibility rules, fee policies, and public .gov documents.",
+              }),
+            ]),
+            el(
+              "button",
+              {
+                type: "button",
+                class: "vc-drawer-close",
+                "aria-label": "Close state configuration",
+                disabled: state.stateConfigLoading,
+                onClick: function () {
+                  state.stateConfigOpen = false;
+                  renderScreen();
+                },
+              },
+              [icon("close")]
+            ),
+          ]),
+          el("div", { class: "vc-modal-body vc-stack-sm", style: "gap:14px;" }, [
+            // Active state summary card with public .gov policy & source links
+            el("div", { class: "vc-card-low vc-stack-xs", style: "gap:6px;" }, [
+              el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:6px;" }, [
+                el("strong", { class: "font-title text-title-md text-on-surface", text: "Active State: " + sc.state_name + " (" + sc.state_code + ") — " + sc.agency_name }),
+                pill(
+                  sc.source_mode === "live_web_grounded"
+                    ? "Live .gov Grounded"
+                    : sc.source_mode === "cached_web_grounded"
+                    ? "Cached .gov Research"
+                    : "Verified Pack",
+                  "success",
+                  "verified"
+                ),
+              ]),
+              sc.eligibility_summary
+                ? el("p", { class: "font-body text-body-sm text-muted", style: "margin:0;", text: sc.eligibility_summary })
+                : null,
+              (sc.sources || []).length
+                ? el(
+                    "div",
+                    { class: "vc-row", style: "gap:8px; flex-wrap:wrap; margin-top:2px;" },
+                    sc.sources.map(function (src) {
+                      return el(
+                        "a",
+                        {
+                          href: src.url,
+                          target: "_blank",
+                          rel: "noopener noreferrer",
+                          class: "vc-pill neutral",
+                          style: "text-decoration:none; font-size:11.5px;",
+                        },
+                        [icon("open_in_new", "text-primary"), el("span", { text: src.title || src.url })]
+                      );
+                    })
+                  )
+                : null,
+            ]),
+
+            // Search input + Live Web Research toggle
+            el("div", { class: "vc-row-between", style: "gap:10px; flex-wrap:wrap;" }, [
+              el("input", {
+                type: "search",
+                class: "vc-input",
+                style: "flex:1; min-width:220px;",
+                placeholder: "Search any of the 50 U.S. states (e.g. Texas, California, Florida, Ohio)...",
+                value: state.stateConfigSearch || "",
+                onInput: function (e) {
+                  state.stateConfigSearch = e.target.value;
+                  renderScreen();
+                },
+              }),
+              el("label", { class: "vc-row", style: "gap:6px; cursor:pointer; font-size:12.5px;" }, [
+                el("input", {
+                  type: "checkbox",
+                  checked: Boolean(state.stateConfigRefreshWeb),
+                  onChange: function (e) {
+                    state.stateConfigRefreshWeb = e.target.checked;
+                  },
+                }),
+                el("span", { class: "font-label text-label-sm text-on-surface", text: "Refresh live from public .gov web" }),
+              ]),
+            ]),
+
+            // 50-state grid
+            el(
+              "div",
+              { class: "vc-state-grid", role: "listbox", "aria-label": "Select U.S. State" },
+              filtered.map(function (st) {
+                const isSel = st.code === selectedCode;
+                const badgeTxt = st.pack_status === "curated" ? "Instant" : st.pack_status === "cached_web" ? "Cached .gov" : "Live Search";
+                return el(
+                  "button",
+                  {
+                    type: "button",
+                    class: "vc-state-tile" + (isSel ? " active" : ""),
+                    disabled: state.stateConfigLoading,
+                    onClick: function () {
+                      state.stateConfigSelectedCode = st.code;
+                      renderScreen();
+                    },
+                  },
+                  [
+                    el("div", { class: "vc-row-between", style: "width:100%;" }, [
+                      el("strong", { class: "font-title text-title-sm", text: st.name }),
+                      el("span", { class: "font-mono text-mono-sm text-primary", style: "font-size:11px;", text: st.code }),
+                    ]),
+                    el("span", { class: "font-body text-body-sm text-muted", style: "font-size:11px;", text: badgeTxt }),
+                  ]
+                );
+              })
+            ),
+
+            // Footer actions
+            el("div", { class: "vc-row-between", style: "padding-top:8px; border-top:1px solid var(--vc-outline-variant);" }, [
+              el("span", {
+                class: "font-body text-body-sm text-muted",
+                text: state.stateConfigLoading
+                  ? "Researching public .gov sources & rebuilding screens for " + selectedCode + "…"
+                  : "Selected: " + selectedCode + " — all screens, homes, eligibility & Ask ValorCare will rebuild.",
+              }),
+              el("div", { class: "vc-row", style: "gap:8px;" }, [
+                el("button", {
+                  type: "button",
+                  class: "vc-btn vc-btn-outline vc-btn-sm",
+                  disabled: state.stateConfigLoading,
+                  text: "Cancel",
+                  onClick: function () {
+                    state.stateConfigOpen = false;
+                    renderScreen();
+                  },
+                }),
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    id: "vc-apply-state-btn",
+                    class: "vc-btn vc-btn-primary",
+                    disabled: state.stateConfigLoading,
+                    onClick: function () {
+                      applyStateSelection(selectedCode, state.stateConfigRefreshWeb);
+                    },
+                  },
+                  [
+                    icon(state.stateConfigLoading ? "hourglass_top" : "auto_awesome"),
+                    el("span", { text: state.stateConfigLoading ? "Rebuilding Portal…" : "Apply & Rebuild for " + selectedCode }),
+                  ]
+                ),
+              ]),
+            ]),
+          ]),
+        ]),
+      ]
+    );
+    container.appendChild(backdrop);
+  }
+
   function updateRailAndTopbar() {
     if (!state.data) return;
     const badges = state.data.badges;
@@ -1187,11 +1483,14 @@
     const subEl = document.getElementById("vc-page-subtitle");
     const actionsEl = document.getElementById("vc-topbar-actions");
 
+    syncStateChrome();
+    const sc = getStateConfig();
+    const homesCount = ((state.data && state.data.homes) || []).length;
     const homeTitleMap = {
       public: {
-        title: "Illinois Veterans' Homes — Apply Online",
+        title: (sc.homes_plural || "Illinois Veterans' Homes") + " — Apply Online",
         sub: "",
-        pillText: "5 State Homes Open",
+        pillText: homesCount + " State " + (homesCount === 1 ? "Home" : "Homes") + " Open",
         pillTone: "success",
       },
       nurse: {
@@ -1348,6 +1647,10 @@
 
     if (state.profileSwitcherOpen) {
       renderProfileSwitcherModal(main);
+    }
+
+    if (state.stateConfigOpen) {
+      renderStateConfigModal(main);
     }
   }
 
@@ -1706,12 +2009,14 @@
     // PROFILE VIEW 0: UNAUTHENTICATED PUBLIC PORTAL (No Login Required)
     // -----------------------------------------------------------------------
     if (prof.role_group === "public") {
+      const sc = getStateConfig();
+      const stHomes = (state.data && state.data.homes) || [];
       main.appendChild(
         el("section", { class: "vc-checkin-hero", "aria-label": "Public veteran admissions portal" }, [
           el("div", { class: "vc-row-between", style: "align-items:flex-start;" }, [
             el("div", { class: "vc-stack-xs", style: "gap:5px;" }, [
-              el("span", { class: "font-mono text-mono-sm", style: "color:#bfdbfe;", text: "ILLINOIS DEPARTMENT OF VETERANS' AFFAIRS • ADMISSIONS PORTAL" }),
-              el("h2", { class: "font-headline text-headline-lg", style: "margin:0; color:#ffffff;", text: "Apply for an Illinois Veterans' Home" }),
+              el("span", { class: "font-mono text-mono-sm", style: "color:#bfdbfe;", text: (sc.agency_name || "STATE VETERANS AFFAIRS").toUpperCase() + " • ADMISSIONS PORTAL" }),
+              el("h2", { class: "font-headline text-headline-lg", style: "margin:0; color:#ffffff;", text: "Apply for a " + sc.state_name + " Veterans' Home" }),
             ]),
             el(
               "button",
@@ -1750,11 +2055,37 @@
       );
 
       main.appendChild(
-        el("section", { class: "vc-stack-sm", "aria-label": "Choose an Illinois Veterans Home" }, [
+        el("section", { class: "vc-stack-sm", "aria-label": "Choose a State Veterans Home" }, [
           el("div", { class: "vc-row-between" }, [
-            el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Our 5 Illinois Veterans' Homes" }),
+            el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Our " + stHomes.length + " " + (sc.homes_plural || (sc.state_name + " Veterans' Homes")) }),
             el("span", { class: "font-body text-body-sm text-muted", text: "Apply to one or multiple homes in a single application." }),
           ]),
+          sc.state_code !== "IL" && (sc.eligibility_summary || sc.fee_summary)
+            ? el("div", { class: "vc-card vc-grid-2", style: "gap:14px;" }, [
+                el("div", { class: "vc-stack-xs" }, [
+                  el("span", { class: "font-label text-label-sm text-primary", text: sc.state_name.toUpperCase() + " ELIGIBILITY & POLICY" }),
+                  el("p", { class: "font-body text-body-sm text-on-surface", style: "margin:0;", text: sc.eligibility_summary }),
+                  (sc.policy_highlights || []).length
+                    ? el(
+                        "ul",
+                        { style: "margin:4px 0 0 18px; padding:0; font-size:13px; color:var(--vc-on-surface-variant);" },
+                        sc.policy_highlights.map(function (hl) { return el("li", { text: hl }); })
+                      )
+                    : null,
+                ]),
+                el("div", { class: "vc-stack-xs" }, [
+                  el("span", { class: "font-label text-label-sm text-primary", text: "FEES & REQUIRED APPLICATION DOCUMENTS" }),
+                  el("p", { class: "font-body text-body-sm text-on-surface", style: "margin:0;", text: sc.fee_summary }),
+                  (sc.required_documents || []).length
+                    ? el(
+                        "ul",
+                        { style: "margin:4px 0 0 18px; padding:0; font-size:13px; color:var(--vc-on-surface-variant);" },
+                        sc.required_documents.map(function (doc) { return el("li", { text: doc }); })
+                      )
+                    : null,
+                ]),
+              ])
+            : null,
           el(
             "div",
             { class: "vc-resident-grid" },
@@ -3278,7 +3609,7 @@
         // Clean header with Language picker
         el("div", { class: "vc-card-header", style: "align-items:flex-start;" }, [
           el("div", { class: "vc-stack-xs", style: "flex:1; min-width:260px;" }, [
-            el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "2027 Illinois Veterans' Home Admission Interview" }),
+            el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "2027 " + getStateConfig().state_name + " Veterans' Home Admission Interview" }),
             el("p", {
               class: "font-body text-body-md text-muted",
               style: "margin:0;",
@@ -9074,6 +9405,15 @@
       });
     });
 
+    const stateConfigBtn = document.getElementById("vc-state-config-btn");
+    if (stateConfigBtn) {
+      stateConfigBtn.addEventListener("click", function () {
+        state.stateConfigOpen = true;
+        state.stateConfigSelectedCode = getStateConfig().state_code;
+        renderScreen();
+      });
+    }
+
     const openProfileSwitcher = function () {
       state.profileSwitcherOpen = true;
       renderScreen();
@@ -9242,7 +9582,10 @@
     // Global WCAG 2.1 AA Escape dismissal for any open dialog or assistant drawer
     document.addEventListener("keydown", function (e) {
       if (e.key !== "Escape") return;
-      if (state.profileSwitcherOpen) {
+      if (state.stateConfigOpen && !state.stateConfigLoading) {
+        state.stateConfigOpen = false;
+        renderScreen();
+      } else if (state.profileSwitcherOpen) {
         state.profileSwitcherOpen = false;
         renderScreen();
       } else if (state.execDrilldownHomeId) {

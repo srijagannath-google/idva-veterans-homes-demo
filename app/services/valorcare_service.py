@@ -4443,6 +4443,7 @@ class ValorCareService:
         history: list[dict[str, str]] | None = None,
         voice_mode: bool = False,
         profile_id: str | None = None,
+        state_code: str = "IL",
     ) -> dict[str, Any]:
         """Answer multi-modal assistant questions cleanly with server-side RBAC scoping & prompt guardrails."""
         state = self._load_state()
@@ -4503,6 +4504,45 @@ class ValorCareService:
             active_home_id = prof.get("home_id") or "quincy"
 
         q_lower = q.lower()
+
+        # Multi-state dynamic Q&A when a non-Illinois state is selected in State Configuration
+        if (state_code or "IL").strip().upper() != "IL":
+            from app.services.state_config_service import get_state_config
+
+            scfg = get_state_config(state_code)
+            st_name = scfg["state_name"]
+            homes_list = scfg.get("homes") or []
+            if any(k in q_lower for k in ("document", "paperwork", "dd-214", "dd214", "required", "bring")):
+                docs = "; ".join(scfg.get("required_documents") or [])
+                rep = f"Documents typically required to apply for {scfg['homes_plural']}: {docs}."
+            elif any(k in q_lower for k in ("fee", "cost", "pay", "price", "charge", "70%", "afford")):
+                rep = scfg.get("fee_summary") or "Veterans with a 70%–100% VA service-connected disability rating pay $0/month for skilled nursing care."
+            elif any(k in q_lower for k in ("eligib", "qualify", "who can", "spouse", "gold star", "residen")):
+                rep = scfg.get("eligibility_summary") or f"Honorably discharged veterans meeting {st_name} guidelines are eligible."
+            elif any(k in q_lower for k in ("home", "location", "compare", "where", "memory care", "independent", "list")):
+                brief = "; ".join(
+                    f"{h['full_name']} ({h['city']} • {h['admissions_phone']} • {', '.join(h.get('care_levels') or [])})"
+                    for h in homes_list[:6]
+                )
+                rep = f"{scfg['agency_name']} operates {scfg['homes_plural']}: {brief}."
+            elif any(k in q_lower for k in ("visit", "hour", "tour", "phone", "contact")):
+                rep = (
+                    f"Visiting hours at {scfg['homes_plural']} are typically {scfg.get('visiting_hours', '8:00 AM – 8:00 PM daily')}. "
+                    f"For admissions & benefits help, call {scfg.get('benefits_phone') or scfg.get('hq_phone')} or visit {scfg.get('official_url')}."
+                )
+            else:
+                highlights = " ".join(scfg.get("policy_highlights") or [])
+                rep = (
+                    f"Welcome to {scfg['portal_title']} ({scfg['agency_name']})! "
+                    f"{scfg.get('eligibility_summary', '')} {highlights}"
+                ).strip()
+            return {
+                "reply_en": rep,
+                "translated_reply": "",
+                "language": language,
+                "persona": prof["role_group"],
+                "state_code": scfg["state_code"],
+            }
         is_clinical = role_group in ("nurse", "executive") and persona == "staff" and any(
             k in q_lower for k in CLINICAL_KEYWORDS
         )
