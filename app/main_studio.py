@@ -1109,6 +1109,11 @@ class ValorCareIntakeTurnRequest(BaseModel):
 @app.post("/api/valorcare/intake/turn")
 async def valorcare_intake_turn(req: ValorCareIntakeTurnRequest, request: Request) -> dict[str, Any]:
     vc = _vc()
+    pre_staging = (vc.get_full_state() or {}).get("intake_staging") or {}
+    pre_last_asked = str(pre_staging.get("last_asked_step") or "")
+    pre_steps_done = set(pre_staging.get("intake_steps_done") or [])
+    already_verified_va = bool(pre_staging.get("va_live_enrichment"))
+
     res = vc.process_intake_conversation_turn(
         speaker=req.speaker,
         text=req.text,
@@ -1121,7 +1126,8 @@ async def valorcare_intake_turn(req: ValorCareIntakeTurnRequest, request: Reques
         care_level=req.care_level,
     )
 
-    # Automatic live Federal VA verification & FHIR R4 clinical pre-population when a veteran name is spoken/typed
+    # Automatic live Federal VA verification & FHIR R4 clinical pre-population when a veteran name is spoken/typed.
+    # Never trigger on Family Contact / POA turns (`poa_contact`) or overwrite an already-verified veteran with a spouse/POA name.
     va_enrichment: dict[str, Any] | None = None
     settings = get_settings()
     if (
@@ -1130,7 +1136,15 @@ async def valorcare_intake_turn(req: ValorCareIntakeTurnRequest, request: Reques
         and not req.start_session
         and any(settings.va_credentials_readiness().values())
     ):
-        detected_name = detect_veteran_name_in_text(req.text)
+        is_explicit_vet = bool(
+            re.search(r"(?i:\b(?:the\s+)?veteran(?:'s)?\s+name\s+is|\bveteran\s+is\b)", req.text)
+        )
+        allow_va_name_lookup = (
+            pre_last_asked != "poa_contact"
+            and (not already_verified_va or pre_last_asked == "veteran_name" or is_explicit_vet)
+            and ("veteran_name" not in pre_steps_done or not already_verified_va or is_explicit_vet)
+        )
+        detected_name = detect_veteran_name_in_text(req.text) if allow_va_name_lookup else None
         if detected_name:
             try:
                 client = VASandboxClient(

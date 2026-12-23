@@ -369,3 +369,40 @@ def test_spoken_vs_va_discrepancy_highlighting(tmp_path: Path) -> None:
     assert "VA Disability Rating" in fields
     assert "Branch of Service" in fields
     assert "Active Medications (VA FHIR)" in fields
+
+
+def test_poa_contact_turn_never_overwrites_veteran_name(tmp_path: Path) -> None:
+    from app.services.store_service import build_state_store
+    from app.services.valorcare_service import ValorCareService
+
+    settings = Settings(
+        DEMO_MODE="REPLAY",
+        STATE_STORE_BACKEND="sqlite",
+        OFFLINE_SQLITE_PATH=str(tmp_path / "poa_guard_test.db"),
+    )
+    vc = ValorCareService(settings, build_state_store(settings))
+
+    # Turn 1: capture Veteran's name
+    vc.process_intake_conversation_turn(
+        speaker="family",
+        text="The veteran name is Raymond Smith.",
+        language="en",
+        auto_respond=False,
+    )
+    assert vc.get_full_state()["intake_staging"]["full_name"] == "Smith, Raymond"
+
+    # Simulate guide advancing to the Family Contact / POA question
+    raw_state = vc._load_state()
+    raw_state["intake_staging"]["last_asked_step"] = "poa_contact"
+    vc._save_state(raw_state)
+
+    # Turn 2: answer POA question with spouse's name ("My wife is Carmen Smith")
+    vc.process_intake_conversation_turn(
+        speaker="family",
+        text="My wife is Carmen Smith and her phone is 217-555-0194.",
+        language="en",
+        auto_respond=False,
+    )
+    st_after = vc.get_full_state()["intake_staging"]
+    assert st_after["full_name"] == "Smith, Raymond"
+    assert "Carmen" not in st_after["full_name"]

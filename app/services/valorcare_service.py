@@ -1841,44 +1841,55 @@ class ValorCareService:
             }
             name_clean_raw = " ".join(_VOICE_FILLER_RE.sub(" ", raw).split()).strip()
 
-            # Optional spoken veteran name capture (e.g., "the veteran name is Raymond Smith" / "My father is Robert Vance")
-            name_m = re.search(
-                r"(?i:(?:the\s+)?veteran(?:'s)?\s+name\s+is|name\s+is|named|called|veteran\s+is|applying\s+for|"
-                r"my\s+(?:father|dad|husband|wife|mom|mother)(?:'s\s+name)?\s+is|he\s+is|she\s+is)"
-                r"\s+([A-Za-z][a-z]+(?:\s+[A-Za-z]\.?)?\s+[A-Za-z][a-z]+)",
-                name_clean_raw,
+            # Only capture/overwrite Veteran's name when not answering the Family Contact / POA question
+            # (unless the speaker explicitly says "veteran's name is ..." / "veteran name is ...")
+            is_explicit_veteran_name = bool(
+                re.search(r"(?i:\b(?:the\s+)?veteran(?:'s)?\s+name\s+is|\bveteran\s+is\b|\bapplying\s+for\b)", name_clean_raw)
             )
-            if not name_m and last_asked == "veteran_name" and not is_pure_question:
-                name_m = re.search(r"\b([A-Z][a-z]+(?:\s+[A-Z]\.?)?\s+[A-Z][a-z]+)\b", name_clean_raw)
+            should_capture_veteran_name = (
+                last_asked != "poa_contact"
+                and ("veteran_name" not in steps_done or last_asked == "veteran_name" or is_explicit_veteran_name)
+            )
 
-            captured_parts: list[str] = []
-            if name_m:
-                captured_parts = [
-                    w.strip(".,!?").title()
-                    for w in name_m.group(1).split()
-                    if w.lower().strip(".,!?") not in _NAME_STOPWORDS
-                ]
+            if should_capture_veteran_name:
+                # Optional spoken veteran name capture (e.g., "the veteran name is Raymond Smith" / "My father is Robert Vance")
+                name_m = re.search(
+                    r"(?i:(?:the\s+)?veteran(?:'s)?\s+name\s+is|name\s+is|named|called|veteran\s+is|applying\s+for|"
+                    r"my\s+(?:father|dad|husband|wife|mom|mother)(?:'s\s+name)?\s+is|he\s+is|she\s+is)"
+                    r"\s+([A-Za-z][a-z]+(?:\s+[A-Za-z]\.?)?\s+[A-Za-z][a-z]+)",
+                    name_clean_raw,
+                )
+                if not name_m and last_asked == "veteran_name" and not is_pure_question:
+                    name_m = re.search(r"\b([A-Z][a-z]+(?:\s+[A-Z]\.?)?\s+[A-Z][a-z]+)\b", name_clean_raw)
 
-            if len(captured_parts) >= 2:
-                spoken_name = " ".join(captured_parts[:3])
-                staging["full_name"] = f"{captured_parts[-1]}, {' '.join(captured_parts[:-1])}"
-                extracted.add("identity")
-                steps_done.add("veteran_name")
-                badges.append(f"Veteran: {spoken_name}")
-            elif last_asked == "veteran_name" and not is_pure_question and len(name_clean_raw.split()) >= 1:
-                # Even lowercase speech-to-text like "raymond smith" advances cleanly without keeping filler words
-                cleaned_words = [
-                    w.strip(".,!?")
-                    for w in name_clean_raw.split()
-                    if w.lower().strip(".,!?") not in _NAME_STOPWORDS and len(w.strip(".,!?")) >= 2
-                ]
-                if len(cleaned_words) >= 2:
-                    spoken_name = " ".join(w.title() for w in cleaned_words[:3])
-                    parts = spoken_name.split()
-                    staging["full_name"] = f"{parts[-1]}, {' '.join(parts[:-1])}"
-                    badges.append(f"Veteran: {spoken_name}")
-                    steps_done.add("veteran_name")
+                captured_parts: list[str] = []
+                if name_m:
+                    captured_parts = [
+                        w.strip(".,!?").title()
+                        for w in name_m.group(1).split()
+                        if w.lower().strip(".,!?") not in _NAME_STOPWORDS
+                    ]
+
+                if len(captured_parts) >= 2:
+                    spoken_name = " ".join(captured_parts[:3])
+                    staging["full_name"] = f"{captured_parts[-1]}, {' '.join(captured_parts[:-1])}"
                     extracted.add("identity")
+                    steps_done.add("veteran_name")
+                    badges.append(f"Veteran: {spoken_name}")
+                elif last_asked == "veteran_name" and not is_pure_question and len(name_clean_raw.split()) >= 1:
+                    # Even lowercase speech-to-text like "raymond smith" advances cleanly without keeping filler words
+                    cleaned_words = [
+                        w.strip(".,!?")
+                        for w in name_clean_raw.split()
+                        if w.lower().strip(".,!?") not in _NAME_STOPWORDS and len(w.strip(".,!?")) >= 2
+                    ]
+                    if len(cleaned_words) >= 2:
+                        spoken_name = " ".join(w.title() for w in cleaned_words[:3])
+                        parts = spoken_name.split()
+                        staging["full_name"] = f"{parts[-1]}, {' '.join(parts[:-1])}"
+                        badges.append(f"Veteran: {spoken_name}")
+                        steps_done.add("veteran_name")
+                        extracted.add("identity")
 
             # Multi-home target extraction during natural voice/text intake
             home_patterns = [
