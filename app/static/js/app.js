@@ -2988,9 +2988,52 @@
           const fit = perHomeFit[h.id] || { eligible: true, reason: "" };
           const hWl = wlSummary[h.id] || {};
           const carePool = (hWl.by_care_level || {})[careLevelCode];
-          const subText = !fit.eligible
-            ? (applicantType === "spouse" ? "Veterans & Gold Star only" : careLevelCode === "independent_living" ? "No Independent Living" : "No Memory Care unit")
-            : (h.beds_open + " open • " + (carePool ? carePool.total_waitlisted + " waitlisted" : (hWl.total_waitlisted || 0) + " waitlisted"));
+          const capacity = Number(h.capacity || 0);
+          const occupied = Number(h.occupied || 0);
+          const bedsOpen = h.beds_open !== undefined && h.beds_open !== null
+            ? Number(h.beds_open)
+            : Math.max(capacity - occupied, 0);
+          const occPct = capacity > 0 ? Math.round((occupied / capacity) * 100) : 0;
+          const waitlistCount = carePool
+            ? Number(carePool.total_waitlisted || 0)
+            : Number(hWl.total_waitlisted || h.waitlisted || 0);
+          const ineligReason = applicantType === "spouse"
+            ? "Veterans & Gold Star only"
+            : careLevelCode === "independent_living"
+              ? "No Independent Living"
+              : "No Memory Care unit";
+
+          const cardChildren = [
+            el("div", { class: "vc-home-toggle-top" }, [
+              el("span", { class: "font-label text-label-md", text: h.short_name.replace(" Home", "") }),
+              icon(!fit.eligible ? "lock" : isPicked ? "check_circle" : "add_circle_outline"),
+            ]),
+            el("div", { class: "vc-home-toggle-metrics", "aria-label": "Facility bed availability, occupancy, and waitlist" }, [
+              el("div", { class: "vc-home-metric" }, [
+                el("span", { class: "vc-home-metric-label", text: "Available" }),
+                el("span", { class: "vc-home-metric-val font-mono" + (bedsOpen > 0 ? " is-open" : ""), text: String(bedsOpen) }),
+              ]),
+              el("div", { class: "vc-home-metric" }, [
+                el("span", { class: "vc-home-metric-label", text: "Occupancy" }),
+                el("span", { class: "vc-home-metric-val font-mono", text: occPct + "%" }),
+              ]),
+              el("div", { class: "vc-home-metric" }, [
+                el("span", { class: "vc-home-metric-label", text: "Waitlist" }),
+                el("span", { class: "vc-home-metric-val font-mono", text: String(waitlistCount) }),
+              ]),
+            ]),
+            el("div", { class: "vc-home-occ-track", "aria-hidden": "true" }, [
+              el("div", { class: "vc-home-occ-fill", style: "width:" + Math.min(Math.max(occPct, 0), 100) + "%;" }),
+            ]),
+            el("span", {
+              class: "font-mono text-mono-sm text-muted",
+              style: "font-size:10.5px;",
+              text: !fit.eligible
+                ? ineligReason + " • " + occupied + "/" + capacity + " beds"
+                : occupied + "/" + capacity + " occupied • " + bedsOpen + " open",
+            }),
+          ];
+
           return el(
             "button",
             {
@@ -3000,17 +3043,7 @@
               title: fit.reason || h.full_name,
               onClick: function () { toggleHomeSelection(h.id); },
             },
-            [
-              el("div", { class: "vc-home-toggle-top" }, [
-                el("span", { class: "font-label text-label-md", text: h.short_name.replace(" Home", "") }),
-                icon(!fit.eligible ? "lock" : isPicked ? "check_circle" : "add_circle_outline"),
-              ]),
-              el("span", {
-                class: "font-mono text-mono-sm text-muted",
-                style: "font-size:11px;",
-                text: subText,
-              }),
-            ]
+            cardChildren
           );
         })
       ),

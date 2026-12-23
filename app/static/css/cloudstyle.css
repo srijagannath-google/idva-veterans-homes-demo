@@ -1921,16 +1921,16 @@ html, body {
 
 .vc-home-toggle-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
 }
 
 .vc-home-toggle {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
-  padding: 9px 12px;
+  gap: 6px;
+  padding: 10px 12px;
   border-radius: var(--vc-radius);
   border: 1.5px solid var(--vc-outline-variant);
   background: var(--vc-surface);
@@ -1938,6 +1938,53 @@ html, body {
   cursor: pointer;
   text-align: left;
   transition: border-color 120ms ease-out, background-color 120ms ease-out;
+}
+
+.vc-home-toggle-metrics {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 5px 0 2px;
+  border-top: 1px solid var(--vc-outline-variant);
+}
+
+.vc-home-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.vc-home-metric-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--vc-on-surface-variant);
+}
+
+.vc-home-metric-val {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--vc-on-surface);
+}
+
+.vc-home-metric-val.is-open {
+  color: var(--vc-success, #15803d);
+}
+
+.vc-home-occ-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--vc-outline-variant);
+  overflow: hidden;
+}
+
+.vc-home-occ-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--vc-primary);
 }
 
 .vc-home-toggle:hover {
