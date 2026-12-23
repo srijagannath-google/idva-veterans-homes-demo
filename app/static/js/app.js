@@ -398,6 +398,7 @@
       try {
         const u = new SpeechSynthesisUtterance(text);
         u.lang = speechLangFor(langCode);
+        u.rate = 1.14;
         u.onend = finish;
         u.onerror = finish;
         setTimeout(finish, Math.min(Math.max(text.length * 85, 4500), 22000));
@@ -467,9 +468,12 @@
         activeSpeechResolve = finish;
         vcAudioPlayer.muted = false;
         vcAudioPlayer.volume = 1.0;
+        vcAudioPlayer.preservesPitch = true;
+        vcAudioPlayer.playbackRate = 1.14;
         vcAudioPlayer.onended = finish;
         vcAudioPlayer.onerror = finish;
         vcAudioPlayer.src = blobUrl;
+        vcAudioPlayer.playbackRate = 1.14;
         const playPromise = vcAudioPlayer.play();
         if (playPromise && typeof playPromise.catch === "function") {
           playPromise.catch(function () {
@@ -3532,6 +3536,68 @@
           )
         : null;
 
+    const vaEnrichInline = staging.va_live_enrichment || null;
+    const vaDiscInline = Array.isArray(staging.va_discrepancies) ? staging.va_discrepancies : [];
+    const vaInlineBanner = vaEnrichInline
+      ? vaDiscInline.length > 0
+        ? el(
+            "div",
+            {
+              class: "vc-stack-xs",
+              role: "alert",
+              style:
+                "padding:12px 14px; border-radius:12px; background:rgba(180,83,9,0.08); border:2px solid var(--vc-warning, #b45309);",
+            },
+            [
+              el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+                el("div", { class: "vc-row", style: "gap:8px; align-items:center;" }, [
+                  icon("warning", "text-warning"),
+                  el("strong", { text: "Federal VA Validation Alert — Review Before Submitting" }),
+                ]),
+                pill(vaDiscInline.length + " Mismatch(es) Detected", "warning"),
+              ]),
+            ].concat(
+              vaDiscInline.map(function (d) {
+                return el(
+                  "div",
+                  {
+                    class: "vc-stack-xs",
+                    style: "padding:8px 10px; border-radius:8px; background:rgba(255,255,255,0.75); border:1px solid rgba(180,83,9,0.28);",
+                  },
+                  [
+                    el("div", { class: "vc-row-between", style: "gap:8px; flex-wrap:wrap;" }, [
+                      el("strong", { text: d.field }),
+                      pill("Spoken: " + d.spoken + " • Federal VA: " + d.va_record, "warning", "warning"),
+                    ]),
+                    el("span", { class: "font-body text-body-md", style: "font-size:12.5px;", text: d.message }),
+                  ]
+                );
+              })
+            )
+          )
+        : el(
+            "div",
+            {
+              class: "vc-row-between",
+              style:
+                "padding:9px 12px; border-radius:10px; background:rgba(21,128,61,0.07); border:1px solid rgba(21,128,61,0.3); flex-wrap:wrap; gap:8px;",
+            },
+            [
+              el("div", { class: "vc-row", style: "gap:8px; align-items:center; flex-wrap:wrap;" }, [
+                icon("verified_user", "text-success"),
+                el("strong", { style: "font-size:13px;", text: "Verified Against Federal VA Records" }),
+                pill("Title 38: " + (vaEnrichInline.confirmation_status || "CONFIRMED"), "success"),
+                vaEnrichInline.service_history && vaEnrichInline.service_history.summary
+                  ? pill(vaEnrichInline.service_history.summary, "primary")
+                  : null,
+                vaEnrichInline.combined_disability_rating !== null && vaEnrichInline.combined_disability_rating !== undefined
+                  ? pill("VA Rating: " + vaEnrichInline.combined_disability_rating + "%", vaEnrichInline.combined_disability_rating >= 70 ? "success" : "primary")
+                  : null,
+              ]),
+            ]
+          )
+      : null;
+
     const convoContent =
       liveFacts.length === 0
         ? el(
@@ -3555,7 +3621,7 @@
               el("div", { class: "vc-row", style: "gap:8px;" }, [
                 icon("fact_check", "text-primary"),
                 el("span", { class: "font-title text-title-md text-on-surface", text: "Key Facts Extracted Live" }),
-                pill(liveFacts.length + " Captured", "success"),
+                pill(liveFacts.length + " Captured", vaDiscInline.length > 0 ? "warning" : "success"),
               ]),
               turns.length > 0
                 ? el("button", {
@@ -3570,6 +3636,7 @@
                   })
                 : null,
             ]),
+            vaInlineBanner,
             el(
               "div",
               { class: "vc-facts-grid" },
@@ -3577,13 +3644,14 @@
                 const tone = fact.tone || "success";
                 const iconTone =
                   tone === "error" ? "text-error" : tone === "warning" ? "text-warning" : tone === "secondary" ? "text-primary" : "text-success";
+                const statusIcon = tone === "error" ? "error" : tone === "warning" ? "warning" : "check_circle";
                 return el("div", { class: "vc-fact-card " + tone }, [
                   el("div", { class: "vc-fact-head" }, [
                     el("div", { class: "vc-row", style: "gap:6px;" }, [
                       icon(fact.icon || "check_circle", iconTone),
                       el("span", { class: "font-label text-label-sm " + iconTone, text: fact.label.toUpperCase() }),
                     ]),
-                    icon("check_circle", iconTone),
+                    icon(statusIcon, iconTone),
                   ]),
                   el("span", { class: "font-title text-title-md text-on-surface", text: fact.value }),
                   fact.detail
@@ -4218,81 +4286,6 @@
         ]),
       ]
     );
-
-    // Automatic Background Federal VA Verification & Discrepancy Highlight (appears only after speech triggers VA check)
-    const vaEnrich = staging.va_live_enrichment || null;
-    const vaDiscrepancies = Array.isArray(staging.va_discrepancies) ? staging.va_discrepancies : [];
-    if (vaEnrich) {
-      const fhir = vaEnrich.clinical_fhir || {};
-      const hist = vaEnrich.service_history || {};
-      const conds = fhir.active_conditions || [];
-      const meds = fhir.active_medications || [];
-
-      if (vaDiscrepancies.length > 0) {
-        const alertItems = vaDiscrepancies.map(function (d) {
-          return el(
-            "div",
-            {
-              class: "vc-stack-xs",
-              style: "padding:10px 12px; border-radius:10px; background:rgba(180,83,9,0.08); border:1px solid rgba(180,83,9,0.35);",
-            },
-            [
-              el("div", { class: "vc-row-between", style: "gap:8px; flex-wrap:wrap;" }, [
-                el("strong", { text: d.field + " — Discrepancy Detected" }),
-                pill("Spoken: " + d.spoken + " • VA Record: " + d.va_record, "warning", "warning"),
-              ]),
-              el("div", { class: "text-body-sm", text: d.message }),
-            ]
-          );
-        });
-
-        main.appendChild(
-          el(
-            "section",
-            {
-              class: "vc-card vc-stack-sm",
-              role: "alert",
-              style: "margin-bottom:14px; border:2px solid var(--vc-warning, #b45309);",
-            },
-            [
-              el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
-                el("div", { class: "vc-row", style: "gap:8px; align-items:center;" }, [
-                  icon("warning"),
-                  el("strong", { text: "Review Before Submitting — Federal VA Record Mismatch" }),
-                ]),
-                pill(vaDiscrepancies.length + " Item(s) to Verify", "warning"),
-              ]),
-              el("div", { class: "vc-stack-xs" }, alertItems),
-            ]
-          )
-        );
-      } else {
-        main.appendChild(
-          el(
-            "section",
-            {
-              class: "vc-card vc-stack-xs",
-              style: "margin-bottom:14px; padding:12px 16px;",
-            },
-            [
-              el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
-                el("div", { class: "vc-row", style: "gap:8px; align-items:center; flex-wrap:wrap;" }, [
-                  icon("verified_user"),
-                  el("strong", { text: "Verified via Federal VA" }),
-                  pill("Title 38: " + (vaEnrich.confirmation_status || "CONFIRMED"), "success"),
-                  hist.summary ? pill(hist.summary, "primary") : el("span", {}),
-                  vaEnrich.combined_disability_rating !== null && vaEnrich.combined_disability_rating !== undefined
-                    ? pill("VA Rating: " + vaEnrich.combined_disability_rating + "%", vaEnrich.combined_disability_rating >= 70 ? "success" : "primary")
-                    : el("span", {}),
-                  conds.length ? pill(conds.length + " Conditions Pre-Populated", "neutral") : el("span", {}),
-                  meds.length ? pill(meds.length + " Active Meds Pre-Populated", "neutral") : el("span", {}),
-                ]),
-              ]),
-            ]
-          )
-        );
-      }
-    }
 
     main.appendChild(stageCard);
 

@@ -279,23 +279,23 @@ def _synthesize_vertex_neural_wav(clean_text: str, lang_code: str) -> bytes:
     client = _get_vertex_tts_client()
     style_prefix = {
         "en": (
-            "Read the following aloud in a warm, natural, friendly everyday human voice at a relaxed "
-            "conversational pace — like a caring person talking across a kitchen table, never robotic or formal:\n\n"
+            "Speak clearly in a warm, natural everyday human voice at a brisk, lively conversational pace — "
+            "concise and engaging like a helpful admissions coordinator, with no slow or drawn-out pauses:\n\n"
         ),
         "es": (
-            "Lee lo siguiente en voz alta con una voz humana cálida, natural y amigable, a un ritmo "
-            "conversacional relajado como una persona hablando con cercanía:\n\n"
+            "Habla con claridad en una voz humana cálida y natural, a un ritmo conversacional ágil y fluido, "
+            "sin pausas lentas:\n\n"
         ),
         "pl": (
-            "Przeczytaj poniższy tekst ciepłym, naturalnym, przyjaznym ludzkim głosem w swobodnym tempie rozmowy:\n\n"
+            "Mów wyraźnie ciepłym, naturalnym głosem w żywym, płynnym tempie rozmowy, bez powolnych przerw:\n\n"
         ),
         "tl": (
-            "Basahin nang malakas sa isang mainit, natural, at magiliw na boses ng tao sa kaswal na bilis:\n\n"
+            "Magsalita nang malinaw sa mainit at natural na boses sa masigla at natural na bilis ng usapan:\n\n"
         ),
-        "zh": "请用温暖、自然、亲切的日常人声语调和轻松的谈话语速朗读：\n\n",
+        "zh": "请用温暖、自然、清晰且语速明快流畅的日常对话语气朗读，不要拖长停顿：\n\n",
     }.get(
         lang_code,
-        "Read the following aloud in a warm, natural, friendly everyday human voice at a relaxed conversational pace:\n\n",
+        "Speak clearly in a warm, natural everyday human voice at a brisk, lively conversational pace:\n\n",
     )
 
     resp = client.models.generate_content(
@@ -2285,6 +2285,7 @@ class ValorCareService:
 
         staging["va_live_enrichment"] = enrichment
         staging["va_discrepancies"] = self._compute_va_discrepancies(staging, enrichment)
+        self._apply_va_discrepancies_to_captured_facts(staging)
         staging["extracted_fields"] = sorted(extracted)
         staging["milestones_completed"] = sorted(milestones)
         staging["intake_steps_done"] = sorted(steps_done)
@@ -2322,8 +2323,41 @@ class ValorCareService:
             return []
         discrepancies = self._compute_va_discrepancies(staging, enrichment)
         staging["va_discrepancies"] = discrepancies
+        self._apply_va_discrepancies_to_captured_facts(staging)
         self._save_state(state)
         return discrepancies
+
+    def _apply_va_discrepancies_to_captured_facts(self, staging: dict[str, Any]) -> None:
+        """Highlight mismatched Key Facts Extracted Live cards in-place with warning/error tones."""
+        captured: dict[str, dict[str, str]] = staging.setdefault("captured_facts", {})
+        discrepancies = staging.get("va_discrepancies") or []
+        by_field = {str(d.get("field") or ""): d for d in discrepancies}
+
+        if "Title 38 Veteran Status" in by_field and "veteran_name" in captured:
+            d = by_field["Title 38 Veteran Status"]
+            captured["veteran_name"]["tone"] = "error"
+            captured["veteran_name"]["detail"] = f"Federal VA returned {d.get('va_record')} — verify DD-214 before submit"
+
+        if "Branch of Service" in by_field and "military_service" in captured:
+            d = by_field["Branch of Service"]
+            captured["military_service"]["tone"] = "warning"
+            captured["military_service"]["detail"] = (
+                f"Federal VA shows {d.get('va_record')} (spoken: {d.get('spoken')}) — verify DD-214 before submit"
+            )
+
+        if "VA Disability Rating" in by_field and "benefits_va" in captured:
+            d = by_field["VA Disability Rating"]
+            captured["benefits_va"]["tone"] = "warning"
+            captured["benefits_va"]["detail"] = (
+                f"Spoken {d.get('spoken')} vs Federal VA {d.get('va_record')} — verify VA Award Letter (≥70% needed for $0 fee)"
+            )
+
+        if (
+            "Active Medications (VA FHIR)" in by_field or "Clinical Diagnoses (VA FHIR)" in by_field
+        ) and "meds_allergies" in captured:
+            d = by_field.get("Active Medications (VA FHIR)") or by_field.get("Clinical Diagnoses (VA FHIR)") or {}
+            captured["meds_allergies"]["tone"] = "warning"
+            captured["meds_allergies"]["detail"] = f"Federal VA FHIR: {d.get('va_record')} — review before submit"
 
     def _compute_va_discrepancies(
         self, staging: dict[str, Any], enrichment: dict[str, Any]
