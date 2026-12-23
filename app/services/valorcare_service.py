@@ -271,31 +271,62 @@ def transcribe_voice_audio(
     return (resp.text or "").strip().strip('"').strip()
 
 
+_CHIRP3_HD_VOICES: dict[str, tuple[str, str]] = {
+    "en": ("en-US", "en-US-Chirp3-HD-Leda"),
+    "es": ("es-US", "es-US-Chirp3-HD-Aoede"),
+    "pl": ("pl-PL", "pl-PL-Chirp3-HD-Aoede"),
+    "tl": ("fil-PH", "fil-PH-Neural2-A"),
+    "zh": ("cmn-CN", "cmn-CN-Chirp3-HD-Aoede"),
+}
+
+
+@functools.lru_cache(maxsize=128)
+def _synthesize_chirp3_hd_wav(clean_text: str, lang_code: str) -> bytes:
+    """Synthesize lifelike, ultra-low-latency (~350ms) 24 kHz human audio via Google Cloud Chirp 3: HD."""
+    from google.cloud import texttospeech
+    from app.config import get_settings
+
+    bcp47, voice_name = _CHIRP3_HD_VOICES.get(lang_code, ("en-US", "en-US-Chirp3-HD-Leda"))
+    proj = get_settings().gcp_project_id
+    client_opts = {"quota_project_id": proj} if not os.getenv("K_SERVICE") and proj else None
+    client = texttospeech.TextToSpeechClient(client_options=client_opts)
+    synthesis_input = texttospeech.SynthesisInput(text=clean_text)
+    voice = texttospeech.VoiceSelectionParams(language_code=bcp47, name=voice_name)
+    audio_config = texttospeech.AudioConfig(
+        audio_encoding=texttospeech.AudioEncoding.LINEAR16,
+        sample_rate_hertz=24000,
+    )
+    response = client.synthesize_speech(
+        input=synthesis_input, voice=voice, audio_config=audio_config
+    )
+    raw = bytes(response.audio_content)
+    if raw[:4] == b"RIFF":
+        return raw
+    return _pcm24k_to_wav_bytes(raw, sample_rate=24000)
+
+
 @functools.lru_cache(maxsize=128)
 def _synthesize_vertex_neural_wav(clean_text: str, lang_code: str) -> bytes:
-    """Synthesize warm, lifelike human 24 kHz neural audio via Vertex AI Pro TTS (`Sulafat`)."""
+    """Primary: Google Cloud Chirp 3: HD (~350ms lifelike human voice); fallback: Vertex Gemini TTS."""
+    try:
+        return _synthesize_chirp3_hd_wav(clean_text, lang_code)
+    except Exception:
+        pass
+
     from google.genai import types
 
     client = _get_vertex_tts_client()
     style_prefix = {
         "en": (
-            "Speak clearly in a warm, natural everyday human voice at a brisk, lively conversational pace — "
-            "concise and engaging like a helpful admissions coordinator, with no slow or drawn-out pauses:\n\n"
+            "Speak naturally in a warm, human everyday voice with crisp conversational pacing and no pauses:\n\n"
         ),
-        "es": (
-            "Habla con claridad en una voz humana cálida y natural, a un ritmo conversacional ágil y fluido, "
-            "sin pausas lentas:\n\n"
-        ),
-        "pl": (
-            "Mów wyraźnie ciepłym, naturalnym głosem w żywym, płynnym tempie rozmowy, bez powolnych przerw:\n\n"
-        ),
-        "tl": (
-            "Magsalita nang malinaw sa mainit at natural na boses sa masigla at natural na bilis ng usapan:\n\n"
-        ),
-        "zh": "请用温暖、自然、清晰且语速明快流畅的日常对话语气朗读，不要拖长停顿：\n\n",
+        "es": "Habla con naturalidad en una voz humana cálida y fluida:\n\n",
+        "pl": "Mów naturalnie ciepłym, ludzkim głosem:\n\n",
+        "tl": "Magsalita nang natural sa mainit na boses:\n\n",
+        "zh": "请用自然、温暖、流畅的人声朗读：\n\n",
     }.get(
         lang_code,
-        "Speak clearly in a warm, natural everyday human voice at a brisk, lively conversational pace:\n\n",
+        "Speak naturally in a warm, human everyday voice with crisp conversational pacing:\n\n",
     )
 
     resp = client.models.generate_content(
@@ -305,7 +336,7 @@ def _synthesize_vertex_neural_wav(clean_text: str, lang_code: str) -> bytes:
             response_modalities=["AUDIO"],
             speech_config=types.SpeechConfig(
                 voice_config=types.VoiceConfig(
-                    prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Sulafat")
+                    prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Aoede")
                 )
             ),
         ),

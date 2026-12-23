@@ -398,7 +398,7 @@
       try {
         const u = new SpeechSynthesisUtterance(text);
         u.lang = speechLangFor(langCode);
-        u.rate = 1.14;
+        u.rate = 1.05;
         u.onend = finish;
         u.onerror = finish;
         setTimeout(finish, Math.min(Math.max(text.length * 85, 4500), 22000));
@@ -469,11 +469,11 @@
         vcAudioPlayer.muted = false;
         vcAudioPlayer.volume = 1.0;
         vcAudioPlayer.preservesPitch = true;
-        vcAudioPlayer.playbackRate = 1.14;
+        vcAudioPlayer.playbackRate = 1.0;
         vcAudioPlayer.onended = finish;
         vcAudioPlayer.onerror = finish;
         vcAudioPlayer.src = blobUrl;
-        vcAudioPlayer.playbackRate = 1.14;
+        vcAudioPlayer.playbackRate = 1.0;
         const playPromise = vcAudioPlayer.play();
         if (playPromise && typeof playPromise.catch === "function") {
           playPromise.catch(function () {
