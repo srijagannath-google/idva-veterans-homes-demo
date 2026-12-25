@@ -2099,7 +2099,7 @@
       },
       executive: {
         title: (sc.agency_abbr || sc.state_code) + " Statewide Executive Dashboard",
-        sub: (sc.agency_name || "State Veterans' Affairs") + " • Graphical Analytics, BigQuery Data Agent & Operational Oversight",
+        sub: (sc.agency_name || "State Veterans' Affairs") + " • Live Executive Insights, Visual Analytics & Operational Oversight",
         pillText: "All " + homesCount + " Homes Reporting",
         pillTone: "success",
       },
@@ -8206,7 +8206,7 @@
   async function askBigQueryDataAgent(questionText) {
     const q = String(questionText || state.bqAgentInput || "").trim();
     if (!q) {
-      showToast("Enter a question for the BigQuery Data Agent.");
+      showToast("Enter a question to analyze your statewide data.");
       return;
     }
     state.bqAgentInput = q;
@@ -8215,7 +8215,7 @@
     try {
       const resp = await apiPost("/api/valorcare/executive/bq-agent", { question: q });
       if (!resp.ok || !resp.data || !resp.data.ok) {
-        showToast((resp.data && (resp.data.detail || resp.data.error)) || "BigQuery Data Agent could not run that query.");
+        showToast((resp.data && (resp.data.detail || resp.data.error)) || "Unable to analyze that question right now.");
         return;
       }
       state.bqAgentResult = resp.data;
@@ -8225,7 +8225,7 @@
         ...(state.bqAgentHistory || []).slice(0, 4),
       ];
     } catch (err) {
-      showToast("Unable to reach BigQuery Data Agent right now.");
+      showToast("Unable to analyze that question right now.");
     } finally {
       state.bqAgentLoading = false;
       renderScreen();
@@ -8242,36 +8242,51 @@
     ];
     const res = state.bqAgentResult;
 
-    const panel = el("section", { class: "vc-bq-panel", "aria-label": "BigQuery Data Agent" }, [
-      el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:10px;" }, [
-        el("div", { class: "vc-stack-xs", style: "gap:3px;" }, [
-          el("div", { class: "vc-row", style: "gap:8px; flex-wrap:wrap;" }, [
-            el("span", { class: "vc-bq-badge" }, [
-              icon("database"),
-              el("span", { text: "BIGQUERY DATA AGENT" }),
-            ]),
-            pill(sc.state_name + " Governed Dataset", "secondary", "verified"),
+    const panel = el("section", { class: "vc-bq-panel", "aria-label": "Ask Your Data" }, [
+      el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+        el("div", { class: "vc-row", style: "gap:10px; align-items:center;" }, [
+          el(
+            "span",
+            {
+              style:
+                "width:36px; height:36px; border-radius:12px; background:linear-gradient(135deg, #1d4ed8, #6d28d9); color:#ffffff; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;",
+            },
+            [icon("auto_awesome")]
+          ),
+          el("div", { class: "vc-stack-xs", style: "gap:1px;" }, [
+            el("h2", {
+              class: "font-headline text-headline-md text-on-surface",
+              style: "margin:0;",
+              text: "Ask Your Data",
+            }),
+            el("span", {
+              class: "font-body text-body-sm text-muted",
+              text: "Ask questions about " + sc.state_name + " occupancy, VA per-diem revenue, staffing, or waitlists in plain English.",
+            }),
           ]),
-          el("h2", {
-            class: "font-headline text-headline-md text-on-surface",
-            style: "margin:0;",
-            text: "Ask Executive Data Questions in Plain Natural Language",
-          }),
-          el("span", {
-            class: "font-body text-body-sm text-muted",
-            text: "Translates executive questions into read-only BigQuery Standard SQL with instant visual charts & governed data tables.",
-          }),
         ]),
+        res
+          ? el("button", {
+              type: "button",
+              class: "vc-btn vc-btn-outline vc-btn-sm",
+              text: "Clear Result",
+              onClick: function () {
+                state.bqAgentResult = null;
+                state.bqAgentInput = "";
+                renderScreen();
+              },
+            })
+          : null,
       ]),
 
-      // Natural language prompt bar
+      // Natural language command bar
       el("div", { class: "vc-row", style: "gap:8px; flex-wrap:nowrap;" }, [
         el("input", {
           type: "text",
           id: "vc-bq-agent-input",
           class: "vc-input",
-          style: "flex:1; background:#ffffff; border-color:rgba(37,99,235,0.3);",
-          placeholder: "Ask BigQuery anything (e.g. 'Estimate monthly VA per-diem revenue by home' or 'Which homes are closest to the 90% floor?')...",
+          style: "flex:1; background:#ffffff; border-color:rgba(37,99,235,0.28); min-height:44px; font-size:14.5px;",
+          placeholder: "Ask a question (e.g. 'Estimate monthly VA per-diem revenue by home' or 'Which homes are closest to the 90% floor?')...",
           value: state.bqAgentInput || "",
           onInput: function (e) { state.bqAgentInput = e.target.value; },
           onKeydown: function (e) {
@@ -8284,13 +8299,13 @@
             type: "button",
             id: "vc-bq-agent-submit",
             class: "vc-btn vc-btn-primary",
-            style: "background:linear-gradient(135deg, #1d4ed8, #6d28d9); min-height:42px;",
+            style: "background:linear-gradient(135deg, #1d4ed8, #6d28d9); min-height:44px; padding:0 20px;",
             disabled: state.bqAgentLoading,
             onClick: function () { askBigQueryDataAgent(); },
           },
           [
-            icon(state.bqAgentLoading ? "hourglass_top" : "auto_awesome"),
-            el("span", { text: state.bqAgentLoading ? "Querying BigQuery…" : "Ask Data Agent" }),
+            icon(state.bqAgentLoading ? "hourglass_top" : "search"),
+            el("span", { text: state.bqAgentLoading ? "Analyzing…" : "Ask" }),
           ]
         ),
       ]),
@@ -8333,26 +8348,13 @@
               icon("insights", "text-primary"),
               el("strong", { class: "font-title text-title-md text-on-surface", text: "Executive Insight" }),
             ]),
-            el("div", { class: "vc-row", style: "gap:6px;" }, [
-              pill(res.engine || "BigQuery SQL", "success", "verified"),
-              pill(res.row_count + " rows • " + res.latency_ms + " ms", "neutral"),
-              el("button", {
-                type: "button",
-                class: "vc-btn vc-btn-outline vc-btn-sm",
-                text: state.bqShowSql ? "Hide SQL" : "View BigQuery SQL",
-                onClick: function () {
-                  state.bqShowSql = !state.bqShowSql;
-                  renderScreen();
-                },
-              }),
-            ]),
+            pill(res.row_count + (res.row_count === 1 ? " record" : " records"), "secondary"),
           ]),
           el("p", {
             class: "font-body text-body-md text-on-surface text-pretty",
             style: "margin:0; font-weight:500; font-size:15px;",
             text: res.answer,
           }),
-          state.bqShowSql ? el("pre", { class: "vc-bq-sql-pre", text: res.sql }) : null,
           chartBox,
           cols.length && rows.length
             ? el("div", { class: "vc-table-wrap", style: "max-height:240px; overflow-y:auto;" }, [
@@ -8452,7 +8454,10 @@
       ])
     );
 
-    // 2. Four Impactful, Color-Coded Executive KPI Cards (fewer metrics, higher visual impact)
+    // 2. Top-of-Page Executive "Ask Your Data" Command Bar (natural-language Q&A before diving into reports)
+    renderBigQueryDataAgentPanel(main, sc);
+
+    // 3. Four Impactful, Color-Coded Executive KPI Cards (fewer metrics, higher visual impact)
     main.appendChild(
       el("section", { class: "vc-grid-4", "aria-label": "Impactful statewide KPIs" }, [
         el("article", { class: "vc-exec-kpi tone-blue" }, [
@@ -8538,7 +8543,7 @@
             role: "tab",
             class: "vc-seg-tab",
             "aria-selected": String(state.execTab === "overview" || state.execTab === "analytics"),
-            text: "Graphical Dashboard & BigQuery Agent",
+            text: "Executive Overview",
             onClick: function () { state.execTab = "overview"; renderScreen(); },
           }),
           el("button", {
@@ -8616,10 +8621,7 @@
 
       main.appendChild(el("section", { class: "vc-grid-2", "aria-label": "Graphical executive dashboards" }, [occChartWrap, careMixWrap]));
 
-      // B. Integrated BigQuery Data Agent (Plain Natural Language Analytics)
-      renderBigQueryDataAgentPanel(main, sc);
-
-      // C. Compact Facility Comparison + Live Operational Feed
+      // B. Compact Facility Comparison + Live Operational Feed (flows directly below graphical dashboards)
       const filteredHomes = homes.filter((h) => state.execHomeFilter === "all" || h.status === "watch");
       main.appendChild(
         el("section", { class: "vc-grid-12" }, [
