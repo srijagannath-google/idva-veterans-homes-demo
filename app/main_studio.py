@@ -54,12 +54,23 @@ from app.services.shift_profiles import (
     sign_cookie_value,
     verify_cookie_value,
 )
+from app.services.bq_data_agent_service import (
+    SUGGESTED_EXECUTIVE_QUESTIONS,
+    run_bigquery_data_agent,
+)
 from app.services.state_config_service import (
     DEFAULT_STATE_CODE,
     STATE_BY_CODE,
     STATE_COOKIE_NAME,
+    delete_state_document,
+    discover_and_reconfigure_state,
+    get_active_state_code,
+    get_state_asset_path,
     get_state_config,
     list_all_states_summary,
+    save_state_custom_info,
+    set_active_state_code,
+    upload_state_document,
 )
 from app.services.store_service import StateStore, build_state_store
 from app.services.stt_service import STTService
@@ -210,7 +221,7 @@ def healthz() -> dict[str, Any]:
 def get_demo_state(request: Request) -> dict[str, Any]:
     settings, store, _, _ = _runtime()
     prof = get_profile(_req_profile_id(request))
-    is_staff = prof["role_group"] in ("nurse", "admin", "executive")
+    is_staff = prof["role_group"] in ("nurse", "admin", "executive", "super_admin")
     overlay = store.get_overlay()
     resident_seed = dict(store.get_resident_seed())
     # Never expose synthetic_ssn in unauthenticated / non-staff responses
@@ -744,11 +755,12 @@ def _require_groups(request: Request, allowed: tuple[str, ...]) -> dict[str, Any
 
 
 def _req_state_code(request: Request) -> str:
+    # Active portal state configured by Super Admin takes priority; cookie overrides if explicitly set
     raw = request.cookies.get(STATE_COOKIE_NAME)
     val = verify_cookie_value(raw)
     if val and val.upper() in STATE_BY_CODE:
         return val.upper()
-    return DEFAULT_STATE_CODE
+    return get_active_state_code()
 
 
 def _apply_state_config_to_payload(payload: dict[str, Any], state_code: str, refresh_from_web: bool = False) -> dict[str, Any]:
@@ -826,6 +838,7 @@ def _state_for_req(vc: ValorCareService, request: Request, role: str | None = No
 class StateConfigSwitchRequest(BaseModel):
     state_code: str = DEFAULT_STATE_CODE
     refresh_from_web: bool = False
+    custom_info: dict[str, Any] | None = None
 
 
 @app.get("/api/config/states")
@@ -838,11 +851,29 @@ def list_state_configs(request: Request) -> dict[str, Any]:
     }
 
 
+@app.get("/api/config/state/preview/{state_code}")
+def preview_state_config(state_code: str, request: Request) -> dict[str, Any]:
+    """Super Admin only: preview any state's config, theme, custom info & uploaded docs without switching portal."""
+    _require_groups(request, ("super_admin",))
+    code = state_code.strip().upper()
+    if code not in STATE_BY_CODE:
+        raise HTTPException(status_code=400, detail=f"Unsupported U.S. state code '{code}'.")
+    return {
+        "ok": True,
+        "state_config": get_state_config(code),
+    }
+
+
 @app.post("/api/config/state")
 def switch_state_config(req: StateConfigSwitchRequest, request: Request) -> JSONResponse:
+    """Super Admin only: save state info and reconfigure the entire portal to the selected state."""
+    _require_groups(request, ("super_admin",))
     code = req.state_code.strip().upper()
     if code not in STATE_BY_CODE:
         raise HTTPException(status_code=400, detail=f"Unsupported U.S. state code '{code}'.")
+    if req.custom_info:
+        save_state_custom_info(code, req.custom_info)
+    set_active_state_code(code)
     vc = _vc()
     rebuilt_state = _state_for_req(vc, request, state_code_override=code, refresh_from_web=req.refresh_from_web)
     cfg = rebuilt_state["state_config"]
@@ -856,6 +887,92 @@ def switch_state_config(req: StateConfigSwitchRequest, request: Request) -> JSON
         path="/",
     )
     return resp
+
+
+@app.post("/api/config/state/discover")
+def discover_state_branding_and_reconfigure(req: StateConfigSwitchRequest, request: Request) -> JSONResponse:
+    """Super Admin only: use state info & uploaded documents to research state branding, logo, colors & homes, and reconfigure portal."""
+    _require_groups(request, ("super_admin",))
+    code = req.state_code.strip().upper()
+    if code not in STATE_BY_CODE:
+        raise HTTPException(status_code=400, detail=f"Unsupported U.S. state code '{code}'.")
+    cfg = discover_and_reconfigure_state(
+        state_code=code,
+        custom_info=req.custom_info,
+        refresh_from_web=True,
+    )
+    vc = _vc()
+    rebuilt_state = _state_for_req(vc, request, state_code_override=code, refresh_from_web=False)
+    rebuilt_state["state_config"] = cfg
+    resp = JSONResponse({"ok": True, "state_config": cfg, "state": rebuilt_state})
+    resp.set_cookie(
+        STATE_COOKIE_NAME,
+        sign_cookie_value(code),
+        httponly=True,
+        secure=_is_https_request(request),
+        samesite="lax",
+        path="/",
+    )
+    return resp
+
+
+@app.post("/api/config/state/documents")
+async def upload_state_config_document(
+    request: Request,
+    file: UploadFile = File(...),
+    state_code: str = Form(DEFAULT_STATE_CODE),
+    doc_role: str = Form("policy"),
+) -> dict[str, Any]:
+    """Super Admin only: upload state-specific documents, branding guides, or custom state logo/seal images."""
+    _require_groups(request, ("super_admin",))
+    code = state_code.strip().upper()
+    if code not in STATE_BY_CODE:
+        raise HTTPException(status_code=400, detail=f"Unsupported U.S. state code '{code}'.")
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(raw) > 15 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File exceeds 15 MB limit.")
+    rec = upload_state_document(
+        state_code=code,
+        filename=file.filename or "state_document.pdf",
+        content_bytes=raw,
+        content_type=file.content_type or "",
+        doc_role=doc_role,
+    )
+    cfg = get_state_config(code)
+    return {
+        "ok": True,
+        "document": {k: v for k, v in rec.items() if k != "extracted_text"},
+        "state_config": cfg,
+    }
+
+
+@app.delete("/api/config/state/documents/{doc_id}")
+def delete_state_config_document(
+    doc_id: str,
+    request: Request,
+    state_code: Annotated[str, Query()] = DEFAULT_STATE_CODE,
+) -> dict[str, Any]:
+    """Super Admin only: remove an uploaded state document or custom logo."""
+    _require_groups(request, ("super_admin",))
+    code = state_code.strip().upper()
+    ok = delete_state_document(code, doc_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return {
+        "ok": True,
+        "state_config": get_state_config(code),
+    }
+
+
+@app.get("/api/config/state/assets/{state_code}/{stored_name}")
+def serve_state_config_asset(state_code: str, stored_name: str) -> FileResponse:
+    """Serve uploaded state logo, seal, or policy document safely."""
+    fpath = get_state_asset_path(state_code, stored_name)
+    if not fpath:
+        raise HTTPException(status_code=404, detail="State asset not found.")
+    return FileResponse(fpath)
 
 
 @app.get("/api/valorcare/state")
@@ -1414,10 +1531,37 @@ class ValorCareBillingPauseRequest(BaseModel):
     role: RoleType = "BUSINESS_OFFICE"
 
 
+class BigQueryAgentQueryRequest(BaseModel):
+    question: str
+
+
+@app.post("/api/valorcare/executive/bq-agent")
+def valorcare_executive_bq_agent(req: BigQueryAgentQueryRequest, request: Request) -> dict[str, Any]:
+    """Executive BigQuery Data Agent: answer natural-language questions via governed BigQuery SQL."""
+    _require_groups(request, ("executive", "super_admin", "admin"))
+    settings, _, _, _ = _runtime()
+    vc = _vc()
+    state_payload = _state_for_req(vc, request)
+    try:
+        return run_bigquery_data_agent(
+            question=req.question,
+            state_payload=state_payload,
+            settings=settings,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/valorcare/executive/bq-agent/suggestions")
+def valorcare_executive_bq_suggestions(request: Request) -> dict[str, Any]:
+    _require_groups(request, ("executive", "super_admin", "admin"))
+    return {"ok": True, "suggested_questions": SUGGESTED_EXECUTIVE_QUESTIONS}
+
+
 @app.post("/api/valorcare/executive/pause-bill")
 def valorcare_pause_bill(req: ValorCareBillingPauseRequest, request: Request) -> JSONResponse:
     # Derive effective role strictly from verified signed session cookie (never from client body)
-    prof = _require_groups(request, ("admin", "executive"))
+    prof = _require_groups(request, ("admin", "executive", "super_admin"))
     eff_role = normalize_rbac_role(prof["rbac_role"])
     settings, store, exec_agent, _ = _runtime()
     res = exec_agent.handle_request(
@@ -1725,7 +1869,7 @@ def valorcare_executive_export(
     request: Request,
     format: Annotated[str, Query()] = "csv",
 ) -> Response:
-    prof = _require_groups(request, ("admin", "executive"))
+    prof = _require_groups(request, ("admin", "executive", "super_admin"))
     vc = _vc()
     body, media_type, filename = vc.build_executive_export(fmt=format, profile_id=prof["id"])
     headers = {"Content-Disposition": f'attachment; filename="{filename}"'} if format.lower() == "csv" else {}

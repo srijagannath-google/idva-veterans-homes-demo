@@ -75,9 +75,18 @@
     profileSwitcherOpen: false,
     stateConfigOpen: false,
     stateConfigLoading: false,
+    stateConfigUploading: false,
     stateConfigSearch: "",
-    stateConfigRefreshWeb: false,
+    stateConfigRefreshWeb: true,
     stateConfigSelectedCode: "",
+    stateConfigPreview: null,
+    stateConfigForm: null,
+    stateConfigDocRole: "policy",
+    bqAgentInput: "",
+    bqAgentLoading: false,
+    bqAgentResult: null,
+    bqAgentHistory: [],
+    bqShowSql: false,
     handoffShowAllHomes: false,
     emarShowAllHomes: false,
     recEditId: null,
@@ -1138,20 +1147,52 @@
     };
   }
 
-  function getStatePalette(code) {
+  function getStatePalette(code, themeOverride) {
+    if (themeOverride && themeOverride.primary) {
+      return {
+        primary: themeOverride.primary,
+        primary_dark: themeOverride.primary_dark || themeOverride.primary,
+        accent: themeOverride.accent || "#0071e3",
+        gold: themeOverride.gold || "#d4af37",
+        surface_tint: themeOverride.surface_tint || "#eef3f9",
+        hero_gradient:
+          themeOverride.hero_gradient ||
+          "linear-gradient(135deg, " + (themeOverride.primary_dark || themeOverride.primary) + " 0%, " + themeOverride.primary + " 58%, " + (themeOverride.accent || "#0071e3") + " 100%)",
+      };
+    }
     const palettes = {
-      TX: { primary: "#002868", accent: "#bf0a30", gold: "#d4af37" },
-      CA: { primary: "#003262", accent: "#fdb515", gold: "#fdb515" },
-      FL: { primary: "#003366", accent: "#d35400", gold: "#f39c12" },
-      OH: { primary: "#002b5c", accent: "#bb0000", gold: "#d4af37" },
-      MI: { primary: "#00274c", accent: "#ffcb05", gold: "#ffcb05" },
-      WI: { primary: "#1b365d", accent: "#c5050c", gold: "#d4af37" },
-      IN: { primary: "#002d62", accent: "#f2a900", gold: "#f2a900" },
-      PA: { primary: "#002d72", accent: "#ffb81c", gold: "#ffb81c" },
-      NY: { primary: "#002d72", accent: "#f2a900", gold: "#f2a900" },
-      VA: { primary: "#002b5c", accent: "#c8102e", gold: "#d4af37" },
+      IL: { primary: "#005180", primary_dark: "#003E62", accent: "#C3371E", gold: "#d4af37", surface_tint: "#eef3f9" },
+      TX: { primary: "#002868", primary_dark: "#001b47", accent: "#BF0A30", gold: "#d4af37", surface_tint: "#eef2f8" },
+      CA: { primary: "#003262", primary_dark: "#002142", accent: "#B47B00", gold: "#FDB515", surface_tint: "#f4f6fa" },
+      FL: { primary: "#003B6F", primary_dark: "#00264a", accent: "#D35400", gold: "#F39C12", surface_tint: "#f0f5fa" },
+      OH: { primary: "#002B5C", primary_dark: "#001d3f", accent: "#BB0000", gold: "#D4AF37", surface_tint: "#f1f4f9" },
+      MI: { primary: "#00274C", primary_dark: "#001a33", accent: "#006644", gold: "#FFCB05", surface_tint: "#eff5f3" },
+      WI: { primary: "#1B365D", primary_dark: "#112440", accent: "#C5050C", gold: "#D4AF37", surface_tint: "#f2f5f9" },
+      IN: { primary: "#002D62", primary_dark: "#001e42", accent: "#B57B00", gold: "#F2A900", surface_tint: "#f3f5fa" },
+      PA: { primary: "#002D72", primary_dark: "#001e4d", accent: "#1E6B52", gold: "#FFB81C", surface_tint: "#f1f5f9" },
+      NY: { primary: "#002D72", primary_dark: "#001c4a", accent: "#007398", gold: "#F2A900", surface_tint: "#eef5f9" },
+      VA: { primary: "#002B5C", primary_dark: "#001b3a", accent: "#C8102E", gold: "#D4AF37", surface_tint: "#f2f4f8" },
     };
-    return palettes[(code || "").toUpperCase()] || { primary: "#003e6b", accent: "#0071e3", gold: "#d4af37" };
+    const p = palettes[(code || "").toUpperCase()] || { primary: "#003e6b", primary_dark: "#002644", accent: "#0071e3", gold: "#d4af37", surface_tint: "#eef3f9" };
+    p.hero_gradient = "linear-gradient(135deg, " + p.primary_dark + " 0%, " + p.primary + " 58%, " + p.accent + " 100%)";
+    return p;
+  }
+
+  function applyStateTheme(sc) {
+    const pal = getStatePalette(sc.state_code, sc.theme);
+    const root = document.documentElement;
+    root.style.setProperty("--soi-global-navy", pal.primary_dark);
+    root.style.setProperty("--soi-civic-blue", pal.primary);
+    root.style.setProperty("--soi-crimson", pal.accent);
+    root.style.setProperty("--soi-crimson-dark", pal.primary_dark);
+    root.style.setProperty("--vc-primary", pal.primary);
+    root.style.setProperty("--vc-primary-container", pal.primary_dark);
+    root.style.setProperty("--lg-accent", pal.primary);
+    root.style.setProperty("--lg-accent-hover", pal.primary_dark);
+    root.style.setProperty("--lg-accent-deep", pal.primary_dark);
+    root.style.setProperty("--lg-crimson", pal.accent);
+    root.style.setProperty("--vc-bg", pal.surface_tint);
+    root.style.setProperty("--vc-state-hero-gradient", pal.hero_gradient);
   }
 
   function escapeSvgText(str) {
@@ -1163,7 +1204,7 @@
   }
 
   function buildStateHeaderLogoDataUri(sc) {
-    const pal = getStatePalette(sc.state_code);
+    const pal = getStatePalette(sc.state_code, sc.theme);
     const code = escapeSvgText(sc.state_code || "US");
     const abbr = escapeSvgText(sc.agency_abbr || (sc.state_code + " VA"));
     const stName = escapeSvgText((sc.state_name || "State") + " Veterans' Affairs");
@@ -1183,7 +1224,7 @@
   }
 
   function buildStateSealDataUri(sc) {
-    const pal = getStatePalette(sc.state_code);
+    const pal = getStatePalette(sc.state_code, sc.theme);
     const code = escapeSvgText(sc.state_code || "US");
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">' +
@@ -1201,35 +1242,53 @@
 
   function syncStateChrome() {
     const sc = getStateConfig();
+    const prof = getActiveProfile();
+    const isSuperAdmin = prof && prof.role_group === "super_admin";
     const homesList = (state.data && state.data.homes) || [];
 
-    // Dynamically update header logo, footer seal & browser favicon per selected state
+    // Reconfigure entire portal color scheme dynamically from active state theme
+    applyStateTheme(sc);
+
+    // State Config header pill is strictly visible ONLY to Super Admin
+    const stateConfigBtn = document.getElementById("vc-state-config-btn");
+    if (stateConfigBtn) stateConfigBtn.hidden = !isSuperAdmin;
+
+    // Update synthetic sandbox banner to reflect active state
+    const bannerTxt = document.getElementById("vc-synthetic-banner-text");
+    if (bannerTxt) {
+      bannerTxt.textContent =
+        "PROTOTYPE SANDBOX · 100% SYNTHETIC ILLUSTRATIVE DATA · NOT AN OFFICIAL STATE OF " +
+        String(sc.state_name || "ILLINOIS").toUpperCase() +
+        " SYSTEM";
+    }
+
+    // Dynamically update header logo, footer seal & browser favicon per selected state (supporting uploaded custom logos!)
     const headerLogo = document.getElementById("vc-header-logo-img");
     const footerSeal = document.getElementById("vc-footer-seal-img");
     const favicon = document.querySelector('link[rel="icon"]');
-    if (sc.state_code === "IL") {
-      if (headerLogo) {
-        headerLogo.src = "/static/img/idva_logo_header.png";
-        headerLogo.alt = "Illinois Department of Veterans' Affairs";
-      }
-      if (footerSeal) {
-        footerSeal.src = "/static/img/idva_seal.png";
-        footerSeal.alt = "Illinois Veterans' Homes Emblem";
-      }
-      if (favicon) favicon.setAttribute("href", "/static/img/idva_seal.png");
-    } else {
-      const logoUri = buildStateHeaderLogoDataUri(sc);
-      const sealUri = buildStateSealDataUri(sc);
-      if (headerLogo) {
-        headerLogo.src = logoUri;
-        headerLogo.alt = sc.agency_name + " Emblem";
-      }
-      if (footerSeal) {
-        footerSeal.src = sealUri;
-        footerSeal.alt = sc.state_name + " Veterans' Homes Seal";
-      }
-      if (favicon) favicon.setAttribute("href", sealUri);
+    const customLogo = sc.theme && sc.theme.logo_url;
+    const customSeal = sc.theme && sc.theme.seal_url;
+
+    const logoSrc = customLogo
+      ? customLogo
+      : sc.state_code === "IL"
+      ? "/static/img/idva_logo_header.png"
+      : buildStateHeaderLogoDataUri(sc);
+    const sealSrc = customSeal
+      ? customSeal
+      : sc.state_code === "IL"
+      ? "/static/img/idva_seal.png"
+      : buildStateSealDataUri(sc);
+
+    if (headerLogo) {
+      headerLogo.src = logoSrc;
+      headerLogo.alt = (sc.agency_name || sc.state_name) + " Emblem";
     }
+    if (footerSeal) {
+      footerSeal.src = sealSrc;
+      footerSeal.alt = sc.state_name + " Veterans' Homes Seal";
+    }
+    if (favicon) favicon.setAttribute("href", sealSrc);
 
     const pillLbl = document.getElementById("vc-state-pill-label");
     if (pillLbl) pillLbl.textContent = sc.state_name + " (" + sc.state_code + ")";
@@ -1275,42 +1334,205 @@
     }
   }
 
-  async function applyStateSelection(stateCode, refreshFromWeb) {
+  function initStateConfigFormFromCfg(cfg) {
+    const pal = getStatePalette(cfg.state_code, cfg.theme);
+    const cinfo = cfg.custom_info || {};
+    state.stateConfigForm = {
+      state_code: cfg.state_code,
+      portal_title: cinfo.portal_title || cfg.portal_title || "VA Unified Care Portal",
+      agency_name: cinfo.agency_name || cfg.agency_name || "",
+      agency_abbr: cinfo.agency_abbr || cfg.agency_abbr || "",
+      tagline: (cfg.theme && cfg.theme.tagline) || cinfo.tagline || "",
+      hq_phone: cinfo.hq_phone || cfg.hq_phone || "",
+      official_url: cinfo.official_url || cfg.official_url || "",
+      admin_notes: cinfo.admin_notes || cfg.admin_notes || "",
+      primary: pal.primary,
+      accent: pal.accent,
+      gold: pal.gold,
+    };
+  }
+
+  async function loadStateConfigPreview(stateCode) {
+    state.stateConfigSelectedCode = stateCode;
     state.stateConfigLoading = true;
     renderScreen();
     try {
-      const resp = await apiPost("/api/config/state", {
-        state_code: stateCode,
-        refresh_from_web: Boolean(refreshFromWeb),
-      });
-      if (!resp.ok || !resp.data || !resp.data.state) {
-        showToast((resp.data && (resp.data.detail || resp.data.error)) || "Could not load state configuration.");
-        return;
+      const resp = await apiGet("/api/config/state/preview/" + encodeURIComponent(stateCode));
+      if (resp.ok && resp.data && resp.data.state_config) {
+        state.stateConfigPreview = resp.data.state_config;
+        initStateConfigFormFromCfg(resp.data.state_config);
       }
-      state.data = resp.data.state;
-      const homes = state.data.homes || [];
-      if (homes.length) state.activeHomeId = homes[0].id;
-      state.stateConfigOpen = false;
-      state.stateConfigSelectedCode = "";
-      updateRailAndTopbar();
-      renderScreen();
-      const sc = getStateConfig();
-      const srcLabel = sc.source_mode === "live_web_grounded" ? " (live public .gov research)" : "";
-      showToast("Rebuilt portal for " + sc.state_name + " — " + homes.length + " Veterans' " + (homes.length === 1 ? "Home" : "Homes") + " loaded" + srcLabel + ".");
     } catch (err) {
-      showToast("Unable to switch state right now. Please try again.");
+      // Keep fallback
     } finally {
       state.stateConfigLoading = false;
       renderScreen();
     }
   }
 
-  function renderStateConfigModal(container) {
-    const sc = getStateConfig();
+  async function applyStateSelection(stateCode, refreshFromWeb, useDiscover) {
+    state.stateConfigLoading = true;
+    renderScreen();
+    try {
+      const form = state.stateConfigForm && state.stateConfigForm.state_code === stateCode ? state.stateConfigForm : null;
+      const customInfo = form
+        ? {
+            portal_title: form.portal_title,
+            agency_name: form.agency_name,
+            agency_abbr: form.agency_abbr,
+            tagline: form.tagline,
+            hq_phone: form.hq_phone,
+            official_url: form.official_url,
+            admin_notes: form.admin_notes,
+            primary: form.primary,
+            accent: form.accent,
+            gold: form.gold,
+          }
+        : undefined;
+      const endpoint = useDiscover ? "/api/config/state/discover" : "/api/config/state";
+      const resp = await apiPost(endpoint, {
+        state_code: stateCode,
+        refresh_from_web: Boolean(refreshFromWeb),
+        custom_info: customInfo,
+      });
+      if (!resp.ok || !resp.data || !resp.data.state) {
+        showToast((resp.data && (resp.data.detail || resp.data.error)) || "Could not reconfigure state.");
+        return;
+      }
+      state.data = resp.data.state;
+      state.stateConfigPreview = resp.data.state_config || state.data.state_config;
+      initStateConfigFormFromCfg(state.stateConfigPreview);
+      const homes = state.data.homes || [];
+      if (homes.length) state.activeHomeId = homes[0].id;
+      state.bqAgentResult = null;
+      updateRailAndTopbar();
+      renderScreen();
+      const sc = getStateConfig();
+      showToast(
+        "Reconfigured entire portal for " +
+          sc.state_name +
+          " (" +
+          sc.agency_abbr +
+          ") — branding, theme colors, logo & " +
+          homes.length +
+          " Veterans' " +
+          (homes.length === 1 ? "Home" : "Homes") +
+          " updated."
+      );
+    } catch (err) {
+      showToast("Unable to reconfigure state right now. Please try again.");
+    } finally {
+      state.stateConfigLoading = false;
+      renderScreen();
+    }
+  }
+
+  async function uploadStateDocFile(stateCode, file, docRole) {
+    if (!file) return;
+    state.stateConfigUploading = true;
+    renderScreen();
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("state_code", stateCode);
+      fd.append("doc_role", docRole || "policy");
+      const r = await fetch("/api/config/state/documents", { method: "POST", body: fd });
+      const data = await r.json().catch(function () { return {}; });
+      if (!r.ok || !data.ok) {
+        showToast(data.detail || "Unable to upload state document.");
+        return;
+      }
+      state.stateConfigPreview = data.state_config;
+      if (getStateConfig().state_code === stateCode && state.data) {
+        state.data.state_config = data.state_config;
+        syncStateChrome();
+      }
+      initStateConfigFormFromCfg(data.state_config);
+      showToast("Uploaded " + file.name + " for " + stateCode + ".");
+    } catch (err) {
+      showToast("Document upload failed.");
+    } finally {
+      state.stateConfigUploading = false;
+      renderScreen();
+    }
+  }
+
+  async function deleteStateDocFile(stateCode, docId) {
+    try {
+      const r = await fetch(
+        "/api/config/state/documents/" + encodeURIComponent(docId) + "?state_code=" + encodeURIComponent(stateCode),
+        { method: "DELETE" }
+      );
+      const data = await r.json().catch(function () { return {}; });
+      if (!r.ok || !data.ok) {
+        showToast(data.detail || "Unable to remove document.");
+        return;
+      }
+      state.stateConfigPreview = data.state_config;
+      if (getStateConfig().state_code === stateCode && state.data) {
+        state.data.state_config = data.state_config;
+        syncStateChrome();
+      }
+      showToast("Removed state document.");
+      renderScreen();
+    } catch (err) {
+      showToast("Could not delete document.");
+    }
+  }
+
+  // =========================================================================
+  // SUPER ADMIN ONLY: Dedicated Multi-State Configuration & Branding Page
+  // =========================================================================
+  function renderStateConfigScreen(main) {
+    const prof = getActiveProfile();
+    if (!prof || prof.role_group !== "super_admin") {
+      main.appendChild(
+        el("section", { class: "vc-card vc-stack-sm", style: "max-width:640px; margin:24px auto; text-align:center;" }, [
+          icon("lock", "text-error"),
+          el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Super Admin Access Required" }),
+          el("p", {
+            class: "font-body text-body-md text-muted",
+            style: "margin:0;",
+            text: "Multi-state configuration, state document ingestion, and portal-wide theme reconfiguration are restricted to Platform Super Admins.",
+          }),
+          el("button", {
+            type: "button",
+            class: "vc-btn vc-btn-primary",
+            style: "align-self:center;",
+            text: "Return to Home",
+            onClick: function () { navigateTo(prof.default_screen || "home"); },
+          }),
+        ])
+      );
+      return;
+    }
+
+    const activeSc = getStateConfig();
+    const selectedCode = state.stateConfigSelectedCode || activeSc.state_code;
+    const previewSc =
+      state.stateConfigPreview && state.stateConfigPreview.state_code === selectedCode
+        ? state.stateConfigPreview
+        : activeSc.state_code === selectedCode
+        ? activeSc
+        : activeSc;
+
+    if (!state.stateConfigForm || state.stateConfigForm.state_code !== previewSc.state_code) {
+      initStateConfigFormFromCfg(previewSc);
+    }
+    const form = state.stateConfigForm;
+    const pal = getStatePalette(previewSc.state_code, {
+      primary: form.primary,
+      primary_dark: (previewSc.theme && previewSc.theme.primary_dark) || form.primary,
+      accent: form.accent,
+      gold: form.gold,
+    });
+    const previewLogoSrc =
+      (previewSc.theme && previewSc.theme.logo_url) ||
+      (previewSc.state_code === "IL" ? "/static/img/idva_logo_header.png" : buildStateHeaderLogoDataUri(previewSc));
+    const uploadedDocs = previewSc.uploaded_documents || [];
     const allStates = (state.data && state.data.available_states) || [];
-    const selectedCode = state.stateConfigSelectedCode || sc.state_code;
     const query = (state.stateConfigSearch || "").trim().toLowerCase();
-    const filtered = allStates.filter(function (s) {
+    const filteredStates = allStates.filter(function (s) {
       if (!query) return true;
       return (
         s.name.toLowerCase().includes(query) ||
@@ -1319,181 +1541,374 @@
       );
     });
 
-    const backdrop = el(
-      "div",
-      {
-        class: "vc-modal-backdrop",
-        role: "dialog",
-        "aria-modal": "true",
-        "aria-label": "Configure State Veterans Homes Portal",
-        onClick: function (e) {
-          if (e.target === backdrop && !state.stateConfigLoading) {
-            state.stateConfigOpen = false;
-            renderScreen();
-          }
+    // 1. Live State Branding Preview Hero Banner
+    main.appendChild(
+      el(
+        "section",
+        {
+          class: "vc-sa-hero",
+          style: "background:" + pal.hero_gradient + ";",
+          "aria-label": "Selected state branding preview",
         },
-      },
-      [
-        el("div", { class: "vc-modal-sheet", style: "max-width:780px;" }, [
-          el("div", { class: "vc-modal-head" }, [
-            el("div", { class: "vc-stack-xs" }, [
-              el("span", { class: "font-title text-title-lg", style: "color:#ffffff;", text: "State Configuration — Multi-State Portal Rebuilder" }),
-              el("span", {
-                class: "font-body text-body-sm",
-                style: "color:rgba(255,255,255,0.88);",
-                text: "Select any U.S. state to load its State Veterans' Homes, eligibility rules, fee policies, and public .gov documents.",
-              }),
-            ]),
-            el(
-              "button",
-              {
-                type: "button",
-                class: "vc-drawer-close",
-                "aria-label": "Close state configuration",
-                disabled: state.stateConfigLoading,
-                onClick: function () {
-                  state.stateConfigOpen = false;
-                  renderScreen();
-                },
-              },
-              [icon("close")]
-            ),
-          ]),
-          el("div", { class: "vc-modal-body vc-stack-sm", style: "gap:14px;" }, [
-            // Active state summary card with public .gov policy & source links
-            el("div", { class: "vc-card-low vc-stack-xs", style: "gap:6px;" }, [
-              el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:6px;" }, [
-                el("strong", { class: "font-title text-title-md text-on-surface", text: "Active State: " + sc.state_name + " (" + sc.state_code + ") — " + sc.agency_name }),
-                pill(
-                  sc.source_mode === "live_web_grounded"
-                    ? "Live .gov Grounded"
-                    : sc.source_mode === "cached_web_grounded"
-                    ? "Cached .gov Research"
-                    : "Verified Pack",
-                  "success",
-                  "verified"
-                ),
-              ]),
-              sc.eligibility_summary
-                ? el("p", { class: "font-body text-body-sm text-muted", style: "margin:0;", text: sc.eligibility_summary })
-                : null,
-              (sc.sources || []).length
-                ? el(
-                    "div",
-                    { class: "vc-row", style: "gap:8px; flex-wrap:wrap; margin-top:2px;" },
-                    sc.sources.map(function (src) {
-                      return el(
-                        "a",
-                        {
-                          href: src.url,
-                          target: "_blank",
-                          rel: "noopener noreferrer",
-                          class: "vc-pill neutral",
-                          style: "text-decoration:none; font-size:11.5px;",
-                        },
-                        [icon("open_in_new", "text-primary"), el("span", { text: src.title || src.url })]
-                      );
-                    })
-                  )
-                : null,
-            ]),
-
-            // Search input + Live Web Research toggle
-            el("div", { class: "vc-row-between", style: "gap:10px; flex-wrap:wrap;" }, [
-              el("input", {
-                type: "search",
-                class: "vc-input",
-                style: "flex:1; min-width:220px;",
-                placeholder: "Search any of the 50 U.S. states (e.g. Texas, California, Florida, Ohio)...",
-                value: state.stateConfigSearch || "",
-                onInput: function (e) {
-                  state.stateConfigSearch = e.target.value;
-                  renderScreen();
-                },
-              }),
-              el("label", { class: "vc-row", style: "gap:6px; cursor:pointer; font-size:12.5px;" }, [
-                el("input", {
-                  type: "checkbox",
-                  checked: Boolean(state.stateConfigRefreshWeb),
-                  onChange: function (e) {
-                    state.stateConfigRefreshWeb = e.target.checked;
-                  },
-                }),
-                el("span", { class: "font-label text-label-sm text-on-surface", text: "Refresh live from public .gov web" }),
-              ]),
-            ]),
-
-            // 50-state grid
+        [
+          el("div", { class: "vc-row", style: "gap:16px; align-items:center; flex:1; min-width:260px;" }, [
             el(
               "div",
-              { class: "vc-state-grid", role: "listbox", "aria-label": "Select U.S. State" },
-              filtered.map(function (st) {
-                const isSel = st.code === selectedCode;
-                const badgeTxt = st.pack_status === "curated" ? "Instant" : st.pack_status === "cached_web" ? "Cached .gov" : "Live Search";
-                return el(
-                  "button",
-                  {
-                    type: "button",
-                    class: "vc-state-tile" + (isSel ? " active" : ""),
-                    disabled: state.stateConfigLoading,
-                    onClick: function () {
-                      state.stateConfigSelectedCode = st.code;
-                      renderScreen();
-                    },
-                  },
-                  [
-                    el("div", { class: "vc-row-between", style: "width:100%;" }, [
-                      el("strong", { class: "font-title text-title-sm", text: st.name }),
-                      el("span", { class: "font-mono text-mono-sm text-primary", style: "font-size:11px;", text: st.code }),
-                    ]),
-                    el("span", { class: "font-body text-body-sm text-muted", style: "font-size:11px;", text: badgeTxt }),
-                  ]
-                );
-              })
-            ),
-
-            // Footer actions
-            el("div", { class: "vc-row-between", style: "padding-top:8px; border-top:1px solid var(--vc-outline-variant);" }, [
-              el("span", {
-                class: "font-body text-body-sm text-muted",
-                text: state.stateConfigLoading
-                  ? "Researching public .gov sources & rebuilding screens for " + selectedCode + "…"
-                  : "Selected: " + selectedCode + " — all screens, homes, eligibility & Ask ValorCare will rebuild.",
-              }),
-              el("div", { class: "vc-row", style: "gap:8px;" }, [
-                el("button", {
-                  type: "button",
-                  class: "vc-btn vc-btn-outline vc-btn-sm",
-                  disabled: state.stateConfigLoading,
-                  text: "Cancel",
-                  onClick: function () {
-                    state.stateConfigOpen = false;
-                    renderScreen();
-                  },
+              {
+                style: "background:rgba(255,255,255,0.95); padding:8px 12px; border-radius:14px; display:flex; align-items:center; box-shadow:0 6px 18px rgba(0,0,0,0.18);",
+              },
+              [
+                el("img", {
+                  src: previewLogoSrc,
+                  alt: previewSc.agency_name + " Logo Preview",
+                  style: "height:42px; max-width:210px; object-fit:contain;",
                 }),
-                el(
-                  "button",
-                  {
-                    type: "button",
-                    id: "vc-apply-state-btn",
-                    class: "vc-btn vc-btn-primary",
-                    disabled: state.stateConfigLoading,
-                    onClick: function () {
-                      applyStateSelection(selectedCode, state.stateConfigRefreshWeb);
-                    },
-                  },
-                  [
-                    icon(state.stateConfigLoading ? "hourglass_top" : "auto_awesome"),
-                    el("span", { text: state.stateConfigLoading ? "Rebuilding Portal…" : "Apply & Rebuild for " + selectedCode }),
-                  ]
-                ),
+              ]
+            ),
+            el("div", { class: "vc-stack-xs", style: "gap:3px;" }, [
+              el("div", { class: "vc-row", style: "gap:8px; flex-wrap:wrap;" }, [
+                el("span", {
+                  class: "vc-sa-swatch",
+                  text: "SUPER ADMIN • PORTAL-WIDE CONFIG",
+                }),
+                activeSc.state_code === previewSc.state_code
+                  ? el("span", { class: "vc-sa-swatch", style: "background:rgba(22,163,74,0.35);", text: "● LIVE ACTIVE STATE" })
+                  : el("span", { class: "vc-sa-swatch", style: "background:rgba(245,158,11,0.35);", text: "PREVIEWING " + previewSc.state_code }),
               ]),
+              el("h2", {
+                class: "font-headline text-headline-lg",
+                style: "margin:0; color:#ffffff;",
+                text: previewSc.state_name + " (" + previewSc.state_code + ") — " + (form.agency_name || previewSc.agency_name),
+              }),
+              el("span", {
+                class: "font-body text-body-sm",
+                style: "color:rgba(255,255,255,0.9);",
+                text: form.tagline || (previewSc.theme && previewSc.theme.tagline) || "Serving State Veterans & Military Families",
+              }),
+            ]),
+          ]),
+          el("div", { class: "vc-stack-xs", style: "align-items:flex-end; gap:8px;" }, [
+            el("div", { class: "vc-sa-swatch-row" }, [
+              el("span", { class: "vc-sa-swatch" }, [
+                el("span", { class: "vc-sa-swatch-dot", style: "background:" + form.primary + ";" }),
+                el("span", { text: "Primary " + form.primary }),
+              ]),
+              el("span", { class: "vc-sa-swatch" }, [
+                el("span", { class: "vc-sa-swatch-dot", style: "background:" + form.accent + ";" }),
+                el("span", { text: "Accent " + form.accent }),
+              ]),
+              el("span", { class: "vc-sa-swatch" }, [
+                el("span", { class: "vc-sa-swatch-dot", style: "background:" + form.gold + ";" }),
+                el("span", { text: "Gold " + form.gold }),
+              ]),
+            ]),
+            el("div", { class: "vc-row", style: "gap:8px; flex-wrap:wrap;" }, [
+              el(
+                "button",
+                {
+                  type: "button",
+                  id: "vc-sa-discover-btn",
+                  class: "vc-btn",
+                  style: "background:#ffffff; color:#0f172a; font-weight:700;",
+                  disabled: state.stateConfigLoading,
+                  onClick: function () {
+                    applyStateSelection(previewSc.state_code, true, true);
+                  },
+                },
+                [
+                  icon(state.stateConfigLoading ? "hourglass_top" : "auto_awesome"),
+                  el("span", {
+                    text: state.stateConfigLoading
+                      ? "Discovering & Reconfiguring…"
+                      : "AI Discover Branding & Reconfigure Portal",
+                  }),
+                ]
+              ),
+              el(
+                "button",
+                {
+                  type: "button",
+                  id: "vc-apply-state-btn",
+                  class: "vc-btn",
+                  style: "background:rgba(15,23,42,0.34); color:#ffffff; border:1px solid rgba(255,255,255,0.4);",
+                  disabled: state.stateConfigLoading,
+                  onClick: function () {
+                    applyStateSelection(previewSc.state_code, false, false);
+                  },
+                },
+                [icon("check_circle"), el("span", { text: "Save & Activate " + previewSc.state_code })]
+              ),
+            ]),
+          ]),
+        ]
+      )
+    );
+
+    // 2. Two-Column Super Admin Workspace: Left = 50-State Selector, Right = State Info + Docs + Branding
+    const fileInput = el("input", {
+      type: "file",
+      id: "vc-sa-doc-file",
+      hidden: true,
+      accept: ".pdf,.txt,.md,.json,.csv,.png,.jpg,.jpeg,.svg,.webp",
+      onChange: function (e) {
+        const f = e.target.files && e.target.files[0];
+        if (f) uploadStateDocFile(previewSc.state_code, f, state.stateConfigDocRole);
+        e.target.value = "";
+      },
+    });
+
+    main.appendChild(
+      el("section", { class: "vc-grid-12" }, [
+        // LEFT COLUMN (5 cols): 50-State Selector
+        el("div", { class: "vc-card vc-span-5 vc-stack-sm" }, [
+          el("div", { class: "vc-row-between" }, [
+            el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+              el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "1. Select U.S. State" }),
+              el("span", { class: "font-body text-body-sm text-muted", text: "Choose any of the 50 states to inspect, customize, or reconfigure the portal." }),
+            ]),
+            pill("50 States", "secondary"),
+          ]),
+          el("input", {
+            type: "search",
+            class: "vc-input",
+            placeholder: "Filter states (e.g. Texas, California, Florida, Ohio)...",
+            value: state.stateConfigSearch || "",
+            onInput: function (e) {
+              state.stateConfigSearch = e.target.value;
+              renderScreen();
+            },
+          }),
+          el(
+            "div",
+            { class: "vc-state-grid", style: "max-height:460px; overflow-y:auto;", role: "listbox", "aria-label": "Select U.S. State" },
+            filteredStates.map(function (st) {
+              const isSel = st.code === previewSc.state_code;
+              const isLive = st.code === activeSc.state_code;
+              return el(
+                "button",
+                {
+                  type: "button",
+                  class: "vc-state-tile" + (isSel ? " active" : ""),
+                  disabled: state.stateConfigLoading,
+                  onClick: function () {
+                    loadStateConfigPreview(st.code);
+                  },
+                },
+                [
+                  el("div", { class: "vc-row-between", style: "width:100%;" }, [
+                    el("div", { class: "vc-row", style: "gap:6px;" }, [
+                      el("span", {
+                        style:
+                          "width:10px; height:10px; border-radius:999px; display:inline-block; background:" +
+                          (st.primary_color || "#005180") +
+                          "; border:1.5px solid " +
+                          (st.accent_color || "#C3371E") +
+                          ";",
+                      }),
+                      el("strong", { class: "font-title text-title-sm", text: st.name }),
+                    ]),
+                    el("span", { class: "font-mono text-mono-sm text-primary", style: "font-size:11px;", text: st.code }),
+                  ]),
+                  el("span", {
+                    class: "font-body text-body-sm text-muted",
+                    style: "font-size:11px;",
+                    text: isLive ? "● Active Portal State" : st.pack_status === "curated" ? "Verified Pack" : "Live .gov Discovery",
+                  }),
+                ]
+              );
+            })
+          ),
+        ]),
+
+        // RIGHT COLUMN (7 cols): State-Specific Info, Color Scheme & Document/Logo Uploads
+        el("div", { class: "vc-stack-sm vc-span-7" }, [
+          // Card A: State-Specific Information & Brand Color Scheme
+          el("div", { class: "vc-card vc-stack-sm" }, [
+            el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+              el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+                el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "2. State Information & Brand Theme" }),
+                el("span", { class: "font-body text-body-sm text-muted", text: "Customize agency info, notes/statutes, and color scheme — or let AI discover them automatically." }),
+              ]),
+              pill(
+                previewSc.source_mode === "live_web_grounded" ? "Live .gov Grounded" : "State Pack Ready",
+                "success",
+                "verified"
+              ),
+            ]),
+            el("div", { class: "vc-grid-2", style: "gap:10px;" }, [
+              el("label", { class: "vc-stack-xs", style: "gap:4px;" }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: "Portal Title" }),
+                el("input", {
+                  type: "text",
+                  class: "vc-input",
+                  value: form.portal_title,
+                  onInput: function (e) { form.portal_title = e.target.value; },
+                }),
+              ]),
+              el("label", { class: "vc-stack-xs", style: "gap:4px;" }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: "State Agency Name" }),
+                el("input", {
+                  type: "text",
+                  class: "vc-input",
+                  value: form.agency_name,
+                  onInput: function (e) { form.agency_name = e.target.value; },
+                }),
+              ]),
+              el("label", { class: "vc-stack-xs", style: "gap:4px;" }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: "Agency Tagline / Motto" }),
+                el("input", {
+                  type: "text",
+                  class: "vc-input",
+                  value: form.tagline,
+                  onInput: function (e) { form.tagline = e.target.value; },
+                }),
+              ]),
+              el("label", { class: "vc-stack-xs", style: "gap:4px;" }, [
+                el("span", { class: "font-label text-label-sm text-muted", text: "Official .gov Phone & URL" }),
+                el("input", {
+                  type: "text",
+                  class: "vc-input",
+                  value: form.hq_phone,
+                  onInput: function (e) { form.hq_phone = e.target.value; },
+                }),
+              ]),
+            ]),
+            el("label", { class: "vc-stack-xs", style: "gap:4px;" }, [
+              el("span", { class: "font-label text-label-sm text-muted", text: "State-Specific Context, Eligibility Rules & Branding Notes (used by AI Discovery)" }),
+              el("textarea", {
+                class: "vc-input",
+                rows: "3",
+                placeholder: "Add state-specific residency rules, fee exemptions, special homes, or official brand hex codes (e.g. #002868, #BF0A30)...",
+                text: form.admin_notes,
+                onInput: function (e) { form.admin_notes = e.target.value; },
+              }),
+            ]),
+            el("div", { class: "vc-grid-3", style: "gap:10px;" }, [
+              el("div", { class: "vc-color-input-wrap" }, [
+                el("input", {
+                  type: "color",
+                  value: form.primary,
+                  "aria-label": "Primary state color",
+                  onInput: function (e) { form.primary = e.target.value.toUpperCase(); renderScreen(); },
+                }),
+                el("div", { class: "vc-stack-xs", style: "gap:0;" }, [
+                  el("span", { class: "font-label text-label-sm text-on-surface", text: "Primary" }),
+                  el("span", { class: "font-mono text-mono-sm text-muted", text: form.primary }),
+                ]),
+              ]),
+              el("div", { class: "vc-color-input-wrap" }, [
+                el("input", {
+                  type: "color",
+                  value: form.accent,
+                  "aria-label": "Accent state color",
+                  onInput: function (e) { form.accent = e.target.value.toUpperCase(); renderScreen(); },
+                }),
+                el("div", { class: "vc-stack-xs", style: "gap:0;" }, [
+                  el("span", { class: "font-label text-label-sm text-on-surface", text: "Accent" }),
+                  el("span", { class: "font-mono text-mono-sm text-muted", text: form.accent }),
+                ]),
+              ]),
+              el("div", { class: "vc-color-input-wrap" }, [
+                el("input", {
+                  type: "color",
+                  value: form.gold,
+                  "aria-label": "Emblem gold color",
+                  onInput: function (e) { form.gold = e.target.value.toUpperCase(); renderScreen(); },
+                }),
+                el("div", { class: "vc-stack-xs", style: "gap:0;" }, [
+                  el("span", { class: "font-label text-label-sm text-on-surface", text: "Emblem Gold" }),
+                  el("span", { class: "font-mono text-mono-sm text-muted", text: form.gold }),
+                ]),
+              ]),
+            ]),
+          ]),
+
+          // Card B: State Documents & Official Logo/Seal Upload
+          el("div", { class: "vc-card vc-stack-sm" }, [
+            el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+              el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+                el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "3. State Documents, Policies & Logo Upload" }),
+                el("span", { class: "font-body text-body-sm text-muted", text: "Upload state statutes, admissions guides (PDF/TXT/MD), or official state logo/seal (PNG/SVG)." }),
+              ]),
+              pill(uploadedDocs.length + " Uploaded", uploadedDocs.length ? "success" : "neutral"),
+            ]),
+            fileInput,
+            el("div", { class: "vc-sa-dropzone" }, [
+              el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:10px;" }, [
+                el("div", { class: "vc-row", style: "gap:8px; flex-wrap:wrap;" }, [
+                  el(
+                    "select",
+                    {
+                      class: "vc-select",
+                      "aria-label": "Document type",
+                      value: state.stateConfigDocRole,
+                      onChange: function (e) { state.stateConfigDocRole = e.target.value; },
+                    },
+                    [
+                      el("option", { value: "policy", text: "State Policy / Statute Document (PDF/TXT/MD)" }),
+                      el("option", { value: "branding", text: "State Branding / Color Guide (PDF/TXT/MD)" }),
+                      el("option", { value: "logo", text: "Official State Header Logo (PNG/SVG/JPG)" }),
+                      el("option", { value: "seal", text: "Official State Footer Seal (PNG/SVG/JPG)" }),
+                    ]
+                  ),
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      class: "vc-btn vc-btn-primary vc-btn-sm",
+                      disabled: state.stateConfigUploading,
+                      onClick: function () { fileInput.click(); },
+                    },
+                    [
+                      icon(state.stateConfigUploading ? "hourglass_top" : "upload_file"),
+                      el("span", { text: state.stateConfigUploading ? "Uploading…" : "Upload Document / Logo" }),
+                    ]
+                  ),
+                ]),
+                el("span", { class: "font-mono text-mono-sm text-muted", text: "Max 15 MB • Auto-extracted for AI Discovery" }),
+              ]),
+              uploadedDocs.length
+                ? el(
+                    "div",
+                    { class: "vc-stack-xs", style: "gap:6px;" },
+                    uploadedDocs.map(function (doc) {
+                      return el("div", { class: "vc-sa-doc-row" }, [
+                        el("div", { class: "vc-row", style: "gap:10px; min-width:0; flex:1;" }, [
+                          icon(doc.is_image ? "image" : "description", "text-primary"),
+                          el("div", { class: "vc-stack-xs", style: "gap:1px; min-width:0;" }, [
+                            el("strong", { class: "font-title text-title-sm text-on-surface truncate", text: doc.filename }),
+                            el("span", { class: "font-body text-body-sm text-muted truncate", text: doc.doc_role.toUpperCase() + " • " + (doc.text_preview || "") }),
+                          ]),
+                        ]),
+                        el("div", { class: "vc-row", style: "gap:6px; flex-shrink:0;" }, [
+                          el("a", {
+                            href: doc.url,
+                            target: "_blank",
+                            rel: "noopener noreferrer",
+                            class: "vc-btn vc-btn-outline vc-btn-sm",
+                            style: "text-decoration:none;",
+                            text: "View",
+                          }),
+                          el("button", {
+                            type: "button",
+                            class: "vc-btn vc-btn-outline vc-btn-sm",
+                            style: "color:var(--vc-error);",
+                            text: "Remove",
+                            onClick: function () { deleteStateDocFile(previewSc.state_code, doc.id); },
+                          }),
+                        ]),
+                      ]);
+                    })
+                  )
+                : el("span", {
+                    class: "font-body text-body-sm text-muted",
+                    text: "No custom state documents uploaded yet for " + previewSc.state_name + ". Upload a policy PDF, branding guide, or official logo to enrich portal reconfiguration.",
+                  }),
             ]),
           ]),
         ]),
-      ]
+      ])
     );
-    container.appendChild(backdrop);
   }
 
   function updateRailAndTopbar() {
@@ -1683,10 +2098,16 @@
         pillTone: isGuestOrFamily ? "success" : Number(badges.open_shifts_count || 0) > 0 ? "warning" : "success",
       },
       executive: {
-        title: "IDVA Statewide Executive Dashboard",
-        sub: "Director Terry Prince • Data & Operational Oversight Across All 5 Illinois Veterans' Homes",
-        pillText: "All 5 Homes Reporting",
+        title: (sc.agency_abbr || sc.state_code) + " Statewide Executive Dashboard",
+        sub: (sc.agency_name || "State Veterans' Affairs") + " • Graphical Analytics, BigQuery Data Agent & Operational Oversight",
+        pillText: "All " + homesCount + " Homes Reporting",
         pillTone: "success",
+      },
+      state_config: {
+        title: "Multi-State Configuration & Branding Studio",
+        sub: "Super Admin Only • Select state, upload state documents/logos, auto-discover branding & reconfigure entire portal",
+        pillText: "Super Admin Only",
+        pillTone: "tertiary",
       },
     };
 
@@ -1749,6 +2170,9 @@
       case "executive":
         renderExecutiveScreen(main);
         break;
+      case "state_config":
+        renderStateConfigScreen(main);
+        break;
       default:
         renderHomeScreen(main);
     }
@@ -1759,10 +2183,6 @@
 
     if (state.profileSwitcherOpen) {
       renderProfileSwitcherModal(main);
-    }
-
-    if (state.stateConfigOpen) {
-      renderStateConfigModal(main);
     }
   }
 
@@ -1789,8 +2209,13 @@
       },
       {
         title: "Administration & Executive Leadership",
-        sub: "Home admissions operations or Director Prince's data-first statewide Executive Dashboard",
+        sub: "Home admissions operations or data-first statewide Executive Dashboard with BigQuery Data Agent",
         filter: function (p) { return p.role_group === "admin" || p.role_group === "executive"; },
+      },
+      {
+        title: "Platform Super Admin (Exclusive Multi-State Config)",
+        sub: "Configure active state, upload state documents/logos, discover branding & reconfigure entire portal",
+        filter: function (p) { return p.role_group === "super_admin"; },
       },
       {
         title: "Signed-In Family Member (Privacy-Scoped)",
@@ -7635,62 +8060,476 @@
     container.appendChild(backdrop);
   }
 
-  function renderExecutiveScreen(main) {
-    const sw = state.data.statewide_summary;
-    const homes = state.data.homes;
-    const feed = state.data.operational_feed;
-    const rbac = state.data.rbac;
-    const alert = state.data.benefit_alert;
-    const binder = state.data.survey_binder;
-    const pol = state.data.policy_comparison;
-    const billPaused = alert.billing_status === "PAUSED_NOTICE_QUEUED";
-    const dailyPerDiemStr = "$" + Number(sw.est_daily_va_per_diem_usd || (sw.occupied * 141)).toLocaleString("en-US");
-    const floorWatchCount = sw.homes_near_90_floor != null ? sw.homes_near_90_floor : 0;
+  function buildExecutiveOccupancyBarSvg(homes) {
+    const rowH = 44;
+    const padTop = 26;
+    const padBottom = 26;
+    const leftW = 148;
+    const rightW = 78;
+    const chartW = 340;
+    const totalW = leftW + chartW + rightW;
+    const totalH = padTop + homes.length * rowH + padBottom;
+    const floorX = leftW + Math.round(chartW * 0.9);
 
-    // 1. Clean 4-KPI Statewide Strip (with fiscal VA per-diem, 90% floor watch & fall rate)
-    main.appendChild(
-      el("section", { class: "vc-grid-4", "aria-label": "Statewide KPIs" }, [
-        el("article", { class: "vc-card", style: "gap:6px;" }, [
-          el("span", { class: "font-label text-label-md text-muted", text: "Statewide Occupancy" }),
-          el("div", { class: "vc-row-between" }, [
-            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.occupied + " / " + sw.capacity }),
-            pill(sw.occupancy_pct + "%", "secondary"),
+    let rowsSvg = "";
+    homes.forEach(function (h, idx) {
+      const y = padTop + idx * rowH;
+      const pct = h.capacity ? Math.min(100, (h.occupied / h.capacity) * 100) : 0;
+      const barW = Math.max(8, Math.round((pct / 100) * chartW));
+      const cushion = h.beds_above_90_floor != null ? h.beds_above_90_floor : (h.occupied - Math.ceil(h.capacity * 0.9));
+      const gradId = cushion >= 3 ? "execGradGreen" : cushion >= 1 ? "execGradAmber" : "execGradRed";
+      const label = escapeSvgText((h.short_name || h.full_name || "Home").slice(0, 18));
+      const valText = pct.toFixed(1) + "% (" + h.occupied + "/" + h.capacity + ")";
+      rowsSvg +=
+        '<g class="vc-exec-bar-row" data-home-id="' + escapeSvgText(h.id) + '" style="cursor:pointer;">' +
+        '<text x="' + (leftW - 10) + '" y="' + (y + 22) + '" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">' + label + "</text>" +
+        '<rect x="' + leftW + '" y="' + (y + 7) + '" width="' + chartW + '" height="22" rx="11" fill="#e2e8f0" opacity="0.65"/>' +
+        '<rect x="' + leftW + '" y="' + (y + 7) + '" width="' + barW + '" height="22" rx="11" fill="url(#' + gradId + ')"/>' +
+        '<text x="' + (leftW + chartW + 8) + '" y="' + (y + 22) + '" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#1e293b">' + escapeSvgText(valText) + "</text>" +
+        "</g>";
+    });
+
+    return (
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + totalW + " " + totalH + '" style="width:100%; height:auto; display:block;">' +
+      "<defs>" +
+      '<linearGradient id="execGradGreen" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#059669"/><stop offset="100%" stop-color="#14b8a6"/></linearGradient>' +
+      '<linearGradient id="execGradAmber" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#d97706"/><stop offset="100%" stop-color="#f59e0b"/></linearGradient>' +
+      '<linearGradient id="execGradRed" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#dc2626"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient>' +
+      "</defs>" +
+      rowsSvg +
+      '<line x1="' + floorX + '" y1="' + (padTop - 8) + '" x2="' + floorX + '" y2="' + (totalH - padBottom + 4) + '" stroke="#dc2626" stroke-width="2" stroke-dasharray="5,4"/>' +
+      '<rect x="' + (floorX - 54) + '" y="2" width="108" height="18" rx="9" fill="#fee2e2"/>' +
+      '<text x="' + floorX + '" y="14.5" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="10.5" font-weight="800" fill="#b91c1c">90% VA Floor</text>' +
+      "</svg>"
+    );
+  }
+
+  function buildExecutiveCareMixDonutSvg(homes) {
+    let skilled = 0;
+    let memory = 0;
+    let indep = 0;
+    homes.forEach(function (h) {
+      const cap = Number(h.capacity || 100);
+      const lvls = (h.care_level_labels || h.care_levels || ["Skilled Nursing"]).map(function (c) { return String(c).toLowerCase(); });
+      const hasMem = lvls.some(function (c) { return c.includes("memory"); });
+      const hasInd = lvls.some(function (c) { return c.includes("independent") || c.includes("domiciliary"); });
+      if (hasMem && hasInd) {
+        skilled += Math.round(cap * 0.55);
+        memory += Math.round(cap * 0.25);
+        indep += Math.max(0, cap - Math.round(cap * 0.55) - Math.round(cap * 0.25));
+      } else if (hasMem) {
+        skilled += Math.round(cap * 0.68);
+        memory += Math.max(0, cap - Math.round(cap * 0.68));
+      } else if (hasInd) {
+        indep += cap;
+      } else {
+        skilled += cap;
+      }
+    });
+    const total = Math.max(1, skilled + memory + indep);
+    const segments = [
+      { label: "Skilled Nursing", val: skilled, color: "#2563eb" },
+      { label: "Memory Care", val: memory, color: "#7c3aed" },
+      { label: "Independent / Domiciliary", val: indep, color: "#0d9488" },
+    ].filter(function (s) { return s.val > 0; });
+
+    const r = 56;
+    const circ = 2 * Math.PI * r;
+    let offset = 0;
+    let arcs = "";
+    segments.forEach(function (seg) {
+      const frac = seg.val / total;
+      const dash = frac * circ;
+      arcs +=
+        '<circle cx="80" cy="80" r="' + r + '" fill="none" stroke="' + seg.color + '" stroke-width="20" ' +
+        'stroke-dasharray="' + dash.toFixed(2) + " " + (circ - dash).toFixed(2) + '" ' +
+        'stroke-dashoffset="' + (-offset).toFixed(2) + '" transform="rotate(-90 80 80)"/>';
+      offset += dash;
+    });
+
+    let legend = "";
+    segments.forEach(function (seg, i) {
+      const ly = 36 + i * 38;
+      const pct = ((seg.val / total) * 100).toFixed(0);
+      legend +=
+        '<rect x="176" y="' + ly + '" width="12" height="12" rx="4" fill="' + seg.color + '"/>' +
+        '<text x="196" y="' + (ly + 10) + '" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">' + escapeSvgText(seg.label) + "</text>" +
+        '<text x="196" y="' + (ly + 26) + '" font-family="ui-monospace,monospace" font-size="11.5" fill="#475569">' + seg.val + " beds (" + pct + "%)</text>";
+    });
+
+    return (
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 385 162" style="width:100%; height:auto; display:block;">' +
+      '<circle cx="80" cy="80" r="' + r + '" fill="none" stroke="#e2e8f0" stroke-width="20"/>' +
+      arcs +
+      '<text x="80" y="76" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="20" font-weight="800" fill="#0f172a">' + total + "</text>" +
+      '<text x="80" y="94" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="10.5" font-weight="600" fill="#64748b">TOTAL BEDS</text>' +
+      legend +
+      "</svg>"
+    );
+  }
+
+  function buildBqInlineBarChartSvg(chartSpec, rows) {
+    if (!chartSpec || !rows || !rows.length) return "";
+    const lk = chartSpec.label_key;
+    const vk = chartSpec.value_key;
+    const unit = chartSpec.unit || "";
+    const slice = rows.slice(0, 7);
+    const maxVal = Math.max(1, ...slice.map(function (r) { return Math.abs(Number(r[vk] || 0)); }));
+    const barColors = ["#2563eb", "#7c3aed", "#059669", "#d97706", "#0891b2", "#db2777", "#4f46e5"];
+    const rowH = 34;
+    const leftW = 136;
+    const chartW = 280;
+    const rightW = 96;
+    const totalW = leftW + chartW + rightW;
+    const totalH = 12 + slice.length * rowH + 8;
+
+    let bars = "";
+    slice.forEach(function (r, i) {
+      const y = 10 + i * rowH;
+      const val = Number(r[vk] || 0);
+      const w = Math.max(6, Math.round((Math.abs(val) / maxVal) * chartW));
+      const lbl = escapeSvgText(String(r[lk] || "Item").slice(0, 18));
+      const fmtVal =
+        unit === "$"
+          ? "$" + val.toLocaleString("en-US")
+          : val.toLocaleString("en-US") + unit;
+      bars +=
+        '<text x="' + (leftW - 8) + '" y="' + (y + 18) + '" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12" font-weight="600" fill="#1e293b">' + lbl + "</text>" +
+        '<rect x="' + leftW + '" y="' + (y + 6) + '" width="' + chartW + '" height="16" rx="8" fill="#e2e8f0" opacity="0.6"/>' +
+        '<rect x="' + leftW + '" y="' + (y + 6) + '" width="' + w + '" height="16" rx="8" fill="' + barColors[i % barColors.length] + '"/>' +
+        '<text x="' + (leftW + chartW + 8) + '" y="' + (y + 18) + '" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#0f172a">' + escapeSvgText(fmtVal) + "</text>";
+    });
+
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + totalW + " " + totalH + '" style="width:100%; height:auto; display:block;">' + bars + "</svg>";
+  }
+
+  async function askBigQueryDataAgent(questionText) {
+    const q = String(questionText || state.bqAgentInput || "").trim();
+    if (!q) {
+      showToast("Enter a question for the BigQuery Data Agent.");
+      return;
+    }
+    state.bqAgentInput = q;
+    state.bqAgentLoading = true;
+    renderScreen();
+    try {
+      const resp = await apiPost("/api/valorcare/executive/bq-agent", { question: q });
+      if (!resp.ok || !resp.data || !resp.data.ok) {
+        showToast((resp.data && (resp.data.detail || resp.data.error)) || "BigQuery Data Agent could not run that query.");
+        return;
+      }
+      state.bqAgentResult = resp.data;
+      state.bqShowSql = false;
+      state.bqAgentHistory = [
+        { question: q, answer: resp.data.answer, row_count: resp.data.row_count },
+        ...(state.bqAgentHistory || []).slice(0, 4),
+      ];
+    } catch (err) {
+      showToast("Unable to reach BigQuery Data Agent right now.");
+    } finally {
+      state.bqAgentLoading = false;
+      renderScreen();
+    }
+  }
+
+  function renderBigQueryDataAgentPanel(container, sc) {
+    const suggestions = [
+      "Which homes are closest to the 90% VA per-diem floor?",
+      "Estimate daily and monthly VA per-diem revenue by home",
+      "Compare RN/CNA staffing coverage and open shifts across all homes",
+      "Show waitlisted applicants by home and care level",
+      "Summarize active VA 70%+ billing protection alerts",
+    ];
+    const res = state.bqAgentResult;
+
+    const panel = el("section", { class: "vc-bq-panel", "aria-label": "BigQuery Data Agent" }, [
+      el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:10px;" }, [
+        el("div", { class: "vc-stack-xs", style: "gap:3px;" }, [
+          el("div", { class: "vc-row", style: "gap:8px; flex-wrap:wrap;" }, [
+            el("span", { class: "vc-bq-badge" }, [
+              icon("database"),
+              el("span", { text: "BIGQUERY DATA AGENT" }),
+            ]),
+            pill(sc.state_name + " Governed Dataset", "secondary", "verified"),
           ]),
-          el("span", { class: "font-mono text-mono-sm text-muted", text: "Est. VA Per-Diem: " + dailyPerDiemStr + "/day" }),
-        ]),
-        el("article", { class: "vc-card", style: "gap:6px;" }, [
-          el("span", { class: "font-label text-label-md text-muted", text: "RN / CNA Coverage" }),
-          el("div", { class: "vc-row-between" }, [
-            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.staffing_pct + "%" }),
-            pill(floorWatchCount > 0 ? floorWatchCount + " Near 90% Floor" : "On Target", floorWatchCount > 0 ? "warning" : "success"),
-          ]),
+          el("h2", {
+            class: "font-headline text-headline-md text-on-surface",
+            style: "margin:0;",
+            text: "Ask Executive Data Questions in Plain Natural Language",
+          }),
           el("span", {
-            class: "font-mono text-mono-sm text-muted",
-            text: sw.float_agency_savings_usd
-              ? "Float Pool Savings: $" + Number(sw.float_agency_savings_usd).toLocaleString("en-US")
-              : "90% VA Floor Protected Across 5 Homes",
+            class: "font-body text-body-sm text-muted",
+            text: "Translates executive questions into read-only BigQuery Standard SQL with instant visual charts & governed data tables.",
           }),
         ]),
-        el("article", { class: "vc-card", style: "gap:6px;" }, [
-          el("span", { class: "font-label text-label-md text-muted", text: "eMAR On-Time Rate" }),
-          el("div", { class: "vc-row-between" }, [
-            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.emar_pct + "%" }),
-            pill(sw.emar_mom_delta, "success"),
+      ]),
+
+      // Natural language prompt bar
+      el("div", { class: "vc-row", style: "gap:8px; flex-wrap:nowrap;" }, [
+        el("input", {
+          type: "text",
+          id: "vc-bq-agent-input",
+          class: "vc-input",
+          style: "flex:1; background:#ffffff; border-color:rgba(37,99,235,0.3);",
+          placeholder: "Ask BigQuery anything (e.g. 'Estimate monthly VA per-diem revenue by home' or 'Which homes are closest to the 90% floor?')...",
+          value: state.bqAgentInput || "",
+          onInput: function (e) { state.bqAgentInput = e.target.value; },
+          onKeydown: function (e) {
+            if (e.key === "Enter" && !state.bqAgentLoading) askBigQueryDataAgent();
+          },
+        }),
+        el(
+          "button",
+          {
+            type: "button",
+            id: "vc-bq-agent-submit",
+            class: "vc-btn vc-btn-primary",
+            style: "background:linear-gradient(135deg, #1d4ed8, #6d28d9); min-height:42px;",
+            disabled: state.bqAgentLoading,
+            onClick: function () { askBigQueryDataAgent(); },
+          },
+          [
+            icon(state.bqAgentLoading ? "hourglass_top" : "auto_awesome"),
+            el("span", { text: state.bqAgentLoading ? "Querying BigQuery…" : "Ask Data Agent" }),
+          ]
+        ),
+      ]),
+
+      // One-click suggested questions
+      el(
+        "div",
+        { class: "vc-row", style: "gap:6px; flex-wrap:wrap;" },
+        suggestions.map(function (q) {
+          return el("button", {
+            type: "button",
+            class: "vc-bq-chip",
+            disabled: state.bqAgentLoading,
+            text: q,
+            onClick: function () { askBigQueryDataAgent(q); },
+          });
+        })
+      ),
+    ]);
+
+    if (res) {
+      const chartBox = res.chart && res.rows && res.rows.length
+        ? el("div", { class: "vc-card-low", style: "padding:12px 14px;" }, [
+            el("span", { class: "font-label text-label-sm text-primary", text: res.chart.title || "Visual Breakdown" }),
+            (function () {
+              const box = el("div", { style: "margin-top:6px;" });
+              mountSvg(box, buildBqInlineBarChartSvg(res.chart, res.rows));
+              return box;
+            })(),
+          ])
+        : null;
+
+      const cols = res.columns || [];
+      const rows = res.rows || [];
+
+      panel.appendChild(
+        el("div", { class: "vc-bq-answer-box" }, [
+          el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
+            el("div", { class: "vc-row", style: "gap:8px;" }, [
+              icon("insights", "text-primary"),
+              el("strong", { class: "font-title text-title-md text-on-surface", text: "Executive Insight" }),
+            ]),
+            el("div", { class: "vc-row", style: "gap:6px;" }, [
+              pill(res.engine || "BigQuery SQL", "success", "verified"),
+              pill(res.row_count + " rows • " + res.latency_ms + " ms", "neutral"),
+              el("button", {
+                type: "button",
+                class: "vc-btn vc-btn-outline vc-btn-sm",
+                text: state.bqShowSql ? "Hide SQL" : "View BigQuery SQL",
+                onClick: function () {
+                  state.bqShowSql = !state.bqShowSql;
+                  renderScreen();
+                },
+              }),
+            ]),
           ]),
-          el("span", { class: "font-mono text-mono-sm text-muted", text: "Fall Rate: " + (sw.fall_rate_per_1k != null ? sw.fall_rate_per_1k : "1.8") + " / 1k bed-days" }),
+          el("p", {
+            class: "font-body text-body-md text-on-surface text-pretty",
+            style: "margin:0; font-weight:500; font-size:15px;",
+            text: res.answer,
+          }),
+          state.bqShowSql ? el("pre", { class: "vc-bq-sql-pre", text: res.sql }) : null,
+          chartBox,
+          cols.length && rows.length
+            ? el("div", { class: "vc-table-wrap", style: "max-height:240px; overflow-y:auto;" }, [
+                el("table", { class: "vc-table" }, [
+                  el("thead", null, [
+                    el(
+                      "tr",
+                      null,
+                      cols.map(function (c) {
+                        return el("th", { text: c.replace(/_/g, " ").toUpperCase() });
+                      })
+                    ),
+                  ]),
+                  el(
+                    "tbody",
+                    null,
+                    rows.slice(0, 10).map(function (r) {
+                      return el(
+                        "tr",
+                        null,
+                        cols.map(function (c) {
+                          const v = r[c];
+                          const isMoney = c.includes("usd");
+                          const txt =
+                            v == null
+                              ? "—"
+                              : isMoney && !isNaN(Number(v))
+                              ? "$" + Number(v).toLocaleString("en-US")
+                              : String(v);
+                          return el("td", { class: "font-mono text-mono-sm tabular-nums", text: txt });
+                        })
+                      );
+                    })
+                  ),
+                ]),
+              ])
+            : null,
+        ])
+      );
+    }
+
+    container.appendChild(panel);
+  }
+
+  function renderExecutiveScreen(main) {
+    const sc = getStateConfig();
+    const sw = state.data.statewide_summary;
+    const homes = state.data.homes || [];
+    const feed = state.data.operational_feed || [];
+    const rbac = state.data.rbac;
+    const alert = state.data.benefit_alert || {};
+    const binder = state.data.survey_binder || { located_count: 0, total_items: 0, items: [] };
+    const pol = state.data.policy_comparison;
+    const billPaused = alert.billing_status === "PAUSED_NOTICE_QUEUED";
+    const dailyPerDiem = Number(sw.est_daily_va_per_diem_usd || (sw.occupied * 141));
+    const monthlyPerDiemStr = "$" + (dailyPerDiem * 30).toLocaleString("en-US");
+    const floorWatchCount = homes.filter(function (h) {
+      const c = h.beds_above_90_floor != null ? h.beds_above_90_floor : (h.occupied - Math.ceil(h.capacity * 0.9));
+      return c <= 1;
+    }).length;
+
+    // 1. Vibrant State-Themed Executive Command Hero Banner
+    main.appendChild(
+      el("section", { class: "vc-exec-hero", "aria-label": "Executive summary banner" }, [
+        el("div", { class: "vc-stack-xs", style: "gap:4px;" }, [
+          el("span", {
+            class: "font-mono text-mono-sm",
+            style: "color:rgba(255,255,255,0.85); letter-spacing:0.06em;",
+            text: (sc.agency_abbr || sc.state_code).toUpperCase() + " EXECUTIVE COMMAND • " + homes.length + " VETERANS' HOMES",
+          }),
+          el("h2", {
+            class: "font-headline text-headline-lg",
+            style: "margin:0; color:#ffffff;",
+            text: sc.state_name + " Statewide Executive Dashboard",
+          }),
+          el("span", {
+            class: "font-body text-body-sm",
+            style: "color:rgba(255,255,255,0.88);",
+            text: "Est. Federal VA Per-Diem Run-Rate: " + monthlyPerDiemStr + "/month • " + sw.occupied + " Veterans Served Statewide",
+          }),
         ]),
-        el("article", { class: "vc-card", style: "gap:6px;" }, [
-          el("span", { class: "font-label text-label-md text-muted", text: "Family Satisfaction" }),
-          el("div", { class: "vc-row-between" }, [
-            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.family_satisfaction }),
-            pill("VA 5-Star", "tertiary"),
-          ]),
-          el("span", { class: "font-mono text-mono-sm text-muted", text: "VA Survey Binder: " + binder.located_count + " / " + binder.total_items + " Ready" }),
+        el("div", { class: "vc-row", style: "gap:8px; flex-wrap:wrap;" }, [
+          el("a", {
+            href: "/api/valorcare/executive/export?format=csv",
+            download: sc.state_code.toLowerCase() + "_statewide_briefing.csv",
+            class: "vc-btn vc-btn-sm",
+            style: "text-decoration:none; background:rgba(255,255,255,0.16); color:#ffffff; border:1px solid rgba(255,255,255,0.35);",
+          }, [icon("download"), el("span", { text: "Export CSV" })]),
+          el("a", {
+            href: "/api/valorcare/executive/export?format=html",
+            target: "_blank",
+            rel: "noopener noreferrer",
+            class: "vc-btn vc-btn-sm",
+            style: "text-decoration:none; background:#ffffff; color:#0f172a; font-weight:700;",
+          }, [icon("print"), el("span", { text: "Print / PDF Brief" })]),
         ]),
       ])
     );
 
-    // 2. Clean 4-Tab Executive Switcher + CSV & Print/PDF Briefing Export Actions
+    // 2. Four Impactful, Color-Coded Executive KPI Cards (fewer metrics, higher visual impact)
+    main.appendChild(
+      el("section", { class: "vc-grid-4", "aria-label": "Impactful statewide KPIs" }, [
+        el("article", { class: "vc-exec-kpi tone-blue" }, [
+          el("div", { class: "vc-row-between" }, [
+            el("span", { class: "font-label text-label-md", style: "color:#1e3a8a;", text: "Statewide Occupancy" }),
+            el("span", { class: "vc-exec-kpi-icon" }, [icon("bed")]),
+          ]),
+          el("div", { class: "vc-row-between", style: "align-items:baseline;" }, [
+            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.occupancy_pct + "%" }),
+            pill(sw.occupied + " / " + sw.capacity + " beds", "secondary"),
+          ]),
+          el("div", { class: "vc-exec-meter" }, [
+            el("div", { class: "vc-exec-meter-fill", style: "width:" + Math.min(100, Number(sw.occupancy_pct || 0)) + "%; background:linear-gradient(90deg, #1d4ed8, #0ea5e9);" }),
+          ]),
+          el("span", { class: "font-mono text-mono-sm", style: "color:#1e40af;", text: "VA Per-Diem: $" + dailyPerDiem.toLocaleString("en-US") + "/day" }),
+        ]),
+
+        el("article", { class: "vc-exec-kpi tone-emerald" }, [
+          el("div", { class: "vc-row-between" }, [
+            el("span", { class: "font-label text-label-md", style: "color:#065f46;", text: "RN / CNA Coverage" }),
+            el("span", { class: "vc-exec-kpi-icon" }, [icon("medical_services")]),
+          ]),
+          el("div", { class: "vc-row-between", style: "align-items:baseline;" }, [
+            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.staffing_pct + "%" }),
+            pill(floorWatchCount > 0 ? floorWatchCount + " Floor Watch" : "Floor Protected", floorWatchCount > 0 ? "warning" : "success"),
+          ]),
+          el("div", { class: "vc-exec-meter" }, [
+            el("div", { class: "vc-exec-meter-fill", style: "width:" + Math.min(100, Number(sw.staffing_pct || 0)) + "%; background:linear-gradient(90deg, #059669, #14b8a6);" }),
+          ]),
+          el("span", {
+            class: "font-mono text-mono-sm",
+            style: "color:#047857;",
+            text: sw.float_agency_savings_usd
+              ? "Float Savings: $" + Number(sw.float_agency_savings_usd).toLocaleString("en-US")
+              : "90% VA Floor Active",
+          }),
+        ]),
+
+        el("article", { class: "vc-exec-kpi tone-violet" }, [
+          el("div", { class: "vc-row-between" }, [
+            el("span", { class: "font-label text-label-md", style: "color:#5b21b6;", text: "Clinical eMAR Safety" }),
+            el("span", { class: "vc-exec-kpi-icon" }, [icon("verified_user")]),
+          ]),
+          el("div", { class: "vc-row-between", style: "align-items:baseline;" }, [
+            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.emar_pct + "%" }),
+            pill(sw.emar_mom_delta || "+0.6% MoM", "success"),
+          ]),
+          el("div", { class: "vc-exec-meter" }, [
+            el("div", { class: "vc-exec-meter-fill", style: "width:" + Math.min(100, Number(sw.emar_pct || 0)) + "%; background:linear-gradient(90deg, #6d28d9, #a855f7);" }),
+          ]),
+          el("span", { class: "font-mono text-mono-sm", style: "color:#6d28d9;", text: "Fall Rate: " + (sw.fall_rate_per_1k != null ? sw.fall_rate_per_1k : "1.8") + " / 1k bed-days" }),
+        ]),
+
+        el("article", { class: "vc-exec-kpi tone-amber" }, [
+          el("div", { class: "vc-row-between" }, [
+            el("span", { class: "font-label text-label-md", style: "color:#92400e;", text: "Family Trust & Survey" }),
+            el("span", { class: "vc-exec-kpi-icon" }, [icon("workspace_premium")]),
+          ]),
+          el("div", { class: "vc-row-between", style: "align-items:baseline;" }, [
+            el("span", { class: "font-headline text-headline-lg text-on-surface tabular-nums", text: sw.family_satisfaction }),
+            pill("VA 5-Star", "tertiary"),
+          ]),
+          el("div", { class: "vc-exec-meter" }, [
+            el("div", {
+              class: "vc-exec-meter-fill",
+              style:
+                "width:" +
+                (binder.total_items ? Math.round((binder.located_count / binder.total_items) * 100) : 92) +
+                "%; background:linear-gradient(90deg, #d97706, #f59e0b);",
+            }),
+          ]),
+          el("span", { class: "font-mono text-mono-sm", style: "color:#b45309;", text: "Survey Binder: " + binder.located_count + " / " + binder.total_items + " Ready" }),
+        ]),
+      ])
+    );
+
+    // 3. Streamlined 3-Tab Executive Switcher
     main.appendChild(
       el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:10px;" }, [
         el("div", { class: "vc-seg-tabs", role: "tablist" }, [
@@ -7698,17 +8537,9 @@
             type: "button",
             role: "tab",
             class: "vc-seg-tab",
-            "aria-selected": String(state.execTab === "overview"),
-            text: "5-Home Overview",
+            "aria-selected": String(state.execTab === "overview" || state.execTab === "analytics"),
+            text: "Graphical Dashboard & BigQuery Agent",
             onClick: function () { state.execTab = "overview"; renderScreen(); },
-          }),
-          el("button", {
-            type: "button",
-            role: "tab",
-            class: "vc-seg-tab",
-            "aria-selected": String(state.execTab === "analytics"),
-            text: "Occupancy & Staffing Charts",
-            onClick: function () { state.execTab = "analytics"; renderScreen(); },
           }),
           el("button", {
             type: "button",
@@ -7727,21 +8558,6 @@
             onClick: function () { state.execTab = "priorities"; renderScreen(); },
           }),
         ]),
-        el("div", { class: "vc-row", style: "gap:8px;" }, [
-          el("a", {
-            href: "/api/valorcare/executive/export?format=csv",
-            download: "idva_statewide_briefing.csv",
-            class: "vc-btn vc-btn-outline vc-btn-sm",
-            style: "text-decoration:none;",
-          }, [icon("download"), el("span", { text: "Export CSV" })]),
-          el("a", {
-            href: "/api/valorcare/executive/export?format=html",
-            target: "_blank",
-            rel: "noopener noreferrer",
-            class: "vc-btn vc-btn-primary vc-btn-sm",
-            style: "text-decoration:none;",
-          }, [icon("print"), el("span", { text: "Print / PDF Brief" })]),
-        ]),
       ])
     );
 
@@ -7751,23 +8567,70 @@
         getAuthSession(),
         getActiveProfile(),
         "Statewide Executive Recommendations",
-        "AI-generated occupancy, float staffing & compliance recommendations awaiting Director decision."
+        "AI-generated occupancy, float staffing & compliance recommendations awaiting leadership decision."
       );
       return;
     }
 
-    if (state.execTab === "overview") {
+    if (state.execTab === "overview" || state.execTab === "analytics") {
+      // A. Prominent Colorful Graphical Dashboards (Side-by-side interactive SVG charts)
+      const occChartWrap = el("div", { class: "vc-exec-chart-card" }, [
+        el("div", { class: "vc-row-between" }, [
+          el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+            el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Facility Occupancy vs. 90% Federal Per-Diem Floor" }),
+            el("span", { class: "font-body text-body-sm text-muted", text: "Click any facility bar to inspect single-home fiscal, staffing & waitlist details." }),
+          ]),
+          pill(homes.length + " Homes", "secondary"),
+        ]),
+        (function () {
+          const box = el("div");
+          mountSvg(box, buildExecutiveOccupancyBarSvg(homes));
+          box.addEventListener("click", function (ev) {
+            const grp = ev.target && ev.target.closest ? ev.target.closest(".vc-exec-bar-row") : null;
+            if (grp) {
+              const hid = grp.getAttribute("data-home-id");
+              if (hid) {
+                state.execDrilldownHomeId = hid;
+                renderScreen();
+              }
+            }
+          });
+          return box;
+        })(),
+      ]);
+
+      const careMixWrap = el("div", { class: "vc-exec-chart-card" }, [
+        el("div", { class: "vc-row-between" }, [
+          el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
+            el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Statewide Care-Level Capacity Mix" }),
+            el("span", { class: "font-body text-body-sm text-muted", text: "Distribution across Skilled Nursing, Memory Care & Independent Living." }),
+          ]),
+          pill(sw.capacity + " Total Beds", "tertiary"),
+        ]),
+        (function () {
+          const box = el("div");
+          mountSvg(box, buildExecutiveCareMixDonutSvg(homes));
+          return box;
+        })(),
+      ]);
+
+      main.appendChild(el("section", { class: "vc-grid-2", "aria-label": "Graphical executive dashboards" }, [occChartWrap, careMixWrap]));
+
+      // B. Integrated BigQuery Data Agent (Plain Natural Language Analytics)
+      renderBigQueryDataAgentPanel(main, sc);
+
+      // C. Compact Facility Comparison + Live Operational Feed
       const filteredHomes = homes.filter((h) => state.execHomeFilter === "all" || h.status === "watch");
       main.appendChild(
         el("section", { class: "vc-grid-12" }, [
           el("div", { class: "vc-stack-sm vc-span-8" }, [
             el("div", { class: "vc-row-between", style: "flex-wrap:wrap; gap:8px;" }, [
               el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
-                el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "Illinois Veterans' Homes Comparison" }),
+                el("h2", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: sc.homes_plural + " Comparison" }),
                 el("span", { class: "font-body text-body-sm text-muted", text: "Click any facility row to open a single-home fiscal, staffing & admissions drill-down." }),
               ]),
               el("div", { class: "vc-row" }, [
-                el("button", { type: "button", class: "vc-chip" + (state.execHomeFilter === "all" ? " active" : ""), text: "All 5 Homes", onClick: function () { state.execHomeFilter = "all"; renderScreen(); } }),
+                el("button", { type: "button", class: "vc-chip" + (state.execHomeFilter === "all" ? " active" : ""), text: "All " + homes.length + " Homes", onClick: function () { state.execHomeFilter = "all"; renderScreen(); } }),
                 el("button", { type: "button", class: "vc-chip" + (state.execHomeFilter === "watch" ? " active" : ""), text: "Attention Needed", onClick: function () { state.execHomeFilter = "watch"; renderScreen(); } }),
               ]),
             ]),
@@ -7809,7 +8672,7 @@
                             el("span", { class: "font-title text-title-md text-on-surface", text: h.full_name }),
                             el("span", {
                               class: "font-mono text-mono-sm text-muted",
-                              text: (h.care_level_labels || ["Skilled Nursing"]).join(" • ") + (h.accepts_spouses ? " • Spouses Welcome" : ""),
+                              text: (h.care_level_labels || h.care_levels || ["Skilled Nursing"]).join(" • ") + (h.accepts_spouses ? " • Spouses Welcome" : ""),
                             }),
                           ]),
                         ]),
@@ -7817,7 +8680,7 @@
                         el("td", null, [pill(cushionLabel, cushionTone)]),
                         el("td", { class: "font-mono text-mono-sm tabular-nums " + (h.staffing_pct < 95 ? "text-warning" : "text-success"), text: h.staffing_pct + "%" }),
                         el("td", { class: "font-mono text-mono-sm text-on-surface tabular-nums", text: h.emar_pct + "%" }),
-                        el("td", null, [pill(h.survey_status, h.survey_tone)]),
+                        el("td", null, [pill(h.survey_status || "Survey Ready", h.survey_tone || "success")]),
                       ]);
                     })
                   ),
@@ -7842,15 +8705,6 @@
           ]),
         ])
       );
-      return;
-    }
-
-    if (state.execTab === "analytics") {
-      const occBox = el("div", { class: "vc-chart-box" });
-      mountSvg(occBox, state.data.charts.occupancy_svg);
-      const staffBox = el("div", { class: "vc-chart-box" });
-      mountSvg(staffBox, state.data.charts.staffing_svg);
-      main.appendChild(el("section", { class: "vc-grid-2", "aria-label": "Occupancy and staffing charts" }, [occBox, staffBox]));
       return;
     }
 
@@ -9617,9 +10471,10 @@
     const stateConfigBtn = document.getElementById("vc-state-config-btn");
     if (stateConfigBtn) {
       stateConfigBtn.addEventListener("click", function () {
-        state.stateConfigOpen = true;
-        state.stateConfigSelectedCode = getStateConfig().state_code;
-        renderScreen();
+        const prof = getActiveProfile();
+        if (prof && prof.role_group === "super_admin") {
+          navigateTo("state_config");
+        }
       });
     }
 

@@ -11,15 +11,15 @@
   <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@700;800&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/cloudstyle.css?v=20261221f">
-  <link rel="stylesheet" href="/static/css/liquid-glass.css?v=20261221f">
+  <link rel="stylesheet" href="/static/css/cloudstyle.css?v=20261225a">
+  <link rel="stylesheet" href="/static/css/liquid-glass.css?v=20261225a">
 </head>
 <body>
   <div class="vc-shell soi-portal-shell">
     <!-- Persistent Non-Dismissible Synthetic Sandbox Banner -->
     <div class="vc-synthetic-banner" role="note" aria-label="Prototype sandbox notice">
       <div class="soi-container vc-synthetic-banner-inner">
-        <span>PROTOTYPE SANDBOX · 100% SYNTHETIC ILLUSTRATIVE DATA · NOT AN OFFICIAL STATE OF ILLINOIS SYSTEM</span>
+        <span id="vc-synthetic-banner-text">PROTOTYPE SANDBOX · 100% SYNTHETIC ILLUSTRATIVE DATA · NOT AN OFFICIAL STATE OF ILLINOIS SYSTEM</span>
         <span id="vc-runtime-mode-badge" class="vc-runtime-badge">Demo Mode: REPLAY · Synthetic Data</span>
       </div>
     </div>
@@ -70,10 +70,10 @@
         </div>
 
         <div class="soi-agency-utility">
-          <button type="button" id="vc-state-config-btn" class="vc-state-pill" aria-label="Configure State">
-            <span class="material-symbols-outlined" aria-hidden="true" style="font-size:17px;">public</span>
+          <button type="button" id="vc-state-config-btn" class="vc-state-pill" aria-label="Super Admin State Configuration" hidden>
+            <span class="material-symbols-outlined" aria-hidden="true" style="font-size:17px;">admin_panel_settings</span>
             <span id="vc-state-pill-label">Illinois (IL)</span>
-            <span class="material-symbols-outlined" aria-hidden="true" style="font-size:16px; opacity:0.7;">expand_more</span>
+            <span class="material-symbols-outlined" aria-hidden="true" style="font-size:16px; opacity:0.7;">tune</span>
           </button>
 
           <div class="soi-shift-chip">
@@ -152,6 +152,13 @@
             <span class="vc-nav-left">
               <span class="material-symbols-outlined" aria-hidden="true">analytics</span>
               <span>Executive View</span>
+            </span>
+          </button>
+
+          <button type="button" class="vc-nav-item" data-screen="state_config" hidden>
+            <span class="vc-nav-left">
+              <span class="material-symbols-outlined" aria-hidden="true">admin_panel_settings</span>
+              <span>State Config</span>
             </span>
           </button>
         </div>
@@ -315,6 +322,6 @@
 
   <div id="vc-toast" hidden role="status" aria-live="polite" class="vc-toast"></div>
 
-  <script src="/static/js/app.js?v=20261221f"></script>
+  <script src="/static/js/app.js?v=20261225a"></script>
 </body>
 </html>

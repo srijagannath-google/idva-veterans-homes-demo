@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -546,10 +547,386 @@ CURATED_STATE_PACKS: dict[str, dict[str, Any]] = {
 }
 
 
+STATE_THEMES: dict[str, dict[str, str]] = {
+    "IL": {
+        "primary": "#005180",
+        "primary_dark": "#003E62",
+        "accent": "#C3371E",
+        "gold": "#d4af37",
+        "surface_tint": "#eef3f9",
+        "tagline": "Serving Those Who Served Illinois",
+        "emblem_motif": "star",
+    },
+    "TX": {
+        "primary": "#002868",
+        "primary_dark": "#001b47",
+        "accent": "#BF0A30",
+        "gold": "#d4af37",
+        "surface_tint": "#eef2f8",
+        "tagline": "Serving Texas Veterans Since 1946",
+        "emblem_motif": "lone_star",
+    },
+    "CA": {
+        "primary": "#003262",
+        "primary_dark": "#002142",
+        "accent": "#B47B00",
+        "gold": "#FDB515",
+        "surface_tint": "#f4f6fa",
+        "tagline": "CalVet — Serving California's Veterans & Families",
+        "emblem_motif": "sunburst",
+    },
+    "FL": {
+        "primary": "#003B6F",
+        "primary_dark": "#00264a",
+        "accent": "#D35400",
+        "gold": "#F39C12",
+        "surface_tint": "#f0f5fa",
+        "tagline": "Honoring Those Who Served Florida & Nation",
+        "emblem_motif": "sunburst",
+    },
+    "OH": {
+        "primary": "#002B5C",
+        "primary_dark": "#001d3f",
+        "accent": "#BB0000",
+        "gold": "#D4AF37",
+        "surface_tint": "#f1f4f9",
+        "tagline": "Serving Ohio's Veterans With Dignity & Honor",
+        "emblem_motif": "shield",
+    },
+    "WI": {
+        "primary": "#1B365D",
+        "primary_dark": "#112440",
+        "accent": "#C5050C",
+        "gold": "#D4AF37",
+        "surface_tint": "#f2f5f9",
+        "tagline": "Forward Together for Wisconsin Veterans",
+        "emblem_motif": "shield",
+    },
+    "MI": {
+        "primary": "#00274C",
+        "primary_dark": "#001a33",
+        "accent": "#006644",
+        "gold": "#FFCB05",
+        "surface_tint": "#eff5f3",
+        "tagline": "Care & Honor for Michigan's Veterans",
+        "emblem_motif": "shield",
+    },
+    "IN": {
+        "primary": "#002D62",
+        "primary_dark": "#001e42",
+        "accent": "#B57B00",
+        "gold": "#F2A900",
+        "surface_tint": "#f3f5fa",
+        "tagline": "Serving Hoosier Veterans & Families",
+        "emblem_motif": "torch",
+    },
+    "PA": {
+        "primary": "#002D72",
+        "primary_dark": "#001e4d",
+        "accent": "#1E6B52",
+        "gold": "#FFB81C",
+        "surface_tint": "#f1f5f9",
+        "tagline": "Keystone Care for Pennsylvania Veterans",
+        "emblem_motif": "keystone",
+    },
+    "NY": {
+        "primary": "#002D72",
+        "primary_dark": "#001c4a",
+        "accent": "#007398",
+        "gold": "#F2A900",
+        "surface_tint": "#eef5f9",
+        "tagline": "Excelsior Care for New York's Veterans",
+        "emblem_motif": "shield",
+    },
+    "VA": {
+        "primary": "#002B5C",
+        "primary_dark": "#001b3a",
+        "accent": "#C8102E",
+        "gold": "#D4AF37",
+        "surface_tint": "#f2f4f8",
+        "tagline": "Serving Virginia's Veterans & Military Families",
+        "emblem_motif": "star",
+    },
+}
+
+
+def _default_theme_for_state(state_code: str) -> dict[str, str]:
+    code = (state_code or DEFAULT_STATE_CODE).upper()
+    if code in STATE_THEMES:
+        t = dict(STATE_THEMES[code])
+    else:
+        # Deterministic distinct civic palette for any of the 50 states
+        palettes = [
+            ("#0f4c81", "#093154", "#c0392b", "#d4af37", "#eef4fa"),
+            ("#1b4332", "#102a1f", "#b45309", "#e9c46a", "#eef6f2"),
+            ("#1e3a5f", "#12253e", "#9b2226", "#ee9b00", "#eff3f8"),
+            ("#283655", "#192236", "#d64933", "#f4a261", "#f0f3f8"),
+            ("#004e64", "#003242", "#c8553d", "#f2c14e", "#edf6f8"),
+            ("#2c3e50", "#1a252f", "#b8336a", "#e5b80b", "#f1f4f7"),
+        ]
+        idx = sum(ord(ch) for ch in code) % len(palettes)
+        p, pd, acc, gold, tint = palettes[idx]
+        meta = STATE_BY_CODE.get(code, STATE_BY_CODE[DEFAULT_STATE_CODE])
+        t = {
+            "primary": p,
+            "primary_dark": pd,
+            "accent": acc,
+            "gold": gold,
+            "surface_tint": tint,
+            "tagline": f"Serving {meta['name']}'s Veterans & Families",
+            "emblem_motif": "star",
+        }
+    t["hero_gradient"] = f"linear-gradient(135deg, {t['primary_dark']} 0%, {t['primary']} 58%, {t['accent']} 100%)"
+    if code == "IL":
+        t.setdefault("logo_url", "/static/img/idva_logo_header.png")
+        t.setdefault("seal_url", "/static/img/idva_seal.png")
+    else:
+        t.setdefault("logo_url", "")
+        t.setdefault("seal_url", "")
+    return t
+
+
 def _cache_dir() -> Path:
     d = DEMO_ROOT / "captures" / "state_configs"
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+def _active_state_path() -> Path:
+    return _cache_dir() / "_active_state.json"
+
+
+def get_active_state_code() -> str:
+    p = _active_state_path()
+    if p.exists():
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            code = str(data.get("state_code") or DEFAULT_STATE_CODE).upper()
+            if code in STATE_BY_CODE:
+                return code
+        except Exception:
+            pass
+    return DEFAULT_STATE_CODE
+
+
+def set_active_state_code(state_code: str) -> str:
+    code = (state_code or DEFAULT_STATE_CODE).strip().upper()
+    if code not in STATE_BY_CODE:
+        code = DEFAULT_STATE_CODE
+    try:
+        _active_state_path().write_text(
+            json.dumps(
+                {
+                    "state_code": code,
+                    "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+    return code
+
+
+def _docs_dir(state_code: str) -> Path:
+    d = _cache_dir() / state_code.upper() / "docs"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _custom_path(state_code: str) -> Path:
+    return _cache_dir() / f"{state_code.upper()}_custom.json"
+
+
+def _load_custom_overlay(state_code: str) -> dict[str, Any]:
+    p = _custom_path(state_code)
+    if p.exists():
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {
+        "custom_info": {},
+        "uploaded_documents": [],
+    }
+
+
+def _save_custom_overlay(state_code: str, data: dict[str, Any]) -> None:
+    _custom_path(state_code).write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def _extract_document_text(filename: str, content_bytes: bytes) -> str:
+    ext = Path(filename).suffix.lower()
+    if ext in (".txt", ".md", ".csv", ".json", ".html", ".xml"):
+        try:
+            return content_bytes.decode("utf-8", errors="replace")[:12000]
+        except Exception:
+            return ""
+    if ext == ".pdf":
+        try:
+            import pypdfium2 as pdfium  # type: ignore[import-untyped]
+
+            doc = pdfium.PdfDocument(content_bytes)
+            chunks: list[str] = []
+            for i in range(min(len(doc), 12)):
+                page = doc[i]
+                tp = page.get_textpage()
+                txt = tp.get_text_range()
+                if txt:
+                    chunks.append(txt.strip())
+                tp.close()
+                page.close()
+            doc.close()
+            return "\n\n".join(chunks)[:12000]
+        except Exception:
+            return ""
+    return ""
+
+
+def _sanitize_hex_color(val: str | None) -> str | None:
+    if not val:
+        return None
+    s = str(val).strip()
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", s):
+        return s.upper()
+    return None
+
+
+def upload_state_document(
+    state_code: str,
+    filename: str,
+    content_bytes: bytes,
+    content_type: str = "",
+    doc_role: str = "policy",
+) -> dict[str, Any]:
+    """Store a Super Admin uploaded state document, logo, or seal and extract text for AI enrichment."""
+    code = (state_code or DEFAULT_STATE_CODE).strip().upper()
+    if code not in STATE_BY_CODE:
+        raise ValueError(f"Unsupported state code '{code}'")
+
+    safe_orig = re.sub(r"[^a-zA-Z0-9._-]+", "_", Path(filename or "document.txt").name).strip("_") or "document.txt"
+    doc_id = f"sdoc_{secrets.token_hex(5)}"
+    stored_name = f"{doc_id}_{safe_orig}"
+    out_path = _docs_dir(code) / stored_name
+    out_path.write_bytes(content_bytes)
+
+    ext = Path(safe_orig).suffix.lower()
+    is_image = ext in (".png", ".jpg", ".jpeg", ".svg", ".webp") or content_type.startswith("image/")
+    role_norm = (doc_role or "policy").strip().lower()
+    if is_image and role_norm == "policy":
+        role_norm = "logo"
+
+    extracted = "" if is_image else _extract_document_text(safe_orig, content_bytes)
+    preview = re.sub(r"\s+", " ", extracted).strip()[:280] if extracted else (
+        f"Uploaded {role_norm} asset ({safe_orig})" if is_image else "Binary document stored"
+    )
+
+    asset_url = f"/api/config/state/assets/{code}/{stored_name}"
+    record = {
+        "id": doc_id,
+        "filename": safe_orig,
+        "stored_name": stored_name,
+        "doc_role": role_norm,
+        "content_type": content_type or ("image/png" if is_image else "application/octet-stream"),
+        "is_image": is_image,
+        "size_bytes": len(content_bytes),
+        "url": asset_url,
+        "uploaded_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "text_preview": preview,
+        "extracted_text": extracted,
+    }
+
+    overlay = _load_custom_overlay(code)
+    docs = [d for d in (overlay.get("uploaded_documents") or []) if d.get("id") != doc_id]
+    docs.append(record)
+    overlay["uploaded_documents"] = docs
+
+    # If logo or seal uploaded, wire directly into custom_info theme
+    cinfo = dict(overlay.get("custom_info") or {})
+    if role_norm == "logo" and is_image:
+        cinfo["custom_logo_url"] = asset_url
+    elif role_norm == "seal" and is_image:
+        cinfo["custom_seal_url"] = asset_url
+    overlay["custom_info"] = cinfo
+    _save_custom_overlay(code, overlay)
+    return record
+
+
+def delete_state_document(state_code: str, doc_id: str) -> bool:
+    code = (state_code or DEFAULT_STATE_CODE).strip().upper()
+    overlay = _load_custom_overlay(code)
+    docs = list(overlay.get("uploaded_documents") or [])
+    target = next((d for d in docs if d.get("id") == doc_id), None)
+    if not target:
+        return False
+    stored = target.get("stored_name")
+    if stored:
+        fpath = _docs_dir(code) / stored
+        if fpath.exists():
+            try:
+                fpath.unlink()
+            except Exception:
+                pass
+    overlay["uploaded_documents"] = [d for d in docs if d.get("id") != doc_id]
+    cinfo = dict(overlay.get("custom_info") or {})
+    if cinfo.get("custom_logo_url") == target.get("url"):
+        cinfo.pop("custom_logo_url", None)
+    if cinfo.get("custom_seal_url") == target.get("url"):
+        cinfo.pop("custom_seal_url", None)
+    overlay["custom_info"] = cinfo
+    _save_custom_overlay(code, overlay)
+    return True
+
+
+def save_state_custom_info(state_code: str, custom_info: dict[str, Any]) -> dict[str, Any]:
+    code = (state_code or DEFAULT_STATE_CODE).strip().upper()
+    if code not in STATE_BY_CODE:
+        raise ValueError(f"Unsupported state code '{code}'")
+    overlay = _load_custom_overlay(code)
+    cur = dict(overlay.get("custom_info") or {})
+    for key in (
+        "portal_title",
+        "agency_name",
+        "agency_abbr",
+        "tagline",
+        "hq_phone",
+        "benefits_phone",
+        "official_url",
+        "visiting_hours",
+        "admin_notes",
+        "eligibility_summary",
+        "fee_summary",
+    ):
+        if key in custom_info and custom_info[key] is not None:
+            val = str(custom_info[key]).strip()
+            if val:
+                cur[key] = val
+            else:
+                cur.pop(key, None)
+
+    for ckey in ("primary", "primary_dark", "accent", "gold", "surface_tint"):
+        if ckey in custom_info:
+            san = _sanitize_hex_color(custom_info.get(ckey))
+            if san:
+                cur[f"theme_{ckey}"] = san
+            elif custom_info.get(ckey) == "":
+                cur.pop(f"theme_{ckey}", None)
+
+    overlay["custom_info"] = cur
+    _save_custom_overlay(code, overlay)
+    return cur
+
+
+def get_state_asset_path(state_code: str, stored_name: str) -> Path | None:
+    code = (state_code or DEFAULT_STATE_CODE).strip().upper()
+    safe_name = Path(stored_name).name
+    if safe_name != stored_name or not safe_name:
+        return None
+    p = _docs_dir(code) / safe_name
+    if p.exists() and p.is_file():
+        return p
+    return None
 
 
 def _cache_path(state_code: str) -> Path:
@@ -615,8 +992,11 @@ def _build_generic_state_fallback(state_code: str) -> dict[str, Any]:
     }
 
 
-def _research_state_via_gemini_search(state_code: str) -> dict[str, Any] | None:
-    """Use Gemini + Google Search grounding to fetch real public info for the selected state's Veterans' Homes."""
+def _research_state_via_gemini_search(
+    state_code: str,
+    extra_context: str = "",
+) -> dict[str, Any] | None:
+    """Use Gemini + Google Search grounding to fetch real public info, branding, and color scheme for the state."""
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return None
     meta = STATE_BY_CODE.get(state_code.upper())
@@ -644,9 +1024,17 @@ def _research_state_via_gemini_search(state_code: str) -> dict[str, Any] | None:
             return None
 
         st_name = meta["name"]
+        context_block = ""
+        if extra_context.strip():
+            context_block = (
+                "\nADDITIONAL ADMIN-PROVIDED STATE INFORMATION & UPLOADED DOCUMENTS "
+                "(prioritize and incorporate facts, colors, agency names, and policies from these):\n"
+                f"{extra_context[:8000]}\n"
+            )
         prompt = (
             f"Research the official publicly available State Veterans' Homes operated by the state of {st_name} "
-            f"(agency: {meta['agency']}, official site: {meta['url']}).\n"
+            f"(agency: {meta['agency']}, official site: {meta['url']}), including its official state agency "
+            f"visual identity, color scheme (hex codes), tagline/motto, and emblem motif.{context_block}\n"
             f"Return ONLY valid JSON (no markdown fences) with this exact schema:\n"
             f"{{\n"
             f'  "agency_name": "official state veterans agency name",\n'
@@ -655,6 +1043,14 @@ def _research_state_via_gemini_search(state_code: str) -> dict[str, Any] | None:
             f'  "hq_phone": "official main phone number",\n'
             f'  "benefits_phone": "official admissions or benefits phone",\n'
             f'  "visiting_hours": "typical daily visiting hours",\n'
+            f'  "theme": {{\n'
+            f'    "primary": "#HEX6 official primary state/agency color",\n'
+            f'    "primary_dark": "#HEX6 darker header shade",\n'
+            f'    "accent": "#HEX6 official secondary/accent color",\n'
+            f'    "gold": "#HEX6 emblem gold/highlight color",\n'
+            f'    "tagline": "short official agency or state veterans tagline",\n'
+            f'    "emblem_motif": "one of: star, lone_star, shield, sunburst, keystone, torch"\n'
+            f'  }},\n'
             f'  "eligibility_summary": "2-3 plain-English sentences on veteran, spouse, Gold Star & residency eligibility (no legal statute numbers)",\n'
             f'  "fee_summary": "2 plain-English sentences on monthly fees, ability to pay, and 70%+ VA service-connected $0/month exemption (no legal statute numbers)",\n'
             f'  "required_documents": ["5 concise plain-English documents needed to apply"],\n'
@@ -727,12 +1123,27 @@ def _research_state_via_gemini_search(state_code: str) -> dict[str, Any] | None:
                 )
             )
 
+        theme_raw = parsed.get("theme") or {}
+        base_theme = _default_theme_for_state(state_code)
+        for ck in ("primary", "primary_dark", "accent", "gold", "surface_tint"):
+            san = _sanitize_hex_color(theme_raw.get(ck))
+            if san:
+                base_theme[ck] = san
+        if theme_raw.get("tagline"):
+            base_theme["tagline"] = str(theme_raw["tagline"]).strip()
+        if theme_raw.get("emblem_motif") in ("star", "lone_star", "shield", "sunburst", "keystone", "torch"):
+            base_theme["emblem_motif"] = str(theme_raw["emblem_motif"])
+        base_theme["hero_gradient"] = (
+            f"linear-gradient(135deg, {base_theme['primary_dark']} 0%, "
+            f"{base_theme['primary']} 58%, {base_theme['accent']} 100%)"
+        )
+
         cfg = {
             "state_code": state_code.upper(),
             "state_name": st_name,
             "agency_name": str(parsed.get("agency_name") or meta["agency"]),
             "agency_abbr": str(parsed.get("agency_abbr") or meta["abbr"]),
-            "portal_title": "VA Unified Care Portal",
+            "portal_title": f"{st_name} Veterans' Care Portal",
             "homes_plural": f"{st_name} State Veterans' Homes",
             "official_url": str(parsed.get("official_url") or meta["url"]),
             "hq_phone": str(parsed.get("hq_phone") or "1-800-827-1000"),
@@ -745,6 +1156,7 @@ def _research_state_via_gemini_search(state_code: str) -> dict[str, Any] | None:
             "required_documents": [str(x) for x in (parsed.get("required_documents") or [])][:6],
             "policy_highlights": [str(x) for x in (parsed.get("policy_highlights") or [])][:5],
             "sources": parsed.get("sources") or [{"title": f"{meta['agency']} Official Site", "url": meta["url"]}],
+            "theme": base_theme,
             "homes": homes_out,
         }
         try:
@@ -754,6 +1166,106 @@ def _research_state_via_gemini_search(state_code: str) -> dict[str, Any] | None:
         return cfg
     except Exception:
         return None
+
+
+def _merge_custom_overlay_into_config(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Attach theme, custom admin info, and uploaded state documents into a state config dict."""
+    code = str(cfg.get("state_code") or DEFAULT_STATE_CODE).upper()
+    out = dict(cfg)
+    theme = dict(_default_theme_for_state(code))
+    if isinstance(out.get("theme"), dict):
+        theme.update({k: v for k, v in out["theme"].items() if v})
+
+    overlay = _load_custom_overlay(code)
+    cinfo = overlay.get("custom_info") or {}
+    docs = overlay.get("uploaded_documents") or []
+
+    # Apply text overrides
+    for field in (
+        "portal_title",
+        "agency_name",
+        "agency_abbr",
+        "hq_phone",
+        "benefits_phone",
+        "official_url",
+        "visiting_hours",
+        "eligibility_summary",
+        "fee_summary",
+    ):
+        if cinfo.get(field):
+            out[field] = cinfo[field]
+
+    if cinfo.get("tagline"):
+        theme["tagline"] = cinfo["tagline"]
+    for ck in ("primary", "primary_dark", "accent", "gold", "surface_tint"):
+        if cinfo.get(f"theme_{ck}"):
+            theme[ck] = cinfo[f"theme_{ck}"]
+    if cinfo.get("custom_logo_url"):
+        theme["logo_url"] = cinfo["custom_logo_url"]
+    if cinfo.get("custom_seal_url"):
+        theme["seal_url"] = cinfo["custom_seal_url"]
+
+    theme["hero_gradient"] = (
+        f"linear-gradient(135deg, {theme['primary_dark']} 0%, "
+        f"{theme['primary']} 58%, {theme['accent']} 100%)"
+    )
+
+    out["theme"] = theme
+    out["custom_info"] = cinfo
+    out["admin_notes"] = cinfo.get("admin_notes", "")
+    # Expose document list without huge raw extracted_text blobs in UI payloads
+    out["uploaded_documents"] = [
+        {k: v for k, v in d.items() if k != "extracted_text"}
+        for d in docs
+    ]
+    return out
+
+
+def discover_and_reconfigure_state(
+    state_code: str,
+    custom_info: dict[str, Any] | None = None,
+    refresh_from_web: bool = True,
+) -> dict[str, Any]:
+    """Use state selection, admin notes, and uploaded state docs to discover branding/policies and reconfigure portal."""
+    code = (state_code or DEFAULT_STATE_CODE).strip().upper()
+    if code not in STATE_BY_CODE:
+        raise ValueError(f"Unsupported state code '{code}'")
+
+    if custom_info:
+        save_state_custom_info(code, custom_info)
+
+    overlay = _load_custom_overlay(code)
+    cinfo = overlay.get("custom_info") or {}
+    docs = overlay.get("uploaded_documents") or []
+
+    # Build combined context from admin notes + extracted text of uploaded state documents
+    context_parts: list[str] = []
+    if cinfo.get("admin_notes"):
+        context_parts.append(f"Admin Notes:\n{cinfo['admin_notes']}")
+    for d in docs:
+        txt = (d.get("extracted_text") or "").strip()
+        if txt:
+            context_parts.append(f"Uploaded Document ({d.get('filename')}):\n{txt[:3000]}")
+    combined_ctx = "\n\n".join(context_parts)
+
+    # Extract any explicit hex colors or phone numbers from uploaded docs/notes for deterministic offline enrichment too
+    if combined_ctx:
+        found_hex = re.findall(r"#[0-9a-fA-F]{6}", combined_ctx)
+        if found_hex and not cinfo.get("theme_primary"):
+            cinfo["theme_primary"] = found_hex[0].upper()
+            if len(found_hex) > 1 and not cinfo.get("theme_accent"):
+                cinfo["theme_accent"] = found_hex[1].upper()
+            overlay["custom_info"] = cinfo
+            _save_custom_overlay(code, overlay)
+
+    live_cfg = None
+    if refresh_from_web or combined_ctx:
+        live_cfg = _research_state_via_gemini_search(code, extra_context=combined_ctx)
+
+    set_active_state_code(code)
+    if live_cfg:
+        return _merge_custom_overlay_into_config(live_cfg)
+    return get_state_config(code, refresh_from_web=False)
 
 
 def get_state_config(state_code: str = DEFAULT_STATE_CODE, refresh_from_web: bool = False) -> dict[str, Any]:
@@ -766,7 +1278,7 @@ def get_state_config(state_code: str = DEFAULT_STATE_CODE, refresh_from_web: boo
     if refresh_from_web:
         live_cfg = _research_state_via_gemini_search(code)
         if live_cfg:
-            return live_cfg
+            return _merge_custom_overlay_into_config(live_cfg)
 
     # 2. Check cached web-grounded config on disk (for any non-IL state)
     cpath = _cache_path(code)
@@ -774,21 +1286,21 @@ def get_state_config(state_code: str = DEFAULT_STATE_CODE, refresh_from_web: boo
         try:
             cached = json.loads(cpath.read_text(encoding="utf-8"))
             cached["source_mode"] = "cached_web_grounded"
-            return cached
+            return _merge_custom_overlay_into_config(cached)
         except Exception:
             pass
 
     # 3. Check curated verified state packs (instant, rich, accurate)
     if code in CURATED_STATE_PACKS:
-        return dict(CURATED_STATE_PACKS[code])
+        return _merge_custom_overlay_into_config(dict(CURATED_STATE_PACKS[code]))
 
     # 4. For any of the other 40 states, automatically run live Gemini + Google Search grounding!
     live_cfg = _research_state_via_gemini_search(code)
     if live_cfg:
-        return live_cfg
+        return _merge_custom_overlay_into_config(live_cfg)
 
     # 5. Safe deterministic fallback if offline / no API key
-    return _build_generic_state_fallback(code)
+    return _merge_custom_overlay_into_config(_build_generic_state_fallback(code))
 
 
 def list_all_states_summary() -> list[dict[str, Any]]:
@@ -798,6 +1310,7 @@ def list_all_states_summary() -> list[dict[str, Any]]:
         code = s["code"]
         has_cache = _cache_path(code).exists()
         is_curated = code in CURATED_STATE_PACKS
+        theme = _default_theme_for_state(code)
         out.append(
             {
                 "code": code,
@@ -805,6 +1318,8 @@ def list_all_states_summary() -> list[dict[str, Any]]:
                 "agency": s["agency"],
                 "abbr": s["abbr"],
                 "url": s["url"],
+                "primary_color": theme["primary"],
+                "accent_color": theme["accent"],
                 "pack_status": "cached_web" if has_cache else ("curated" if is_curated else "live_research"),
             }
         )

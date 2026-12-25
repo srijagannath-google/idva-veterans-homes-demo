@@ -257,6 +257,28 @@ DEMO_LOGIN_PROFILES: list[dict[str, Any]] = [
         "scope_summary": "Data-first Executive Dashboard: 5-home occupancy, staffing charts, VA survey & billing governance",
     },
     # -----------------------------------------------------------------------
+    # 5b. Platform Super Admin (Exclusive Multi-State Configuration & Branding)
+    # -----------------------------------------------------------------------
+    {
+        "id": "super_admin",
+        "name": "Alex Morgan, Super Admin",
+        "short_name": "Super Admin",
+        "initials": "SA",
+        "avatar_tone": "navy",
+        "is_authenticated": True,
+        "role_group": "super_admin",
+        "role_label": "Platform Super Admin",
+        "rbac_role": "DIRECTOR",
+        "home_id": "all",
+        "home_name": "Multi-State Platform Governance",
+        "home_short": "Super Admin",
+        "unit_label": "State Configuration, Branding & Policy Ingestion",
+        "shift_label": "Super Admin • 50-State Config & Branding",
+        "allowed_screens": ["state_config", "executive", "home", "intake", "schedule"],
+        "default_screen": "state_config",
+        "scope_summary": "Super Admin only — select state, upload state documents/logo, auto-discover state branding & color scheme, and reconfigure the entire portal.",
+    },
+    # -----------------------------------------------------------------------
     # 6. Signed-In Veteran Family Member (Privacy-Scoped)
     # -----------------------------------------------------------------------
     {
@@ -447,8 +469,8 @@ def apply_privacy_redaction(
         }
         return payload
 
-    # 3. STATEWIDE EXECUTIVE (exec_prince): aggregate oversight only — zero resident charts, de-identified alerts/feeds
-    if role_group == "executive":
+    # 3. STATEWIDE EXECUTIVE & SUPER ADMIN: aggregate oversight only — zero resident charts, de-identified alerts/feeds
+    if role_group in ("executive", "super_admin"):
         payload["residents"] = []
         payload["discharge_assets"] = {}
         payload["weight_alert"] = {}
