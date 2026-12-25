@@ -1557,6 +1557,23 @@
       (previewSc.state_code === "IL" ? "/static/img/idva_logo_header.png" : buildStateHeaderLogoDataUri(previewSc));
     const uploadedDocs = previewSc.uploaded_documents || [];
     const allStates = (state.data && state.data.available_states) || [];
+    if (!allStates.length && !state.stateConfigFetchingList) {
+      state.stateConfigFetchingList = true;
+      apiGet("/api/config/states")
+        .then(function (d) {
+          if (d && d.states && state.data) {
+            state.data.available_states = d.states;
+            if (d.state_config && !state.data.state_config) {
+              state.data.state_config = d.state_config;
+            }
+          }
+        })
+        .catch(function () {})
+        .finally(function () {
+          state.stateConfigFetchingList = false;
+          renderScreen();
+        });
+    }
     const query = (state.stateConfigSearch || "").trim().toLowerCase();
     const filteredStates = allStates.filter(function (s) {
       if (!query) return true;

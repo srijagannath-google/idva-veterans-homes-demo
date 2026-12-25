@@ -1144,7 +1144,11 @@ def valorcare_submit_multi_home(req: ValorCareMultiHomeSubmitRequest, request: R
     if not res.get("ok"):
         return JSONResponse(res, status_code=422)
     prof = get_profile(pid)
-    resp = JSONResponse({**res, "state": vc.get_full_state(role=prof["rbac_role"], profile_id=pid, session_id=sid)})
+    st_payload = _apply_state_config_to_payload(
+        vc.get_full_state(role=prof["rbac_role"], profile_id=pid, session_id=sid),
+        _req_state_code(request),
+    )
+    resp = JSONResponse({**res, "state": st_payload})
     if set_sid:
         resp.set_cookie(SESSION_COOKIE_NAME, sign_cookie_value(sid), httponly=True, secure=_is_https_request(request), samesite="lax", path="/")
     return resp
@@ -1205,7 +1209,11 @@ def valorcare_intake_lookup(req: ValorCareTrackingLookupRequest, request: Reques
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     prof = get_profile(pid)
-    resp = JSONResponse({**res, "state": vc.get_full_state(role=prof["rbac_role"], profile_id=pid, session_id=sid)})
+    st_payload = _apply_state_config_to_payload(
+        vc.get_full_state(role=prof["rbac_role"], profile_id=pid, session_id=sid),
+        _req_state_code(request),
+    )
+    resp = JSONResponse({**res, "state": st_payload})
     if set_sid:
         resp.set_cookie(SESSION_COOKIE_NAME, sign_cookie_value(sid), httponly=True, secure=_is_https_request(request), samesite="lax", path="/")
     return resp
@@ -1779,7 +1787,10 @@ def valorcare_auth_switch(req: ValorCareProfileSwitchRequest, request: Request) 
     sid = _req_session_id(request)
     if sid == "default":
         sid = new_session_id()
-    full_state = vc.get_full_state(role=prof["rbac_role"], profile_id=prof["id"], session_id=sid)
+    full_state = _apply_state_config_to_payload(
+        vc.get_full_state(role=prof["rbac_role"], profile_id=prof["id"], session_id=sid),
+        _req_state_code(request),
+    )
     resp = JSONResponse({**res, "state": full_state})
     is_sec = _is_https_request(request)
     resp.set_cookie(PROFILE_COOKIE_NAME, sign_cookie_value(prof["id"]), httponly=True, secure=is_sec, samesite="lax", path="/")

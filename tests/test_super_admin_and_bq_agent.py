@@ -45,7 +45,10 @@ def test_super_admin_document_upload_discovery_and_portal_reconfiguration() -> N
     try:
         sw = client.post("/api/valorcare/auth/switch", json={"profile_id": "super_admin"})
         assert sw.status_code == 200
-        prof = sw.json()["state"]["auth_session"]["active_profile"]
+        sw_state = sw.json()["state"]
+        assert len(sw_state["available_states"]) == 50
+        assert sw_state["state_config"]["state_code"] == "IL"
+        prof = sw_state["auth_session"]["active_profile"]
         assert prof["role_group"] == "super_admin"
         assert prof["default_screen"] == "state_config"
         assert "state_config" in prof["allowed_screens"]
