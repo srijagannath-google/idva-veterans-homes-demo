@@ -1683,67 +1683,118 @@
       },
     });
 
+    // Build reusable state-tile renderer so filtering NEVER destroys input focus!
+    const stateGridEl = el("div", {
+      class: "vc-state-grid",
+      style: "max-height:400px; overflow-y:auto;",
+      role: "listbox",
+      "aria-label": "Select U.S. State",
+    });
+
+    function populateStateTiles(filterText) {
+      const q = String(filterText || "").trim().toLowerCase();
+      const matches = allStates.filter(function (s) {
+        if (!q) return true;
+        return (
+          s.name.toLowerCase().includes(q) ||
+          s.code.toLowerCase().includes(q) ||
+          (s.agency || "").toLowerCase().includes(q)
+        );
+      });
+      if (!matches.length) {
+        stateGridEl.replaceChildren(
+          el("span", { class: "font-body text-body-sm text-muted", style: "padding:10px;", text: "No matching states found." })
+        );
+        return;
+      }
+      stateGridEl.replaceChildren(
+        ...matches.map(function (st) {
+          const isSel = st.code === previewSc.state_code;
+          const isLive = st.code === activeSc.state_code;
+          return el(
+            "button",
+            {
+              type: "button",
+              class: "vc-state-tile" + (isSel ? " active" : ""),
+              disabled: state.stateConfigLoading,
+              onClick: function () {
+                loadStateConfigPreview(st.code);
+              },
+            },
+            [
+              el("div", { class: "vc-row-between", style: "width:100%;" }, [
+                el("div", { class: "vc-row", style: "gap:6px;" }, [
+                  el("span", {
+                    style:
+                      "width:10px; height:10px; border-radius:999px; display:inline-block; background:" +
+                      (st.primary_color || "#005180") +
+                      "; border:1.5px solid " +
+                      (st.accent_color || "#C3371E") +
+                      ";",
+                  }),
+                  el("strong", { class: "font-title text-title-sm", text: st.name }),
+                ]),
+                el("span", { class: "font-mono text-mono-sm text-primary", style: "font-size:11px;", text: st.code }),
+              ]),
+              el("span", {
+                class: "font-body text-body-sm text-muted",
+                style: "font-size:11px;",
+                text: isLive ? "● Active Portal State" : st.pack_status === "curated" ? "Verified Pack" : "Live .gov Discovery",
+              }),
+            ]
+          );
+        })
+      );
+    }
+    populateStateTiles(state.stateConfigSearch || "");
+
+    const stateDropdownEl = el(
+      "select",
+      {
+        id: "vc-sa-state-select",
+        class: "vc-select",
+        style: "width:100%; min-height:42px; font-weight:600;",
+        "aria-label": "Choose U.S. State",
+        onChange: function (e) {
+          if (e.target.value) loadStateConfigPreview(e.target.value);
+        },
+      },
+      allStates.map(function (st) {
+        return el("option", {
+          value: st.code,
+          text: st.name + " (" + st.code + ") — " + st.agency,
+        });
+      })
+    );
+    stateDropdownEl.value = previewSc.state_code;
+
+    const stateSearchInput = el("input", {
+      type: "text",
+      id: "vc-sa-state-search",
+      class: "vc-input",
+      placeholder: "Type to filter states (e.g. Texas, California, Florida, Ohio)...",
+      value: state.stateConfigSearch || "",
+      onInput: function (e) {
+        state.stateConfigSearch = e.target.value;
+        populateStateTiles(e.target.value);
+      },
+    });
+    stateSearchInput.value = state.stateConfigSearch || "";
+
     main.appendChild(
       el("section", { class: "vc-grid-12" }, [
-        // LEFT COLUMN (5 cols): 50-State Selector
+        // LEFT COLUMN (5 cols): 50-State Selector (Dropdown + Instant Filterable Grid)
         el("div", { class: "vc-card vc-span-5 vc-stack-sm" }, [
           el("div", { class: "vc-row-between" }, [
             el("div", { class: "vc-stack-xs", style: "gap:2px;" }, [
               el("h3", { class: "font-headline text-headline-md text-on-surface", style: "margin:0;", text: "1. Select U.S. State" }),
-              el("span", { class: "font-body text-body-sm text-muted", text: "Choose any of the 50 states to inspect, customize, or reconfigure the portal." }),
+              el("span", { class: "font-body text-body-sm text-muted", text: "Pick from the dropdown or filter & click any of the 50 states below." }),
             ]),
             pill("50 States", "secondary"),
           ]),
-          el("input", {
-            type: "search",
-            class: "vc-input",
-            placeholder: "Filter states (e.g. Texas, California, Florida, Ohio)...",
-            value: state.stateConfigSearch || "",
-            onInput: function (e) {
-              state.stateConfigSearch = e.target.value;
-              renderScreen();
-            },
-          }),
-          el(
-            "div",
-            { class: "vc-state-grid", style: "max-height:460px; overflow-y:auto;", role: "listbox", "aria-label": "Select U.S. State" },
-            filteredStates.map(function (st) {
-              const isSel = st.code === previewSc.state_code;
-              const isLive = st.code === activeSc.state_code;
-              return el(
-                "button",
-                {
-                  type: "button",
-                  class: "vc-state-tile" + (isSel ? " active" : ""),
-                  disabled: state.stateConfigLoading,
-                  onClick: function () {
-                    loadStateConfigPreview(st.code);
-                  },
-                },
-                [
-                  el("div", { class: "vc-row-between", style: "width:100%;" }, [
-                    el("div", { class: "vc-row", style: "gap:6px;" }, [
-                      el("span", {
-                        style:
-                          "width:10px; height:10px; border-radius:999px; display:inline-block; background:" +
-                          (st.primary_color || "#005180") +
-                          "; border:1.5px solid " +
-                          (st.accent_color || "#C3371E") +
-                          ";",
-                      }),
-                      el("strong", { class: "font-title text-title-sm", text: st.name }),
-                    ]),
-                    el("span", { class: "font-mono text-mono-sm text-primary", style: "font-size:11px;", text: st.code }),
-                  ]),
-                  el("span", {
-                    class: "font-body text-body-sm text-muted",
-                    style: "font-size:11px;",
-                    text: isLive ? "● Active Portal State" : st.pack_status === "curated" ? "Verified Pack" : "Live .gov Discovery",
-                  }),
-                ]
-              );
-            })
-          ),
+          stateDropdownEl,
+          stateSearchInput,
+          stateGridEl,
         ]),
 
         // RIGHT COLUMN (7 cols): State-Specific Info, Color Scheme & Document/Logo Uploads
@@ -10501,7 +10552,16 @@
       stateConfigBtn.addEventListener("click", function () {
         const prof = getActiveProfile();
         if (prof && prof.role_group === "super_admin") {
-          navigateTo("state_config");
+          if (state.screen !== "state_config") {
+            navigateTo("state_config");
+          }
+          setTimeout(function () {
+            const sel = document.getElementById("vc-sa-state-select");
+            if (sel) {
+              sel.scrollIntoView({ behavior: "smooth", block: "center" });
+              sel.focus();
+            }
+          }, 50);
         }
       });
     }
