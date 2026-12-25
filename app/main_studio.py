@@ -853,14 +853,14 @@ def list_state_configs(request: Request) -> dict[str, Any]:
 
 @app.get("/api/config/state/preview/{state_code}")
 def preview_state_config(state_code: str, request: Request) -> dict[str, Any]:
-    """Super Admin only: preview any state's config, theme, custom info & uploaded docs without switching portal."""
+    """Super Admin only: instant preview of any state's config, theme, custom info & uploaded docs."""
     _require_groups(request, ("super_admin",))
     code = state_code.strip().upper()
     if code not in STATE_BY_CODE:
         raise HTTPException(status_code=400, detail=f"Unsupported U.S. state code '{code}'.")
     return {
         "ok": True,
-        "state_config": get_state_config(code),
+        "state_config": get_state_config(code, refresh_from_web=False, allow_live_research=False),
     }
 
 

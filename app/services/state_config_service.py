@@ -1268,7 +1268,11 @@ def discover_and_reconfigure_state(
     return get_state_config(code, refresh_from_web=False)
 
 
-def get_state_config(state_code: str = DEFAULT_STATE_CODE, refresh_from_web: bool = False) -> dict[str, Any]:
+def get_state_config(
+    state_code: str = DEFAULT_STATE_CODE,
+    refresh_from_web: bool = False,
+    allow_live_research: bool = True,
+) -> dict[str, Any]:
     """Return full state configuration (live Google-Search grounded, cached, or curated verified)."""
     code = (state_code or DEFAULT_STATE_CODE).strip().upper()
     if code not in STATE_BY_CODE:
@@ -1294,12 +1298,13 @@ def get_state_config(state_code: str = DEFAULT_STATE_CODE, refresh_from_web: boo
     if code in CURATED_STATE_PACKS:
         return _merge_custom_overlay_into_config(dict(CURATED_STATE_PACKS[code]))
 
-    # 4. For any of the other 40 states, automatically run live Gemini + Google Search grounding!
-    live_cfg = _research_state_via_gemini_search(code)
-    if live_cfg:
-        return _merge_custom_overlay_into_config(live_cfg)
+    # 4. For any of the other 40 states, automatically run live Gemini + Google Search grounding (unless fast preview)
+    if allow_live_research:
+        live_cfg = _research_state_via_gemini_search(code)
+        if live_cfg:
+            return _merge_custom_overlay_into_config(live_cfg)
 
-    # 5. Safe deterministic fallback if offline / no API key
+    # 5. Safe deterministic fallback if offline / fast preview / no API key
     return _merge_custom_overlay_into_config(_build_generic_state_fallback(code))
 
 

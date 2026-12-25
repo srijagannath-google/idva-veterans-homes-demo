@@ -1354,16 +1354,42 @@
 
   async function loadStateConfigPreview(stateCode) {
     state.stateConfigSelectedCode = stateCode;
+    // Optimistically update preview immediately from available_states so selection feels instant
+    const allStates = (state.data && state.data.available_states) || [];
+    const summary = allStates.find(function (s) { return s.code === stateCode; });
+    if (summary) {
+      const pal = getStatePalette(summary.code);
+      const optimistic = {
+        state_code: summary.code,
+        state_name: summary.name,
+        agency_name: summary.agency,
+        agency_abbr: summary.abbr,
+        portal_title: summary.name + " Veterans' Care Portal",
+        official_url: summary.url,
+        hq_phone: "",
+        theme: {
+          primary: summary.primary_color || pal.primary,
+          primary_dark: pal.primary_dark,
+          accent: summary.accent_color || pal.accent,
+          gold: pal.gold,
+          tagline: "Serving " + summary.name + "'s Veterans & Families",
+        },
+        custom_info: {},
+        uploaded_documents: [],
+      };
+      state.stateConfigPreview = optimistic;
+      initStateConfigFormFromCfg(optimistic);
+    }
     state.stateConfigLoading = true;
     renderScreen();
     try {
-      const resp = await apiGet("/api/config/state/preview/" + encodeURIComponent(stateCode));
-      if (resp.ok && resp.data && resp.data.state_config) {
-        state.stateConfigPreview = resp.data.state_config;
-        initStateConfigFormFromCfg(resp.data.state_config);
+      const data = await apiGet("/api/config/state/preview/" + encodeURIComponent(stateCode));
+      if (data && data.state_config) {
+        state.stateConfigPreview = data.state_config;
+        initStateConfigFormFromCfg(data.state_config);
       }
     } catch (err) {
-      // Keep fallback
+      showToast("Loaded baseline preview for " + stateCode + ".");
     } finally {
       state.stateConfigLoading = false;
       renderScreen();
